@@ -1,4 +1,4 @@
-"""Compile Schepfung Core 0 source to textual LLVM IR."""
+"""Compile Schepfung Core 0.1 source to textual LLVM IR."""
 
 from __future__ import annotations
 
@@ -12,16 +12,17 @@ from pathlib import Path
 LEXEME = re.compile(
     r"(?P<skip>\s+|//[^\n]*)|(?P<number>[0-9]+)"
     r"|(?P<name>[A-Za-z_][A-Za-z_0-9]*)"
-    r"|(?P<symbol>&&|\|\||<=|>=|[()+*!\-<>=:;])"
+    r"|(?P<symbol>&&|\|\||<=|>=|[(){}+*!\-<>=:;,])"
 )
-KEYWORDS = {"let", "true", "false"}
+KEYWORDS = {"let", "function", "return", "true", "false"}
 INTEGER_OPS = {"+": "add", "-": "sub", "*": "mul"}
 COMPARISONS = {"<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}
 PRECEDENCE = {
     "||": 1, "&&": 2, "<": 3, "<=": 3, ">": 3, ">=": 3,
     "+": 4, "-": 4, "*": 5,
 }
-CORE_TYPES = {"Integer32", "Boolean"}
+LLVM_TYPES = {"Integer32": "i32", "Boolean": "i1"}
+VERSION = "Core 0.1"
 
 
 @dataclass(frozen=True)
@@ -61,13 +62,29 @@ def tokenize(source: str) -> list[Token]:
 class Expression:
     token: Token
     operands: tuple[Expression, ...] = ()
+    is_call: bool = False
 
 
 @dataclass(frozen=True)
 class Statement:
+    kind: str
     expression: Expression
     name: Token | None = None
     annotation: Token | None = None
+
+
+@dataclass(frozen=True)
+class Parameter:
+    name: Token
+    annotation: Token
+
+
+@dataclass(frozen=True)
+class FunctionDeclaration:
+    name: Token
+    parameters: tuple[Parameter, ...]
+    result: Token
+    body: tuple[Statement, ...]
 
 
 class Parser:
@@ -93,26 +110,67 @@ class Parser:
             raise CompileError(self.current, f"expected {kind!r}, found {actual}")
         return token
 
-    def parse(self) -> list[Statement]:
-        statements = []
+    def parse(self) -> list[Statement | FunctionDeclaration]:
+        statements: list[Statement | FunctionDeclaration] = []
         while self.current.kind != "eof":
-            if self.accept("let"):
-                name = self.expect("name")
-                if name.text == "print":
-                    raise CompileError(name, "print is a reserved Core 0 built-in")
-                annotation = self.expect("name") if self.accept(":") else None
-                self.expect("=")
-                statement = Statement(self.expression(), name, annotation)
-            else:
-                builtin = self.expect("name")
-                if builtin.text != "print":
-                    raise CompileError(builtin, "expected a let declaration or print(...)")
-                self.expect("(")
-                statement = Statement(self.expression())
-                self.expect(")")
-            self.expect(";")
-            statements.append(statement)
+            statements.append(self.statement())
         return statements
+
+    def binding_name(self) -> Token:
+        name = self.expect("name")
+        if name.text == "print":
+            raise CompileError(name, "print is a reserved Core built-in")
+        return name
+
+    def statement(self, in_function: bool = False) -> Statement | FunctionDeclaration:
+        if self.accept("let"):
+            name = self.binding_name()
+            annotation = self.expect("name") if self.accept(":") else None
+            self.expect("=")
+            if token := self.accept("function"):
+                if in_function or annotation:
+                    raise CompileError(
+                        token, "function declarations require a top-level let without a binding annotation"
+                    )
+                statement = self.function(name)
+            else:
+                statement = Statement("let", self.expression(), name, annotation)
+        elif token := self.accept("return"):
+            if not in_function:
+                raise CompileError(token, "return is only allowed inside a function")
+            statement = Statement("return", self.expression(), token)
+        else:
+            expression = self.expression()
+            if not expression.is_call:
+                raise CompileError(expression.token, "expected a let declaration or direct call")
+            if expression.token.text == "print":
+                if len(expression.operands) != 1:
+                    raise CompileError(expression.token, "print expects one argument")
+                statement = Statement("print", expression.operands[0])
+            else:
+                statement = Statement("call", expression)
+        self.expect(";")
+        return statement
+
+    def function(self, name: Token) -> FunctionDeclaration:
+        self.expect("(")
+        parameters = []
+        if not self.accept(")"):
+            while True:
+                parameter = self.binding_name()
+                self.expect(":")
+                parameters.append(Parameter(parameter, self.expect("name")))
+                if not self.accept(","):
+                    break
+            self.expect(")")
+        self.expect(":")
+        result = self.expect("name")
+        self.expect("{")
+        body = []
+        while self.current.kind not in ("}", "eof"):
+            body.append(self.statement(in_function=True))
+        self.expect("}")
+        return FunctionDeclaration(name, tuple(parameters), result, tuple(body))
 
     def expression(self, minimum: int = 1) -> Expression:
         left = self.prefix()
@@ -133,6 +191,15 @@ class Parser:
         token = self.current
         if token.kind in ("number", "name", "true", "false"):
             self.index += 1
+            if token.kind == "name" and self.accept("("):
+                arguments = []
+                if not self.accept(")"):
+                    while True:
+                        arguments.append(self.expression())
+                        if not self.accept(","):
+                            break
+                    self.expect(")")
+                return Expression(token, tuple(arguments), is_call=True)
             return Expression(token)
         actual = repr(token.text) if token.text else "end of file"
         raise CompileError(token, f"expected an expression, found {actual}")
@@ -144,31 +211,110 @@ class TypedExpression:
     type_name: str
     operands: tuple[TypedExpression, ...] = ()
     constant: int | bool | None = None
+    callee: str | None = None
+
+
+@dataclass(frozen=True)
+class FunctionSignature:
+    symbol: str
+    parameters: tuple[Parameter, ...]
+    result: str
+
+
+@dataclass(frozen=True)
+class CheckedStatement:
+    kind: str
+    expression: TypedExpression
+    name: Token | None
+
+
+@dataclass(frozen=True)
+class CheckedFunction:
+    signature: FunctionSignature
+    body: tuple[CheckedStatement, ...]
 
 
 class TypeChecker:
     def __init__(self):
-        self.names: dict[str, str] = {}
+        self.names: dict[str, str | FunctionSignature] = {}
 
-    def check(self, statements: list[Statement]) -> list[tuple[Statement, TypedExpression]]:
-        checked = []
+    def check(
+        self, statements: list[Statement | FunctionDeclaration]
+    ) -> tuple[list[CheckedFunction], list[CheckedStatement]]:
+        functions = []
+        main = []
         for statement in statements:
-            if statement.annotation:
-                expected = statement.annotation.text
-                if expected not in CORE_TYPES:
-                    raise CompileError(statement.annotation, f"unsupported type {expected!r}")
+            if isinstance(statement, FunctionDeclaration):
+                functions.append(self.function(statement, f"sch.fn.{len(functions)}"))
             else:
-                expected = None
+                main.append(self.statement(statement))
+        return functions, main
 
-            value = self.expression(statement.expression, expected)
-            if expected:
-                value = self.require(value, expected)
-            if value.type_name == "LiteralNumber":
-                raise CompileError(value.token, "numeric literals need an Integer32 context")
-            if statement.name:
-                self.names[statement.name.text] = value.type_name
-            checked.append((statement, value))
-        return checked
+    def type_name(self, annotation: Token) -> str:
+        if annotation.text not in LLVM_TYPES:
+            raise CompileError(annotation, f"unsupported type {annotation.text!r}")
+        return annotation.text
+
+    def statement(self, statement: Statement, result: str | None = None) -> CheckedStatement:
+        expected = result if statement.kind == "return" else None
+        if statement.annotation:
+            expected = self.type_name(statement.annotation)
+        value = self.expression(statement.expression, expected)
+        if expected:
+            value = self.require(value, expected)
+        if value.type_name == "LiteralNumber":
+            raise CompileError(value.token, "numeric literals need an Integer32 context")
+        if statement.kind == "let":
+            self.names[statement.name.text] = value.type_name
+        return CheckedStatement(statement.kind, value, statement.name)
+
+    def function(self, declaration: FunctionDeclaration, symbol: str) -> CheckedFunction:
+        result = self.type_name(declaration.result)
+        signature = FunctionSignature(symbol, declaration.parameters, result)
+        outer = self.names
+        outer[declaration.name.text] = signature
+        self.names = {name: binding for name, binding in outer.items()
+                      if isinstance(binding, FunctionSignature)}
+
+        try:
+            parameter_names = set()
+            for parameter in signature.parameters:
+                name = parameter.name.text
+                if name in parameter_names:
+                    raise CompileError(parameter.name, f"duplicate parameter {name!r}")
+                parameter_names.add(name)
+                self.names[name] = self.type_name(parameter.annotation)
+
+            body = []
+            for statement in declaration.body:
+                if body and body[-1].kind == "return":
+                    raise CompileError(statement.name or statement.expression.token,
+                                       "unreachable statement after return")
+                body.append(self.statement(statement, result))
+            if not body or body[-1].kind != "return":
+                raise CompileError(declaration.name, f"function must return {result}")
+            return CheckedFunction(signature, tuple(body))
+        finally:
+            self.names = outer
+
+    def call(self, expression: Expression) -> TypedExpression:
+        token = expression.token
+        if token.text == "print":
+            raise CompileError(token, "print can only be used as a statement")
+        if token.text not in self.names:
+            raise CompileError(token, f"undefined function {token.text!r}")
+        signature = self.names[token.text]
+        if not isinstance(signature, FunctionSignature):
+            raise CompileError(token, f"{token.text!r} is not a function")
+        required = len(signature.parameters)
+        supplied = len(expression.operands)
+        if supplied != required:
+            raise CompileError(token, f"{token.text!r}: expected {required} arguments, got {supplied}")
+        arguments = []
+        for operand, parameter in zip(expression.operands, signature.parameters):
+            expected = parameter.annotation.text
+            arguments.append(self.require(self.expression(operand, expected), expected))
+        return TypedExpression(token, signature.result, tuple(arguments), callee=signature.symbol)
 
     def require(self, value: TypedExpression, expected: str) -> TypedExpression:
         if value.type_name == expected:
@@ -182,6 +328,8 @@ class TypeChecker:
     def expression(self, expression: Expression, expected: str | None = None) -> TypedExpression:
         token = expression.token
         kind = token.kind
+        if expression.is_call:
+            return self.call(expression)
         if kind == "number":
             return TypedExpression(token, "LiteralNumber", constant=int(token.text))
         if kind in ("true", "false"):
@@ -189,7 +337,10 @@ class TypeChecker:
         if kind == "name":
             if token.text not in self.names:
                 raise CompileError(token, f"undefined name {token.text!r}")
-            return TypedExpression(token, self.names[token.text])
+            binding = self.names[token.text]
+            if isinstance(binding, FunctionSignature):
+                raise CompileError(token, "function names may only be used in direct calls")
+            return TypedExpression(token, binding)
 
         if kind in ("!", "&&", "||"):
             operands = tuple(self.require(self.expression(item, "Boolean"), "Boolean")
@@ -267,6 +418,14 @@ class LLVMEmitter:
                 return "true" if expression.constant else "false"
             return str(expression.constant)
 
+        if expression.callee is not None:
+            arguments = []
+            for argument in expression.operands:
+                value = self.expression(argument)
+                arguments.append(f"{LLVM_TYPES[argument.type_name]} {value}")
+            result = LLVM_TYPES[expression.type_name]
+            return self.instruction(f"call {result} @{expression.callee}({', '.join(arguments)})")
+
         kind = expression.token.kind
         if kind == "name":
             return self.names[expression.token.text]
@@ -283,40 +442,64 @@ class LLVMEmitter:
             return self.instruction(f"icmp {COMPARISONS[kind]} i32 {left}, {right}")
         return self.instruction(f"{INTEGER_OPS[kind]} i32 {left}, {right}")
 
-    def emit(self, statements: list[tuple[Statement, TypedExpression]]) -> str:
-        self.lines.extend([
-            '; Schepfung Core 0',
-            r'@.int_format = private unnamed_addr constant [4 x i8] c"%d\0A\00"',
-            r'@.true = private unnamed_addr constant [5 x i8] c"true\00"',
-            r'@.false = private unnamed_addr constant [6 x i8] c"false\00"',
-            '',
-            'declare i32 @printf(ptr, ...)',
-            'declare i32 @puts(ptr)',
-            '',
-            'define i32 @main() {',
-        ])
+    def body(self, statements: list[CheckedStatement] | tuple[CheckedStatement, ...]) -> None:
         self.block("entry")
-        for statement, expression in statements:
+        for statement in statements:
+            expression = statement.expression
             value = self.expression(expression)
-            if statement.name:
+            if statement.kind == "let":
                 self.names[statement.name.text] = value
-            elif expression.type_name == "Integer32":
-                self.lines.append(f"  call i32 (ptr, ...) @printf(ptr @.int_format, i32 {value})")
-            else:
-                text = self.instruction(f"select i1 {value}, ptr @.true, ptr @.false")
-                self.lines.append(f"  call i32 @puts(ptr {text})")
+            elif statement.kind == "return":
+                self.lines.append(f"  ret {LLVM_TYPES[expression.type_name]} {value}")
+            elif statement.kind == "print":
+                if expression.type_name == "Integer32":
+                    self.lines.append(f"  call i32 (ptr, ...) @printf(ptr @.int_format, i32 {value})")
+                else:
+                    text = self.instruction(f"select i1 {value}, ptr @.true, ptr @.false")
+                    self.lines.append(f"  call i32 @puts(ptr {text})")
+
+    def function(self, function: CheckedFunction) -> list[str]:
+        signature = function.signature
+        parameters = []
+        for index, parameter in enumerate(signature.parameters):
+            register = f"%arg{index}"
+            self.names[parameter.name.text] = register
+            parameters.append(f"{LLVM_TYPES[parameter.annotation.text]} {register}")
+        result = LLVM_TYPES[signature.result]
+        self.lines.append(f"define internal {result} @{signature.symbol}({', '.join(parameters)}) {{")
+        self.body(function.body)
+        self.lines.extend(["}", ""])
+        return self.lines
+
+    def main(self, statements: list[CheckedStatement]) -> list[str]:
+        self.lines.append("define i32 @main() {")
+        self.body(statements)
         self.lines.extend(["  ret i32 0", "}"])
-        return "\n".join(self.lines) + "\n"
+        return self.lines
 
 
 def compile_source(source: str) -> str:
     statements = Parser(source).parse()
-    checked = TypeChecker().check(statements)
-    return LLVMEmitter().emit(checked)
+    functions, main = TypeChecker().check(statements)
+    lines = [
+        f'; Schepfung {VERSION}',
+        r'@.int_format = private unnamed_addr constant [4 x i8] c"%d\0A\00"',
+        r'@.true = private unnamed_addr constant [5 x i8] c"true\00"',
+        r'@.false = private unnamed_addr constant [6 x i8] c"false\00"',
+        '',
+        'declare i32 @printf(ptr, ...)',
+        'declare i32 @puts(ptr)',
+        '',
+    ]
+    for function in functions:
+        lines.extend(LLVMEmitter().function(function))
+    lines.extend(LLVMEmitter().main(main))
+    return "\n".join(lines) + "\n"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"Schepfung {VERSION}")
     parser.add_argument("source", type=Path, help="a UTF-8 .sch file")
     parser.add_argument("-o", "--output", type=Path, help="write LLVM IR to a file")
     args = parser.parse_args()

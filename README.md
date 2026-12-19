@@ -18,6 +18,26 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
+## Schepfung Core 0.1
+
+Python 3.10 이상과 Clang으로 [함수 예제](examples/core0_1.sch)를 빌드하고 실행할 수 있다.
+
+```sh
+python3 schc.py examples/core0_1.sch -o /tmp/core0_1.ll
+clang -Wno-override-module /tmp/core0_1.ll -o /tmp/core0_1
+/tmp/core0_1
+```
+
+```text
+42
+```
+
+Core 0.1은 `Integer32`와 `Boolean`으로 매개변수와 반환 타입을 명시한 최상위 함수 선언, 위치 인수를
+받는 직접 호출, `return`을 지원한다. 함수 본문은 매개변수와 지역 `let`으로 값을 읽으며, 최상위
+변수를 읽거나 중첩 함수를 선언하는 기능은 아직 없다. 직접 호출하려면 대상 함수의 이름이 이미
+선언돼 있어야 한다. 실행은 파일 최상위에서 시작하며, `main`이라는 이름의 함수도 명시적으로
+호출할 때만 실행된다. [버전별 변경 이력](CHANGELOG.md)
+
 ## Schepfung Core 0
 
 Core 0은 Python 3.10 이상에서 단일 `.sch` 파일을 LLVM IR로 컴파일하는 첫 구현이다. Python 패키지
@@ -45,4 +65,4 @@ true
 
 실행 결과를 확인하기 위해 두 원시 타입을 출력하는 `print(...)`를 제공한다. 범위 안의 정수 리터럴은
 `let n: Integer32 = 42;`처럼 타입이 정해진 자리에서 사용할 수 있다. 임의 정밀도 `Integer`, 사용자
-정의 함수, 모듈과 값을 반환하는 제어 구조는 이 구현의 범위 밖이다.
+정의 함수, 모듈과 값을 반환하는 제어 구조는 Core 0의 범위 밖이다.
