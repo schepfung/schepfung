@@ -23,8 +23,8 @@
 Python 3.10 이상과 Clang으로 [반복문 예제](examples/core0_4.sch)를 빌드하고 실행할 수 있다.
 
 ```sh
-python3 -m compiler examples/core0_4.sch -o /tmp/core0_4.ll
-clang -Wno-override-module /tmp/core0_4.ll -o /tmp/core0_4
+python3 -m compiler examples/core0_4.sch -o /tmp/core0_4.ll \
+&& clang -Wno-override-module /tmp/core0_4.ll -o /tmp/core0_4
 /tmp/core0_4
 ```
 
