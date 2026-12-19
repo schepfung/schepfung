@@ -18,12 +18,31 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
+## Schepfung Core 0.2
+
+Python 3.10 이상과 Clang으로 [조건 분기 예제](examples/core0_2.sch)를 빌드하고 실행할 수 있다.
+
+```sh
+python3 -m compiler examples/core0_2.sch -o /tmp/core0_2.ll
+clang -Wno-override-module /tmp/core0_2.ll -o /tmp/core0_2
+/tmp/core0_2
+```
+
+```text
+42
+```
+
+Core 0.2는 `Boolean` 조건을 사용하는 문장형 `if`와 선택적인 `else`를 지원한다. 분기 본문은
+별도의 스코프이며, 함수는 분기 안에서 `return`할 수 있다. [버전별 변경 이력](CHANGELOG.md)
+
+CLI는 `python3 -m compiler`로 실행한다.
+
 ## Schepfung Core 0.1
 
 Python 3.10 이상과 Clang으로 [함수 예제](examples/core0_1.sch)를 빌드하고 실행할 수 있다.
 
 ```sh
-python3 schc.py examples/core0_1.sch -o /tmp/core0_1.ll
+python3 -m compiler examples/core0_1.sch -o /tmp/core0_1.ll
 clang -Wno-override-module /tmp/core0_1.ll -o /tmp/core0_1
 /tmp/core0_1
 ```
@@ -44,7 +63,7 @@ Core 0은 Python 3.10 이상에서 단일 `.sch` 파일을 LLVM IR로 컴파일�
 설치는 필요 없으며, 실행 파일을 만들 때는 Clang을 사용한다.
 
 ```sh
-python3 schc.py examples/core0.sch -o /tmp/core0.ll
+python3 -m compiler examples/core0.sch -o /tmp/core0.ll
 clang -Wno-override-module /tmp/core0.ll -o /tmp/core0
 /tmp/core0
 ```

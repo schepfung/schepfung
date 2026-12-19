@@ -1,0 +1,168 @@
+"""Lower checked Schepfung programs to textual LLVM IR."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from .typecheck import CheckedBlock, CheckedFunction, CheckedIf, CheckedStatement, TypedExpression
+
+
+LLVM_TYPES = {"Integer32": "i32", "Boolean": "i1"}
+INTEGER_OPS = {"+": "add", "-": "sub", "*": "mul"}
+COMPARISONS = {"<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}
+
+
+class LLVMEmitter:
+    def __init__(self):
+        self.lines = []
+        self.names: dict[str, str] = {}
+        self.serial = 0
+        self.current_block = "entry"
+
+    def unique(self, prefix: str) -> str:
+        self.serial += 1
+        return f"{prefix}{self.serial}"
+
+    def instruction(self, operation: str) -> str:
+        result = "%" + self.unique("v")
+        self.lines.append(f"  {result} = {operation}")
+        return result
+
+    def block(self, label: str) -> None:
+        self.current_block = label
+        self.lines.append(f"{label}:")
+
+    def logical(self, expression: TypedExpression) -> str:
+        left, right = expression.operands
+        left_value = self.expression(left)
+        left_block = self.current_block
+        right_block = self.unique("logic_rhs")
+        end_block = self.unique("logic_end")
+        if expression.token.kind == "&&":
+            yes, no, short_value = right_block, end_block, "false"
+        else:
+            yes, no, short_value = end_block, right_block, "true"
+        self.lines.append(f"  br i1 {left_value}, label %{yes}, label %{no}")
+
+        self.block(right_block)
+        right_value = self.expression(right)
+        right_exit = self.current_block
+        self.lines.append(f"  br label %{end_block}")
+
+        self.block(end_block)
+        return self.instruction(
+            f"phi i1 [ {short_value}, %{left_block} ], [ {right_value}, %{right_exit} ]"
+        )
+
+    def expression(self, expression: TypedExpression) -> str:
+        if expression.constant is not None:
+            if expression.type_name == "Boolean":
+                return "true" if expression.constant else "false"
+            return str(expression.constant)
+
+        if expression.callee is not None:
+            arguments = []
+            for argument in expression.operands:
+                value = self.expression(argument)
+                arguments.append(f"{LLVM_TYPES[argument.type_name]} {value}")
+            result = LLVM_TYPES[expression.type_name]
+            return self.instruction(f"call {result} @{expression.callee}({', '.join(arguments)})")
+
+        kind = expression.token.kind
+        if kind == "name":
+            return self.names[expression.token.text]
+        if kind in ("&&", "||"):
+            return self.logical(expression)
+
+        operands = [self.expression(item) for item in expression.operands]
+        if kind == "!":
+            return self.instruction(f"xor i1 {operands[0]}, true")
+        if len(operands) == 1:
+            return self.instruction(f"sub i32 0, {operands[0]}")
+        left, right = operands
+        if kind in COMPARISONS:
+            return self.instruction(f"icmp {COMPARISONS[kind]} i32 {left}, {right}")
+        return self.instruction(f"{INTEGER_OPS[kind]} i32 {left}, {right}")
+
+    def branch(self, statement: CheckedIf) -> None:
+        condition = self.expression(statement.condition)
+        then_label = self.unique("if_then")
+        else_label = self.unique("if_else") if statement.else_body is not None else None
+        end_label = None
+        if not (statement.then_body.returns and statement.else_body is not None
+                and statement.else_body.returns):
+            end_label = self.unique("if_end")
+        self.lines.append(f"  br i1 {condition}, label %{then_label}, label %{else_label or end_label}")
+
+        self.branch_body(then_label, statement.then_body, end_label)
+        if statement.else_body is not None:
+            self.branch_body(else_label, statement.else_body, end_label)
+        if end_label is not None:
+            self.block(end_label)
+
+    def branch_body(self, label: str, body: CheckedBlock, end_label: str | None) -> None:
+        outer = self.names
+        self.names = outer.copy()
+        self.block(label)
+        self.body(body.statements)
+        self.names = outer
+        if not body.returns:
+            self.lines.append(f"  br label %{end_label}")
+
+    def body(self, statements: Sequence[CheckedStatement | CheckedIf]) -> None:
+        for statement in statements:
+            if isinstance(statement, CheckedIf):
+                self.branch(statement)
+                continue
+            expression = statement.expression
+            value = self.expression(expression)
+            if statement.kind == "let":
+                self.names[statement.name.text] = value
+            elif statement.kind == "return":
+                self.lines.append(f"  ret {LLVM_TYPES[expression.type_name]} {value}")
+            elif statement.kind == "print":
+                if expression.type_name == "Integer32":
+                    self.lines.append(f"  call i32 (ptr, ...) @printf(ptr @.int_format, i32 {value})")
+                else:
+                    text = self.instruction(f"select i1 {value}, ptr @.true, ptr @.false")
+                    self.lines.append(f"  call i32 @puts(ptr {text})")
+
+    def function(self, function: CheckedFunction) -> list[str]:
+        signature = function.signature
+        parameters = []
+        for index, parameter in enumerate(signature.parameters):
+            register = f"%arg{index}"
+            self.names[parameter.name.text] = register
+            parameters.append(f"{LLVM_TYPES[parameter.annotation.text]} {register}")
+        result = LLVM_TYPES[signature.result]
+        self.lines.append(f"define internal {result} @{signature.symbol}({', '.join(parameters)}) {{")
+        self.block("entry")
+        self.body(function.body.statements)
+        self.lines.extend(["}", ""])
+        return self.lines
+
+    def main(self, statements: list[CheckedStatement | CheckedIf]) -> list[str]:
+        self.lines.append("define i32 @main() {")
+        self.block("entry")
+        self.body(statements)
+        self.lines.extend(["  ret i32 0", "}"])
+        return self.lines
+
+
+def emit_module(
+    functions: list[CheckedFunction], main: list[CheckedStatement | CheckedIf], version: str
+) -> str:
+    lines = [
+        f'; Schepfung {version}',
+        r'@.int_format = private unnamed_addr constant [4 x i8] c"%d\0A\00"',
+        r'@.true = private unnamed_addr constant [5 x i8] c"true\00"',
+        r'@.false = private unnamed_addr constant [6 x i8] c"false\00"',
+        '',
+        'declare i32 @printf(ptr, ...)',
+        'declare i32 @puts(ptr)',
+        '',
+    ]
+    for function in functions:
+        lines.extend(LLVMEmitter().function(function))
+    lines.extend(LLVMEmitter().main(main))
+    return "\n".join(lines) + "\n"
