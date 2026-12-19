@@ -10,8 +10,8 @@
 - `method`는 수신자 `this`를 사용할 수 있다. 가변 수신자가 필요한 메서드는 별도로 표시한다. 클래스에서 불변 멤버를 처음 한 번 초기화하는 대입으로 `:=`가 제시됐다 (§12–13, §39–41, §89).
 
 ```text
-value Person = class {
-    public private value age: *Integer = 20;
+let Person = class {
+    public private let age: *Integer = 20;
 };
 ```
 
@@ -23,18 +23,369 @@ value Person = class {
 - 타입을 매개변수로 받는 일반 함수로 타입을 만드는 구상도 있다. 정적 타입과 메모리 관리를 위해 컴파일 시점에 정해져야 하는 타입이 있다는 방향을 확인했다 (§12, §53–54).
 
 ```text
-value identity = function<T>(a: T): T {
+let identity = function<T>(a: T): T {
     return a;
 };
-value a: PositiveInteger = 10;
-value b = Integer.from(identity(a));
+let a: PositiveInteger = 10;
+let b: Integer = identity(a);
 ```
 
-`identity(a)`는 `PositiveInteger`다. 바깥의 명시적 변환이 이 식을 `Integer`로 바꾼다.
+`identity(a)`는 `PositiveInteger`다. 그 선언상 기반 타입이 `Integer`라면, 명시적으로 `Integer`를 지정한 바깥 대입에서 확대가 이루어진다. 목적지 타입은 이 예의 `identity(a)` 결과 타입을 바꾸지 않는다. [자료형과 값](types.md#확정)
+
+### 인수 전달과 타입 추론
+
+매개변수 타입이 이미 정해져 있으면, 제약 타입의 인수를 그 선언상 기반 타입인 매개변수에 전달할 수 있다. 제네릭 추론에서는 타입을 자동으로 확대하지 않는다. 동일한 `T`에 서로 다른 인수 타입이 대응했을 때도 두 타입을 확대해 자동으로 맞추지 않는다. 반환 타입이 `T`인 호출에서 명시적인 결과 타입은 그 `T`를 결정하는 데 사용할 수 있다. 이후 각 인수를 결정된 매개변수 타입에 전달할 수 있는지 검사한다 (명세 검토 대화).
+
+```text
+let PositiveInteger = Integer > 0;
+
+let add = function<T @ Addable>(a: T, b: T): T {
+    return a + b;
+};
+
+let a: Integer = 3;
+let b: PositiveInteger = 7;
+
+let inferred = add(a, b);              // 오류: T를 자동으로 결정할 수 없음
+let wide: Integer = add(a, b);          // T = Integer, b는 기반 타입으로 확대
+let narrow: PositiveInteger = add(a, b); // 오류: Integer인 a를 좁혀야 함
+```
+
+세 호출은 각각 독립적인 예다. 마지막 호출에서 `a`의 현재 값이 양수라는 사실만으로 `Integer` 타입의 인수를 `PositiveInteger`에 전달할 수는 없다. `Addable` 제약은 이런 축소를 보장하지 않는다.
+
+명시적인 반환 타입이 있으면 반환 표현식의 타입이 그 반환 타입으로 묵시적으로 확대될 수 있는지 검사한다. 허용되는 경우 호출의 결과 타입은 선언된 반환 타입이다 (명세 검토 대화).
+
+```text
+let b: PositiveInteger = 7;
+
+let make = function(): Integer {
+    return b;
+};
+```
+
+`make()`의 타입은 `Integer`다. 이 예는 `PositiveInteger`에서 선언상 기반 타입 `Integer`로의 확대가 허용된다는 규칙을 적용한다.
+
+## 호출 가능 타입의 매개변수
+
+호출 가능 타입은 `Callable<매개변수 튜플, 반환 타입>`으로 나타낸다. 튜플의 각 위치에는 해당 매개변수의 타입을 순서대로 적는다. 예를 들어 `Callable<Tuple<String, Integer>, Boolean>`은 문자열 하나와 정수 하나를 그 순서로 받는다. 매개변수가 없는 함수는 빈 타입 튜플 `Tuple<>`를 사용한다. 예를 들어 `Callable<Tuple<>, Number>`는 인자 없이 호출해 `Number`를 반환하는 함수의 타입이다 (명세 검토 대화).
+
+```text
+let answer: Callable<Tuple<>, Number> = (): Number => 42;
+```
+
+### 호출 가능 타입의 매개변수 이름
+
+호출 가능 타입에는 매개변수의 위치와 타입뿐 아니라 이름도 포함된다. 이름과 타입을 나타내는 데 `NamedTuple`을 사용하는 초기 안을 검토했다. 함수값 대입 시 대응하는 매개변수의 이름도 일치해야 한다. 이름을 다르게 공개하려면 새 이름의 매개변수를 받고 원래 함수를 호출하는 래퍼를 정의한다 (명세 검토 대화).
+
+```text
+// NamedTuple을 호출 계약에 직접 쓰는 초기 구문 예제
+let double = (x: Integer): Integer => x * 2;
+let doublePositive: Callable<NamedTuple<x: PositiveInteger>, Integer> = double;
+doublePositive(x: positive);
+
+let renamed: Callable<NamedTuple<value: PositiveInteger>, Integer> = double;
+// 오류: 목적지의 value와 실제 함수의 x가 일치하지 않음
+
+let doubleByValue = (value: PositiveInteger): Integer => double(value);
+doubleByValue(value: positive);
+```
+
+`NamedTuple`은 각 요소의 이름을 타입에 저장하는 클래스다. 이름 없는 `Tuple`과의 관계, 타입과 인스턴스의 생성 문법, 필드 접근 문법은 미정이다 (명세 검토 대화).
+
+`NamedTuple`의 필드를 구체화하면 이름, 선언 순서, 요소 타입을 담은 클래스의 `Type` 값을 얻는다. 예를 들어 `Endpoint`는 그 클래스의 타입 값이고, 해당 클래스를 통해 생성한 `endpoint`는 인스턴스다. 함수는 호출 계약에 따라 개별 인수를 배정하며, 그 계약을 표현하기 위한 `Endpoint` 인스턴스를 만들지 않는다 (명세 검토 대화).
+
+### NamedTuple의 생성 예제
+
+사용자가 제시한 설계에서는 컴파일 시점 함수가 이름과 타입의 쌍을 선언 순서대로 받아 클래스를 만든다. 아래에서는 선언에 `compile function`을 쓰고 직접 호출에도 `compile`을 명시한다. `ClassGenerator`, 반복 변수 구조 분해 및 `::new`는 구현 방향을 보여 주는 후보 문법과 API다. 이 예는 생성한 클래스에 필드 순서대로 값을 받는 생성자가 제공된다고 가정한다.
+
+```text
+let NamedTuple = compile function(
+    nameAndTypes: List<Tuple<String, Type>>
+): Type {
+    let classGenerator: *ClassGenerator = ClassGenerator::new();
+
+    for name, type in nameAndTypes {
+        classGenerator.addField(name, type);
+    }
+
+    return classGenerator.generate();
+};
+
+let Endpoint = compile NamedTuple([
+    ("host", String),
+    ("port", UnsignedInteger16),
+]);
+
+let endpoint: Endpoint = Endpoint::new("localhost", 8080);
+```
+
+`Endpoint`는 클래스 정의의 생성 결과며, 마지막 줄에서 그 클래스의 인스턴스를 만든다. `generator`는 컴파일 시점 평가 안에서만 변경하고, 반환된 `Type`만 `Endpoint`의 상수 값으로 고정한다. 생성 API의 유효성 검사와 같은 필드 명세로 생성한 클래스의 타입 동일성은 미정이다. [컴파일 시점 평가](syntax.md#컴파일-시점-평가)
+
+`compile NamedTuple(fields)`에서 `fields`가 실행 중에만 정해지는 값이면 컴파일 오류다. `NamedTuple`을 호환되는 일반 `Callable`에 담는 것은 허용한다. 그 함수값을 런타임에 간접 호출하면 결과 타입은 `Type ! Error`이며 실제로는 항상 `Error` 객체를 반환한다. 따라서 목적지의 반환 계약은 이 `Error`를 허용해야 한다. 구체적인 오류 하위 타입은 미정이다 (명세 검토 대화).
+
+### 함수 인자 계약의 별도 타입
+
+`NamedTuple`만으로는 함수 호출 시 인수 생략, 선언 시 평가하는 `=` 기본값, 호출 시 평가하는 `?=` 기본값을 표현하기 어렵다. 따라서 `Callable`의 인자 계약은 별도의 함수 인자 타입으로 표현하는 방향으로 바꾼다. 기존 `Callable<Endpoint, String>`은 이름과 타입만 표현하던 초기 안이다. 별도 인자 타입이 위치, 이름, 타입 및 기본값 정보를 어떻게 기술하는지와 빈 인자 계약의 표기는 미정이다. [매개변수 기본값](#매개변수-기본값)
+
+### 호출 가능 타입과 기본값
+
+`Callable`의 매개변수 계약에는 각 인수를 생략할 수 있는지가 포함된다. 실제 기본값과 그것을 제공하는 식은 담긴 함수값에 속한다. 기본값을 함수 선언 때 계산하는지(`=`), 인수를 생략한 호출에서 계산하는지(`?=`)도 함수값의 동작이다. 나머지 계약이 같으면 두 함수의 기본값이나 기본값 평가 시점이 달라도 같은 `Callable` 타입을 사용할 수 있다 (명세 검토 대화).
+
+```text
+let readHttpPort = function(port: Integer = 80): Integer {
+    return port;
+};
+
+let readHttpsPort = function(port: Integer = 443): Integer {
+    return port;
+};
+
+readHttpPort();   // 80
+readHttpsPort();  // 443
+```
+
+두 함수의 호출 계약은 `port: Integer`를 하나 받고 그 인수를 생략할 수 있으며 `Integer`를 반환한다는 점에서 같다. 함수값을 같은 `Callable` 타입에 담아 호출해도 현재 담긴 함수의 기본값이 적용된다. [매개변수 기본값](#매개변수-기본값)
+
+다른 호출 계약도 호환된다면, 인수를 생략할 수 있는 함수를 그 인수를 필수로 요구하는 `Callable`에 담을 수 있다. 목적지 이름을 통해 호출할 때는 목적지의 필수 인수 규칙을 따른다. 아래의 `Parameters<...>`는 인자 계약의 설명용 표기다 (명세 검토 대화).
+
+```text
+let readPort = function(port: Integer = 80): Integer {
+    return port;
+};
+
+let readRequired: Callable<Parameters<port: Integer>, Integer> = readPort;
+
+readPort();                // 80
+readRequired(port: 8080);  // 8080
+readRequired();            // 컴파일 오류: port가 필요함
+```
+
+### 컴파일 시점 호출 계약
+
+컴파일 중에 만들어진 일반 함수가 컴파일 시점 호출 계약을 자동으로 갖지는 않는다. 런타임에 실행할 일반 함수의 본문에서 컴파일 시점 전용 함수를 런타임에 호출하려 하면 컴파일 오류다. 컴파일 시점 전용 함수를 반환하려면 반환하는 함수에도 `compile function`을 명시하고, 반환 타입에 그 호출 계약을 보존한다. `Compile<Callable<...>>`은 이 계약을 표현하기 위해 제시한 표기다 (명세 검토 대화).
+
+```text
+let twice = compile function(x: Integer): Integer {
+    return x + x;
+};
+
+let makeReader = compile function(): Compile<Callable<Tuple<>, Integer>> {
+    return compile function(): Integer {
+        return twice(21);
+    };
+};
+
+let read = compile makeReader();
+let result = compile read();  // 42로 고정
+```
+
+안쪽의 `twice(21)`은 반환된 `compile function`의 본문이 실제로 평가될 때 실행된다. `read`를 만드는 시점과 호출하는 시점은 구분한다. [컴파일 시점 평가](syntax.md#컴파일-시점-평가)
+
+일반 함수값을 `Compile<Callable<...>>`에 담으면 컴파일 시점 전용 호출 계약으로 다룬다. 그 이름을 통해 컴파일 시점에 호출할 수 있고 런타임에는 호출할 수 없다. 호출 결과는 기존 컴파일 시점 평가 규칙에 따라 컴파일할 때 확정돼야 한다 (명세 검토 대화).
+
+```text
+let answer = function(): Integer {
+    return 42;
+};
+
+let read: Compile<Callable<Tuple<>, Integer>> = answer;
+let direct = compile answer();  // 42
+let indirect = compile read();  // 42
+read();                         // 오류: 런타임에 호출할 수 없음
+```
+
+`Compile<Callable<...>>`을 받는 컴파일 시점 함수는 위처럼 일반 함수에서 바꾼 값과 처음부터 `compile function`으로 선언한 값을 모두 호출할 수 있다. `Compile`은 허용되는 호출 시점을 제한한다. 함수 본문이 모든 호출에서 컴파일 중에 평가된다는 보장을 요구하지 않으므로, 런타임 상태를 읽는 일반 함수도 담을 수 있다. 실제 호출을 평가하다 런타임 값이 필요해 결과를 확정할 수 없으면 그 호출에서 컴파일 오류가 발생한다 (명세 검토 대화).
+
+```text
+let readInput = function(): String {
+    return readLine();
+};
+
+let read: Compile<Callable<Tuple<>, String>> = readInput;  // 담을 수 있음
+let text = compile read();  // 컴파일 오류: 실행 중 입력이 필요함
+```
+
+### 호출 가능 타입의 반환 결점
+
+매개변수 타입과 성공 반환 타입이 같다면, 전달하는 함수가 반환할 수 있는 결점이 받는 쪽의 허용 범위에 모두 포함될 때 전달할 수 있다. 결점 없는 함수도 결점이 허용된 자리에 전달할 수 있지만, 받는 쪽에서 허용하지 않는 결점을 하나라도 반환할 수 있다면 전달할 수 없다 (명세 검토 대화).
+
+```text
+let call = function(
+    read: Callable<Tuple<>, Integer ! InvalidValueError>
+): Integer ! InvalidValueError {
+    return read();
+};
+
+let readFixed = (): Integer => 42;
+call(readFixed);  // 허용
+
+let requireClean = function(read: Callable<Tuple<>, Integer>): Integer {
+    return read();
+};
+
+let readInput = (): Integer ! InvalidValueError => Integer.from(input());
+requireClean(readInput);  // 오류: 결점 없는 함수가 필요함
+```
+
+```text
+let call = function(
+    read: Callable<Tuple<>, Integer ! InvalidValueError, FileNotFoundError>
+): Integer ! InvalidValueError, FileNotFoundError {
+    return read();
+};
+
+let readInput = (): Integer ! InvalidValueError => Integer.from(input());
+call(readInput);  // 허용: InvalidValueError는 받는 쪽이 허용함
+```
+
+받는 쪽의 결점 목록에 상위 오류 타입이 있으면 그 하위 결점도 허용 범위에 포함된다. 예를 들어 `InvalidValueError @ Error`라면 아래 대입을 허용한다 (명세 검토 대화).
+
+```text
+let read = (): Integer ! InvalidValueError => Integer.from(input());
+let reader: Callable<Tuple<>, Integer ! Error> = read;
+```
+
+### 호출 가능 타입의 매개변수 호환성
+
+실제 함수가 목적지 호출 가능 타입의 호출자가 넘길 수 있는 모든 인수를 받을 수 있다면 대입할 수 있다. 대입 후 목적지 이름을 통해 호출할 때는 목적지에 선언된 매개변수 타입을 사용한다 (명세 검토 대화).
+
+```text
+let double = (x: Integer): Integer => x * 2;
+let doublePositive: Callable<Tuple<PositiveInteger>, Integer> = double;
+
+let positive: PositiveInteger = 7;
+doublePositive(positive);  // 허용
+doublePositive(0);         // 오류: PositiveInteger가 필요함
+
+let doubleAnyInteger: Callable<Tuple<Integer>, Integer> = doublePositive;
+// 오류: doublePositive의 호출 계약은 Integer 전체를 받지 않음
+```
+
+### 호출 가능 타입의 성공 반환값
+
+나머지 호출 계약도 호환된다는 전제에서, 실제 함수의 성공 반환값을 목적지 호출 가능 타입의 성공 반환 타입으로 묵시적으로 확대할 수 있으면 함수값을 대입할 수 있다. 목적지 이름으로 호출하면 그 결과의 성공 타입은 목적지의 반환 타입이다. 실제 함수의 반환값을 더 좁은 제약 타입으로 바꿔야 하는 방향은 허용하지 않는다 (명세 검토 대화).
+
+```text
+let readPositive = (): PositiveInteger => 7;
+let readInteger: Callable<Tuple<>, Integer> = readPositive;
+
+let number = readInteger();  // number의 타입은 Integer
+
+let readPositiveAgain: Callable<Tuple<>, PositiveInteger> = readInteger;
+// 오류: readInteger의 반환 계약은 PositiveInteger를 보장하지 않음
+```
+
+## 가변 타입 매개변수
+
+사용자 정의 함수는 개수가 가변인 타입 매개변수를 받을 수 있다. 가변 인수 각각의 타입과 순서를 보존하며, 서로 다른 타입을 하나의 공통 타입으로 확대하지 않는다. 예를 들어 `pack("hello", 3)`은 문자열과 숫자 리터럴을 그 순서로 담는 튜플을 반환할 수 있다 (명세 검토 대화).
+
+남는 위치 인수를 받을 매개변수에는 `...args`처럼 이름 앞에 `...`를 붙인다. 아래 예에서 `<...Types>`로 타입 열을 선언하고 `Tuple<...Types>`로 펼치는 타입 표기는 후보다 (명세 검토 대화).
+
+```text
+let pack = function<...Types>(...items: Types): Tuple<...Types> {
+    return items;
+};
+
+let packed = pack("hello", 3);  // Tuple<String, LiteralNumber>
+```
+
+위 후보에서 `items`는 인수를 순서대로 담은 튜플이다. 가변 타입 매개변수의 최종 구문과 고정 매개변수와의 조합 규칙은 미정이다.
+
+먼저 가변 위치 매개변수 앞의 고정 매개변수를 위치 인수의 왼쪽부터 채운다. 그다음 남은 위치 인수의 오른쪽부터 가변 위치 매개변수 뒤의 고정 매개변수를 채운다. 양쪽 고정 매개변수에 배정하고 남은 위치 인수를 순서대로 `args`에 담는다. 이름 있는 인수로 이미 채운 매개변수는 제외하며, 위치 인수가 배정된 매개변수에는 기본값을 사용하지 않는다 (명세 검토 대화).
+
+```text
+let f = function<...Types>(...args: Types, foo: String = "default") {
+    // ...
+};
+
+f("first");  // foo는 "first", args는 빈 튜플
+```
+
+```text
+let f = function<...Types>(
+    ...args: Types,
+    foo: String = "default foo",
+    bar: String = "default bar"
+) {
+    // ...
+};
+
+f("first");  // bar는 "first", foo는 "default foo", args는 빈 튜플
+```
+
+```text
+let f = function<...Types>(
+    head: String = "default head",
+    ...args: Types,
+    tail: String = "default tail"
+) {
+    // ...
+};
+
+f("first");  // head는 "first", tail은 "default tail", args는 빈 튜플
+f(tail: "first");  // head는 "default head", tail은 "first", args는 빈 튜플
+```
+
+## 이름 있는 인수
+
+호출할 때 이름 있는 인수는 `name: expression`으로 전달한다. 고정 매개변수는 `...args`의 앞뒤 어느 위치에 선언됐어도 이름으로 지정할 수 있다. 먼저 이름 있는 인수를 해당 매개변수에 대응시킨 뒤, 아직 채우지 않은 매개변수에 위치 인수를 배정한다. 단독 `*` 뒤의 매개변수에 이름을 의무화하는 규칙은 철회했다 (명세 검토 대화).
+
+```text
+let connect = function(host: String, timeout: Integer): Connection {
+    // ...
+};
+
+connect("localhost", timeout: 30);
+connect("localhost", 30);
+```
+
+이름 있는 인수는 선언된 매개변수에 대응한다. 선언에 없는 이름 있는 인수를 가변 인수로 모으는 `kwargs` 기능은 두지 않는다 (명세 검토 대화).
+
+## 매개변수 기본값
+
+매개변수는 `x: Integer = 0`처럼 기본값을 선언할 수 있다. 일반 기본값 표현식은 함수 선언이 실행될 때 한 번 평가한다. 이후 같은 함수에서 인수를 생략하면 그렇게 정해진 기본값을 사용한다. [타입 기본값](memory.md#타입-기본값으로-초기화)과는 별개의 규칙이다 (명세 검토 대화).
+
+호출 시 평가하는 기본값은 `x: T ?= expression`으로 선언한다. 해당 인수가 생략된 호출마다 표현식을 평가한다. `null`을 비롯한 값을 명시적으로 전달한 호출에서는 기본값을 평가하지 않으며, 전달한 값은 일반 인수 타입 검사에 따른다 (명세 검토 대화).
+
+```text
+let fixed = function(id: Integer = nextId()) { print(id); };
+fixed();
+fixed();  // 위 호출과 같은 기본값을 사용
+
+let dynamic = function(id: Integer ?= nextId()) { print(id); };
+dynamic();
+dynamic();  // 이 호출에서도 nextId()를 실행
+dynamic(id: 100);  // nextId()를 실행하지 않음
+
+let nullable = function(id: Integer | Null ?= nextId()) { print(id); };
+nullable(id: null);  // null을 전달하며 nextId()를 실행하지 않음
+```
+
+`?=` 기본값 표현식은 같은 호출에서 이미 값이 정해진 앞쪽 매개변수를 읽을 수 있다. 선언상 뒤쪽 매개변수는 호출자가 그 인수를 명시했어도 읽을 수 없다. 평가할 기본값 표현식이 여러 개면 매개변수 선언 순서대로 왼쪽에서 오른쪽으로 평가한다. 이 순서는 `...args` 뒤의 매개변수에도 적용되며, 위치 인수를 오른쪽부터 배정하는 규칙과는 별개다 (명세 검토 대화).
+
+```text
+let connect = function(host: String, port: Integer ?= defaultPortFor(host)) {
+    // ...
+};
+
+connect("localhost");  // host를 배정한 뒤 defaultPortFor(host)를 평가
+```
+
+기본값 표현식의 결점에도 일반 결점 추적과 처리 의무가 적용된다. 컴파일러가 결점의 처리 또는 선언된 전파를 검사하며, 실제 결점에 대한 핸들러는 표현식을 평가하다 해당 결점이 발생했을 때 실행된다. `=`와 `?=`의 미처리 결점을 각각 어느 경계에서 전파하는지와 인수를 명시한 호출의 결점 타입은 미정이다.
+
+다음 예에서는 동적 기본값을 만드는 변환 식에 핸들러를 붙인다. `port`를 생략하면 변환 결과가 정수일 때만 함수 본문으로 진행한다. 변환 오류가 나면 해당 핸들러가 실행된다 (명세 검토 대화).
+
+```text
+let f = function(port: Integer ?= Integer.from(readLine()) handle quit) {
+    print(port);
+};
+```
+
+별도 기본값을 지정하지 않은 매개변수도 타입에 기본값이 있으면 인수를 생략할 수 있게 하는 방안이 제안됐다. `function(id: Integer)`에서 `Integer`에 기본값이 있으면 이를 사용하는 방향이다. `function(id: Integer @ 42)`처럼 매개변수 타입을 적는 자리에서 기본값을 덮어쓰는 방법과, 이 규칙이 필수 인수 및 가변 인수 배정에 미치는 영향은 검토 중이다. [타입 기본값으로 초기화](memory.md#타입-기본값으로-초기화)
 
 ## 미확정 제안과 미해결 문제
 
 - 생성자와 호출 표기는 `new`, `Person.new(...)`, `Person(...)`가 각각 등장한다. 클래스 초기화와 가변 수신자 표기 `mutable method`·`*method`의 최종 문법, 메서드 값과 수신자 결합의 세부 규칙을 확인해야 한다 (§11–13, §39–43, §57, §89).
 - 무제약 인터페이스를 인터페이스의 기본형으로 삼는 예가 있지만 기본값 정책 자체가 후속 논의에서 재검토됐다 (§58, §95–97).
 - 인터페이스 상속과 클래스 상속에 쓰인 `@`의 정확한 문법, 부모 충돌을 해결하는 최종 호출 표기. 가변 객체가 인터페이스의 가변성 요건을 만족할 조건과 `Access` 타입의 역할도 남아 있다 (§57–61, §104).
-- 제네릭 추론의 우선순위, 추론할 수 없는 경우, 타입 이외의 불변 값으로 확장하는 범위. 가변 제네릭은 [컬렉션 문서](collections-and-generics.md#미확정-제안)를 참조한다.
+- 제네릭 추론에서 반환 문맥과 인수 문맥이 충돌하는 일반적인 경우의 우선순위, 타입 이외의 불변 값으로 확장하는 범위. 가변 제네릭은 [가변 타입 매개변수](#가변-타입-매개변수)를 참조한다.

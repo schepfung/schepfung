@@ -7,24 +7,161 @@
 - 자료형 주석은 이름 뒤에 둔다. `Type`은 값으로 다루며 `Type` 및 그 하위 객체에 가변성을 부여할 수 없다. `getType(Type)`은 `InvalidValueError`를 낸다. 실행 중 입력을 바탕으로 타입을 만드는 것은 허용한다 (§10, §12–13). 정적 제네릭의 요건은 [객체와 제네릭](objects.md#제네릭)을 따른다.
 - 범위와 값 제약을 자료형으로 표현한다. 타입 동치는 허용 값 집합의 일치만으로 판정하지 않고 정의 자체를 비교한다 (§7, §12–13).
 - `|`는 타입 합집합이고 `||`는 논리합이다. 교집합과 차집합도 논의에서 사용한다. 합집합은 멱등적이며 교환과 결합을 적용해 정규화하지 않는다. 순서와 표층 정의를 보존하고 조상 타입을 포함한다는 이유로 자동 축약하지 않는다. 별도의 `Union` 및 `Enum` 생성 타입은 두지 않으며 순회가 필요하면 `Iterator`를 구현하는 방향이다 (§12, §102, §133–135, §152, §155).
-- 타입이 다른 값의 암묵적 변환을 없앤다. §14에서 허용했던 상위 타입 변환은 §66의 명시적 변환 결정으로 대체됐다. 산술 결과도 결과의 실제 타입으로 검사한다 (§66, §155).
+- 타입이 다른 값의 변환에는 명시적 변환을 요구한다 (§66, §155). 다만 목적지 타입을 명시한 대입, 타입이 이미 정해진 함수 인수 전달, 명시된 반환 타입으로의 반환에서는 값 제약으로 좁힌 타입을 그 선언상의 기반 타입으로 확대할 수 있다. 예를 들어 `PositiveInteger`가 `Integer`를 제약해 정의됐다면 `let wide: Integer = positive;` 및 `function(): Integer { return positive; }`를 허용한다. 반대 방향은 `PositiveInteger.from(wide)`처럼 명시적으로 검사한다 (명세 검토 대화). [인수 전달과 타입 추론](objects.md#인수-전달과-타입-추론)
 - `Null`을 허용하고, 부재를 표현할 때 별도 `Optional` 없이 `T | Null`을 쓴다. 기본 함수 반환형은 `Null`이다. §11의 null 금지는 §16–17에서 변경됐다.
 - 임의 정밀도 `Integer`를 제공하고 `Byte`, `Integer16`, `Integer32`, `Integer64`를 별도로 둔다. `Integer32` 기본 산술은 표현 범위 경계에서 순환한다. 십진형과 32·64비트 부동소수점형을 구별한다 (§8–9, §18, §33–34, §136).
 - 숫자 리터럴은 고유한 `LiteralNumber` 타입을 갖고 여러 수치 타입의 문맥에 적용할 수 있다. 임의 정밀도 유리수를 사용하며 평가를 지연시키지 않는다. 숫자 리터럴을 유한 정밀도에 대입할 때 정밀도 손실을 허용하는 방향을 채택했다 (§157–161).
 
 ```text
-value Direction = "north" | "south" | "east" | "west";
-value a: PositiveInteger = 10;
-value b = Integer.from(identity(a));
-value literal = 10;
-// identity(a)의 타입은 PositiveInteger, literal의 타입은 LiteralNumber.
+let Direction = "north" | "south" | "east" | "west";
+let a: PositiveInteger = 10;
+let b: Integer = identity(a);
+let literal = 10;
+// identity(a)의 타입은 PositiveInteger이고 대입에서 Integer로 확대한다.
+// literal의 타입은 LiteralNumber.
 ```
 
 ```text
-value a: Integer32 = 2147483647;
-value b: Integer32 = 1;
-value result = a + b;
+let a: Integer32 = 2147483647;
+let b: Integer32 = 1;
+let result = a + b;
 // Integer32 기본 산술에서 result는 -2147483648.
+```
+
+## 제약 타입의 선언
+
+기반 타입에 조건을 붙일 때 `Type.where(조건 함수)`를 사용한다. 조건 함수는 기반 타입의 값을 받아 `Boolean`을 반환한다. 이 표기는 매개변수를 파이프로 감싸던 제약 예제를 대체한다 (명세 검토 대화).
+
+```text
+let PositiveNumber = Number.where(function(x: Number): Boolean {
+    return x > 0;
+});
+```
+
+`Number.where`가 받는 조건 함수의 매개변수 타입은 기반 타입 `Number`로 정해져 있다. 따라서 짧은 익명 함수의 `x`는 그 문맥에서 `Number`로 추론할 수 있다.
+
+```text
+let PositiveNumber = Number.where((x) => x > 0);
+```
+
+여기서는 호출의 목적지 타입이 매개변수의 타입을 제공한다. 이미 정해지지 않은 제네릭 타입을 찾기 위해 인수 타입을 확대하는 경우와는 별개다. [익명 함수](syntax.md#익명-함수)
+
+## 추가 확대 규칙
+
+- 선언상 기반 타입으로의 확대는 여러 단계에 걸쳐 적용한다. `SmallPositive`가 `PositiveInteger`를 좁히고 `PositiveInteger`가 `Integer`를 좁혔다면, `let n: Integer = small;`을 허용한다.
+- 합집합에 원래 타입이 직접 포함되거나, 허용되는 확대를 거쳐 구성 타입에 들어갈 수 있으면 대입할 수 있다. `positive: PositiveInteger`를 `PositiveInteger | Null`과 `Integer | Null`에 모두 대입할 수 있다.
+- 표현이 다른 수치 타입은 출발 타입의 모든 값을 목적지 타입으로 표현할 수 있다고 해당 방향을 명시적으로 지정한 경우에 묵시적으로 확대할 수 있다. 표준 `Integer32 → Integer`는 이 관계를 지정할 예정이며, 이 확대는 `Integer.from(fixedWidth)`와 같은 변환이다.
+
+## 타입 단언과 명시적 축소
+
+일반 값에 대한 아래의 타입 관계 판정과 별개로, 결점 타입을 가진 결과에 `result is InvalidValueError`를 쓰면 실제 결과가 지정한 오류 타입의 인스턴스인지 검사한다. [결점이 있는 결과에 대한 사후 처리](execution.md#결점이-있는-결과에-대한-사후-처리)
+
+`n is T`는 `n`의 타입과 `T` 사이에 정의된 타입 관계를 판정한다. 이 판정이 참이면 `let result: T = n;`으로 결점 없이 초기화할 수 있어야 한다. 언어는 사용자 정의 관계에도 이 조건을 적용한다. `is`는 변환을 실행하지 않으며, 현재 값이 `T`의 제약을 우연히 만족한다는 이유로 성공하지 않는다. 아래 예에서는 `assert n is PositiveInteger`가 실패하여 `quit`이 실행된다 (명세 검토 대화).
+
+```text
+let n: *(Integer | Null) = 7;
+let pointer = &n;
+
+assert n is PositiveInteger handle quit;
+
+*pointer = -1;
+let positive: PositiveInteger = n;
+```
+
+일반 `Integer`를 `PositiveInteger`로 좁힐 때는 `PositiveInteger.from(integer)`로 명시적으로 변환하고, 그 변환에서 발생할 수 있는 오류를 처리하거나 전파한다. 이 예제에서 단언 이후의 줄은 실행되지 않는다. 이미 성공한 타입 검사에 대한 저장 공간 변경의 영향은 별도 문제다.
+
+더 넓은 타입으로 대입하기 전의 값의 타입을 근거로, 목적지에서 더 좁은 제약 타입을 추론하지 않는다. 다음 예에서 `n`은 선언된 `Integer | Null`이고 `assert n is PositiveInteger`는 실패한다 (명세 검토 대화).
+
+```text
+let positive: PositiveInteger = 7;
+let n: Integer | Null = positive;
+
+assert n is PositiveInteger handle quit;
+```
+
+`is`는 표준 타입 검사 연산자로 사용한다. 현재 값이 합집합의 어느 구성 타입에 들어가는지 보고 선언 타입을 좁히지는 않는다. 아래 예에서 `n`의 타입에는 `Null`이 포함되어 있으므로 `n is Integer`가 실패하고 `quit`이 실행된다 (명세 검토 대화).
+
+```text
+let n: Integer | Null = positive;
+
+assert n is Integer handle quit;
+
+let i: Integer = n;
+```
+
+`is`는 선언상 기반 타입 관계를 인정한다. `PositiveInteger`가 `Integer`를 제약해 선언된 타입이라면 다음 단언은 성공한다. 이 경우 현재 값이 우연히 어떤 제약을 만족하는지가 아니라 타입 선언의 관계를 사용한다 (명세 검토 대화).
+
+```text
+let positive: PositiveInteger = 7;
+
+assert positive is Integer handle quit;
+```
+
+`Integer32 → Integer`는 표준에서 확대 관계로 지정할 예정이다. `Integer.from(Integer32)`가 반환 타입에 결점을 포함하지 않으면 이 확대에 대해 다음 단언이 성공한다 (명세 검토 대화).
+
+```text
+let fixed: Integer32 = 7;
+
+assert fixed is Integer handle quit;
+```
+
+반면 결점 없는 `String.from(Integer)`가 있더라도, `Integer is String` 관계를 성립시키는 정의가 없다면 아래 단언은 실패할 수 있다.
+
+```text
+let number: Integer = 42;
+let text = String.from(number);  // "42"
+
+assert number is String handle quit;
+```
+
+### 사용자 정의 타입의 관계
+
+사용자 정의 관계는 타입 정의에서 출발 타입과 목적지 타입 사이에 명시한다. 아래 예는 `PositiveInteger is Count`를 선언하려는 형태다. 그러나 이 관계로 초기화할 때 사용할 변환이 `OutOfRangeError`를 반환할 수 있다면, 이 선언은 `is`의 표준 계약을 만족하지 않는다. 어떤 선언을 검사하고 오류를 어느 위치에서 보고할지는 미정이다. `interface` 구문과 `isIs` 이름은 의도를 보여 주기 위한 임시 표기다 (명세 검토 대화).
+
+사용자 정의 `is` 관계는 실행 중 바뀔 수 있는 상태에 의존할 수 있다. 다만 컴파일러가 관계를 예측할 수 있어야 하며, 관계가 참인 경우의 결점 없는 초기화 계약도 적용된다 (명세 검토 대화).
+
+컴파일 시점에 관계가 의존하는 상태의 실제 값을 알 필요는 없다. 실행 중 `assert`를 통과한 경로에서 관계가 참이라는 사실을, 초기화까지 관계의 의존 상태가 바뀌지 않는다고 컴파일러가 보장할 수 있으면 사용한다 (명세 검토 대화).
+
+이 보장은 초기화에 도달할 수 있는 모든 경로에 적용한다. 함수 호출이나 별칭을 통해 의존 상태가 바뀐 채 초기화까지 도달할 수 있다면 이전 단언을 근거로 초기화할 수 없다. 변경이 일어나는 모든 경로가 `quit` 등으로 초기화 전에 종료됨을 컴파일러가 보장하면, 초기화에 도달하는 경로에서는 이전 단언을 사용할 수 있다. 별칭을 통한 변경은 같은 저장 공간에 대한 변경으로 검사한다 (명세 검토 대화).
+
+상태를 바꿀 수 있는 호출 뒤에 같은 관계를 다시 단언할 수 있다. 초기화에 도달하는 각 경로에서 가장 최근에 성공한 관련 `assert`를 기준으로, 그 단언 이후 초기화까지 의존 상태가 바뀌지 않음을 검사한다. 그보다 앞에 있는 단언의 결과가 유지됐는지는 요구하지 않는다 (명세 검토 대화).
+
+```text
+let enabled: GuardedMutable<Boolean> = readFlag();
+let positive: PositiveInteger = 7;
+
+assert positive is Count handle quit;
+let count: Count = positive;
+```
+
+이 예에서 `Count`의 `isIs`는 출발 타입이 `PositiveInteger`일 때 `enabled`를 읽는다고 가정한다. `PositiveInteger` 자체의 정의는 `enabled`에 의존하지 않는다. `readFlag()`의 결과가 컴파일 시점에 알려지지 않아도, 단언을 통과한 경로에서 `enabled`가 초기화까지 바뀌지 않음이 보장되면 초기화할 수 있다.
+
+```text
+let &flag = &enabled;
+
+assert positive is Count handle quit;
+
+if readFlag() {
+    flag = false handle quit;
+    quit;
+}
+
+let count: Count = positive;
+```
+
+이 예에서는 대입이 실패하면 핸들러의 `quit`이, 성공하면 다음 줄의 `quit`이 실행된다. 따라서 `flag`를 바꾼 경로에서는 초기화에 도달하지 않는다. 성공 경로의 `quit`을 생략하면 `handle quit`은 대입 실패 경로에만 적용되므로, 변경된 상태로 초기화에 도달할 수 있어 이전 단언을 사용할 수 없다. 호출 경로에도 이 기준을 동일하게 적용한다.
+
+```text
+let Count = interface @ Integer {
+    let from = method (input: PositiveInteger): Self ! OutOfRangeError;
+
+    let isIs = method (another: Type): Boolean {
+        match another {
+            PositiveInteger true,
+            otherwise false,
+        }
+    }
+};
 ```
 
 ## 미확정 제안
@@ -35,7 +172,11 @@ value result = a + b;
 
 ## 미해결 문제
 
+- `is`를 성립시키는 사용자 정의 관계의 정확한 선언 문법, 결점 없는 초기화를 검증하는 방식, 합집합 구성 타입의 검사와 여러 변환을 연결하는 조건은 미정이다. `let` 초기화 밖에서 같은 관계를 어디까지 적용할지도 확인이 필요하다. 이전에 언급한 `Integer | Null`에 대한 `is PositiveInteger | Null`의 성공 경로는 현재 값으로 선언 타입을 좁히는 규칙의 근거로 사용하지 않는다.
+- 상태에 의존하는 `is` 관계에서 가변 상태의 세부 허용 조건과 함수 효과를 외부에 표현하는 방법은 구현에 필요할 때 다시 검토한다.
+
 - 타입 정의 비교에서 이름, 제약식, 기본값 및 상속이 각각 차지하는 역할. 합집합의 중복 제거와 중첩 보존의 정확한 범위. §153–154의 선택지는 첨부본에 없다.
 - §162–163에서 0 방향 절삭을 선택했으나 질문이 빠져 있다. 적용 대상 연산을 확인해야 한다.
 - 제한 타입의 산술 실패를 후속 처리기에 넘기는 방식은 §142에서 선호했고, §145에서는 `ConstraintViolationError`가 남을 수 있음을 받아들였다. 연산자별 처리 및 복구의 최종 선언 문법은 §141·§144의 예제 단계에 있다.
 - 리터럴 타입에서 일반 타입으로 넘어가는 규칙과 일반 값의 명시적 변환 규칙의 경계. `Decimal`의 정밀도와 유리수 타입의 공개 이름.
+- 수치 확대를 등록하는 문법과 이를 여러 단계에 걸쳐 연결하는 규칙, 가변 값 타입과 함수 타입에서의 확대는 미정이다.

@@ -4,14 +4,14 @@
 
 ## 확정
 
-- 값 선언은 `value`, 이름 뒤의 타입 주석은 `:`를 사용한다. 함수는 일급 값이며 `function` 표기와 뒤쪽 반환 주석을 쓴다. 여러 결과는 튜플로 반환한다. `print`는 `Stringifiable`을 받는다 (§10–12, §83–86).
+- 변수, 함수, 타입 선언에는 공통 키워드 `let`을 사용한다. 타입 주석은 이름 뒤에 `:`로 적는다. 함수는 일급 값이며 `function` 표기와 뒤쪽 반환 주석을 쓴다. 여러 결과는 튜플로 반환한다. `print`는 `Stringifiable`을 받는다 (§10–12, §83–86).
 - 조건은 `Boolean`을 요구한다. `if`와 `for`는 조건이나 반복 절 전체에 괄호를 두지 않는다. `for`는 컬렉션이나 반복자를 순회하는 구문이다. 내장 `&&`는 왼쪽이 거짓일 때 오른쪽을 평가하지 않는다. 사용자 정의 지연 평가에는 기존 함수 등의 기능을 사용한다 (§10, §78–79, §87).
 - `scope`는 한 번 실행돼 값을 내는 블록이다. `yield`는 가장 가까운 값을 반환하는 스코프를 종료하고, `return`은 함수를 종료한다. 사용자 정의 스코프 정책을 만들자는 §11의 방향은 §15에서 철회됐다. §132의 `pure scope`는 과거 구상 예제다 (§10, §15, §132).
-- 흐름을 바탕으로 타입을 자동으로 좁힐 수 있다. `match`는 순서대로 분기를 검사하며 모든 경우를 처리해야 한다. 값으로 매치하거나 `getType`을 매치해 타입을 분기할 수 있다. `match`는 값을 반환하는 스코프이고 가능한 결과 타입은 원문 순서대로 합집합을 만든다 (§17, §149–152).
+- `match`는 순서대로 분기를 검사하며 모든 경우를 처리해야 한다. 값으로 매치하거나 `getType`을 매치해 타입을 분기할 수 있다. `match`는 값을 반환하는 스코프이고 가능한 결과 타입은 원문 순서대로 합집합을 만든다 (§149–152). §17에서 논의한 흐름 기반 타입 좁히기는 현재 값만으로 선언 타입을 좁히는 `is` 검사로 구현하지 않는다. [타입 단언과 명시적 축소](types.md#타입-단언과-명시적-축소)
 
 ```text
-value calculate = function(a: Integer): Integer {
-    value b = scope {
+let calculate = function(a: Integer): Integer {
+    let b = scope {
         if a > 100 {
             yield 100;
         }
@@ -22,7 +22,7 @@ value calculate = function(a: Integer): Integer {
 ```
 
 ```text
-value movedTo = match direction {
+let movedTo = match direction {
     "north" move(0, 1),
     "south" move(0, -1),
     "east" move(1, 0),
@@ -32,6 +32,41 @@ value movedTo = match direction {
 
 `direction`이 네 문자열의 합집합이면 이 예제는 각 경우를 포함한다.
 
+## 이름 컨벤션
+
+명사구는 명사 단독 또는 형용사가 앞에서 수식하는 명사를 뜻한다. 동사구는 첫 단어가 동사인 이름을 뜻한다 (명세 검토 대화).
+
+이 절의 이름 컨벤션은 표준 스타일 가이드다. 식별자 문법을 만족하는 이름은 컨벤션을 따르지 않더라도 컴파일할 수 있으며, 린터에 스타일 진단을 의무화하지 않는다 (명세 검토 대화).
+
+| 대상 | 표기와 이름의 형태 | 예 |
+| --- | --- | --- |
+| 클래스, 타입, 인터페이스 | PascalCase 명사구 | `HttpServer`, `PositiveInteger`, `AccessPolicy` |
+| 변수, 매개변수, 필드 | camelCase 명사구 | `requestCount`, `port`, `defaultTimeout` |
+| 함수, 메서드 | camelCase 동사구 | `createServer`, `readConfig` |
+| 상태나 조건을 판정하는 호출 가능 값 | `is`로 시작하는 camelCase | `isReady`, `isEmpty` |
+| 모듈, 파일, 디렉터리 | snake_case 명사구 | `http_server`, `access_policy.sch`, `network_tools/` |
+| 제네릭 타입 매개변수 | 일반적으로 한 글자 대문자 | `T`, `U`, `V`, `W`, `X`, `Y`, `Z`, `A`, `B`, `C` |
+
+`get`과 `set` 접두사는 각각 getter와 setter에만 사용한다. `Map<K, V>`처럼 정해진 역할에는 그 역할을 나타내는 한 글자 대문자를 사용한다. 역할을 한 글자로 구분하기 어렵다면 `Element`나 `Output`처럼 PascalCase 이름을 사용할 수 있다.
+
+`is` 접두사는 상태나 조건을 판정하는 호출에만 사용한다. 작업을 수행한 결과를 `Boolean`으로 반환하는 함수나 메서드는 `processNextRequest()`처럼 작업을 나타내는 camelCase 동사구로 이름을 짓는다 (명세 검토 대화).
+
+불리언 변수·매개변수·필드에는 명사구 규칙을 적용하며, `readyFlag`처럼 `Flag`로 끝나는 이름을 권장한다. 불리언 필드의 getter는 상태를 판정하므로 `isReady()`처럼 이름을 짓는다. setter에는 `setReady(...)`와 `setReadyFlag(...)`를 모두 사용할 수 있으며, 필드 이름을 드러내는 `setReadyFlag(...)`를 권장한다 (명세 검토 대화).
+
+```text
+let readyFlag: *Boolean = false;
+
+let isReady = function(): Boolean {
+    return readyFlag;
+};
+
+let setReadyFlag = function(newReadyFlag: Boolean) {
+    readyFlag = newReadyFlag;
+};
+```
+
+부수 효과가 있는 getter·setter의 접두사는 미정이다.
+
 ## 연산자
 
 - 사용자 정의 중위 연산을 지원하며 시그니처를 각각 정의한다. 우선순위는 컴파일 시점에 정한다. 과거의 중위 연산 기피는 사용자 취향이고 §72–73에서 실제 선언 방식을 채택했다.
@@ -39,11 +74,88 @@ value movedTo = match direction {
 - 일반적인 변수 읽기의 재정의는 채택하지 않았다. 문자열화는 인터페이스로 제공한다 (§81–84).
 
 ```text
-value precedence = Precedence::before(infix +).after(infix *);
+let precedence = Precedence::before(infix +).after(infix *);
 public infix <+> = method (other: Self): Self @ precedence {
     // 사용자 정의 구현
 }
 ```
+
+## 익명 함수
+
+짧은 익명 함수는 괄호로 감싼 매개변수 목록으로 시작한다. 블록 본문은 목록 바로 뒤에 `{ ... }`를 붙이고, 표현식 본문은 `=>` 뒤에 식을 적어 그 값을 반환한다. 매개변수가 없으면 `()`를 쓴다. 괄호 뒤에 `return`을 직접 붙이는 형태는 지원하지 않는다 (명세 검토 대화).
+
+반환 타입을 명시한 블록 형태 `(x: A): B { ... }`는 같은 매개변수, 반환 타입과 본문을 가진 `function (x: A): B { ... }`와 의미가 같다. 기존의 반환 타입 및 결점 검사 규칙도 동일하게 적용한다 (명세 검토 대화).
+
+표현식 본문에도 반환 타입을 명시할 수 있다. `(x: A): B => f(x)`는 `function (x: A): B { return f(x); }`와 의미가 같다. 표현식 결과에 명시된 반환 타입과 결점 검사를 적용한다 (명세 검토 대화).
+
+```text
+let withBlock = (x: Number) { return x > 10; };
+let withExpression = (x: Number) => x > 10;
+let answer = () => 42;
+```
+
+## 컴파일 시점 평가
+
+`compile 식`은 그 식을 컴파일 시점에 평가하도록 요구한다. 평가 결과는 상수로 고정하며 프로그램 실행 중에 해당 식을 다시 평가하지 않는다. 식을 평가하려면 실행 중에만 얻을 수 있는 값이 필요하거나, 그 밖의 이유로 컴파일 시점에 결과를 확정할 수 없으면 컴파일 오류다 (명세 검토 대화).
+
+```text
+let twice = function(x: Integer): Integer {
+    return x + x;
+};
+
+let result = compile twice(21);  // 컴파일 시점에 42로 확정
+let inputNumber: Integer = readNumber();
+let invalid = compile twice(inputNumber);  // 오류: 실행 중 입력이 필요함
+```
+
+이 예에서 `readNumber()`는 실행 중 입력을 받아 정수를 반환한다고 가정한다. 호출하는 쪽의 `compile`은 일반 함수 호출에도 적용할 수 있다.
+
+평가 결과가 `Error` 객체라도 컴파일 시점에 값을 확정했다면 그 결과를 상수로 저장할 수 있다. 결점 타입은 유지되며, 실행 중에 그 오류를 검사하거나 처리할 수 있다. 오류 객체가 결과라는 사실만으로 컴파일 오류가 발생하지 않는다 (명세 검토 대화).
+
+```text
+let parse = function(text: String): Integer ! InvalidValueError {
+    return Integer.from(text);
+};
+
+let result = compile parse("oops");  // 컴파일 중 확정한 오류 객체
+
+if result is InvalidValueError {
+    print("정수 형식이 아닙니다.");   // 이 분기는 런타임에 실행 가능
+}
+```
+
+`print`는 런타임에 실행하는 함수다. 위 예의 `print`는 `compile` 식 바깥에 있으므로 실행 중에 오류 메시지를 출력할 수 있다. 반면 컴파일 시점 평가가 `print`를 실행해야 하면 컴파일 오류다 (명세 검토 대화).
+
+컴파일 시점 평가 중 발생한 `Fault`는 그 평가 안에서 처리해야 한다. 처리하지 않은 `Fault`를 상수로 넘기려 하면 컴파일 오류다. 평가 결과로 확정한 `Error` 객체는 런타임에 넘길 수 있다 (명세 검토 대화). [실행과 실패](execution.md#확정)
+
+컴파일 시점에만 실행하는 함수를 `compile function`으로 선언한다. 일반 실행 문맥에서 그 함수를 직접 호출하는 식에는 `compile`을 명시한다. 선언의 `compile`은 함수의 실행 시점을 제한하고, 호출의 `compile`은 해당 식의 결과를 컴파일 시점에 평가해 상수로 고정하도록 요구한다. 일반 실행 문맥에서 필요한 `compile`을 생략하거나, 실행 중에만 알 수 있는 인수로 호출하면 컴파일 오류다 (명세 검토 대화).
+
+```text
+let compileTwice = compile function(x: Integer): Integer {
+    return x + x;
+};
+
+let result = compile compileTwice(21);  // 42로 고정
+let missing = compileTwice(21);         // 오류: 직접 호출에 compile이 필요함
+```
+
+`compile function`의 본문을 평가하는 동안 다른 컴파일 시점 함수를 직접 호출할 때는 `compile`을 생략할 수 있다. 아래 예에서는 `quadruple`의 본문이 이미 컴파일 시점에 실행되므로 두 `compileTwice` 호출에 별도로 표시할 필요가 없다 (명세 검토 대화).
+
+```text
+let compileTwice = compile function(x: Integer): Integer {
+    return x + x;
+};
+
+let quadruple = compile function(x: Integer): Integer {
+    return compileTwice(compileTwice(x));
+};
+
+let result = compile quadruple(21);  // 84로 고정
+```
+
+컴파일 중에 일반 함수값을 만들어도 그 함수가 호출될 평가 시점은 바뀌지 않는다. 반환하는 함수도 컴파일 시점 전용이라면 그 호출 계약을 반환 타입에 보존한다. [컴파일 시점 호출 계약](objects.md#컴파일-시점-호출-계약) · [NamedTuple의 생성 예제](objects.md#namedtuple의-생성-예제)
+
+컴파일 시점 평가 안에서 만들고 그 평가 안에서만 사용하는 임시 객체는 변경할 수 있다. 이 객체의 가변 상태는 실행 시점에 전달하지 않으며, 평가가 돌려준 결과만 상수로 고정한다. 예를 들어 임시 `ClassGenerator`에 필드를 차례로 추가할 수 있고, 결과로 반환하는 `Type` 값이 상수로 남는다 (명세 검토 대화).
 
 ## 미확정 제안과 미해결 문제
 

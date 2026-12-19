@@ -7,9 +7,10 @@
 - 예외를 유지하고 실행 중 검사도 허용한다. 예외 가능성을 반환 타입에 `!`로 표현하며 일반 합집합과 구분한다. 처리되지 않은 결점은 전파되고, 결점이 남은 값을 보통 값으로 읽는 연산은 제한된다. §7·§131의 사전 오류 배제 구상보다 구체적인 §11–16·§26의 결정이 우선한다.
 - `handle`은 처리한 오류를 이후 결과의 결점 목록에서 제거한다. `throw`와 `return`을 별개의 의미로 나누지 않기로 했다. 핸들러가 `yield`로 대체 값을 제공하는 예가 있다 (§12–15).
 - 함수가 반환 타입을 명시했다면 전파될 오류까지 명시해야 한다. 반환 타입이 생략되면 반환 표현식의 결점도 추론에 포함한다. 반환값이 없는 경우의 기본 반환형은 `Null`이며, 무한 실행은 유효한 동작이다 (§9, §15–17).
+- `GuardedMutable` 대입의 제약 위반은 `Fault`로 분류한다. 그 실패는 반드시 다뤄야 하며, 일반 결점 결과처럼 버릴 수 없다. [동적 제약](memory.md#동적-제약)
 
 ```text
-value number = Integer.from(input())
+let number = Integer.from(input())
     handle (_: InvalidValueError) {
         yield 0;
     };
@@ -19,18 +20,280 @@ print(number);
 위 조각에서 변환이 해당 오류로 실패하면 대체 값은 0이다. 아래 조각은 변환의 결점이 반환 경로에 남아 있어 명시된 반환 타입과 맞지 않는다.
 
 ```text
-value process = function(): Integer {
-    value number = Integer.from(input());
+let process = function(): Integer {
+    let number = Integer.from(input());
     return number * 2;
 };
 ```
 
+## 결점이 있는 결과에 대한 사후 처리
+
+`T ! Error` 결과는 결점을 그 자리에서 처리하지 않고 같은 결점 타입의 변수에 저장할 수 있다. 이후 `result is InvalidValueError`처럼 오류 타입을 지정해 실제 결과가 그 오류 타입의 인스턴스인지 검사할 수 있다. 결점이 남은 결과를 성공 타입 `T`인 것으로 가정하는 연산은 허용하지 않는다 (§12, §26, 명세 검토 대화).
+
+```text
+let result: Integer ! InvalidValueError = Integer.from(input());
+print("입력 처리 결과를 확인합니다.");
+if result is InvalidValueError {
+    print("정수를 입력해야 합니다.");
+    quit;
+}
+
+print(result);  // 이 경로에서 result의 타입은 Integer
+```
+
+§12의 `if number == InvalidValueError` 예제에서 결점 검사의 연산자를 `is`로 변경했다. 위 예에서는 유일하게 가능한 결점이 발생한 경로가 `quit`에서 끝난다. 따라서 이후에 도달하는 경로에서 `result`의 타입은 `Integer`다 (명세 검토 대화).
+
+결점이 여러 종류라면, 특정 결점에 해당하는 분기가 `quit`에서 끝난 뒤에는 그 결점만 이후 경로의 타입에서 제거된다. 여전히 발생할 수 있는 결점은 처리하거나 선언된 결점으로 전파해야 한다 (명세 검토 대화).
+
+```text
+let response: Response ! NotConnectedError, InvalidValueError = send(message);
+
+if response is NotConnectedError {
+    quit;
+}
+
+// 여기서 response의 타입은 Response ! InvalidValueError.
+if response is InvalidValueError {
+    quit;
+}
+
+print(response);  // 이 경로에서 response의 타입은 Response
+```
+
+오류의 상위 타입으로 검사하면 그 관계를 만족하는 결점도 분기에 포함된다. `InvalidValueError @ Error`처럼 가능한 결점이 모두 `Error`에 속하고 `if response is Error quit;`로 그 경로를 종료하면, 이후 경로에는 성공 타입만 남는다 (명세 검토 대화).
+
+```text
+let response: Response ! NotConnectedError = send(message);
+
+if response is NotConnectedError {
+    print(response);  // 이 경로에서 response는 NotConnectedError
+}
+```
+
+위 분기에서 `NotConnectedError`가 `Stringifiable`을 구현하면 오류 객체 자체를 `print`에 전달할 수 있다. 성공 타입과 남은 모든 오류 타입이 `Stringifiable`을 구현한다면, 분기 없이 결점 있는 결과를 `print`에 바로 전달할 수도 있다. 출력되는 것은 실제로 저장된 성공값 또는 오류 객체다. 출력 이후에도 저장된 값과 결점 타입은 유지된다 (명세 검토 대화).
+
+이 규칙은 `print`에 한정하지 않는다. 연산이 요구하는 인터페이스로 성공값과 남은 모든 오류를 읽고 처리할 수 있으면 결점 있는 결과를 그 연산에 전달할 수 있다. 이런 호출 후에 결과를 더 사용하지 않고 함수가 종료될 수 있다. 결과를 `return`으로 반환할 수도 있으며, 이 경우 남은 결점은 반환 타입에 포함된다. 명시적 반환 타입이 있으면 그 타입에 남은 결점을 선언해야 한다 (명세 검토 대화).
+
+결점 있는 결과를 변수에 저장한 뒤 한 번도 사용하지 않고 버리는 것도 허용한다. 그런 지역 결과를 반환하지 않으면, 그 지역 결과의 결점이 함수 밖으로 전파되지는 않는다. 함수는 반환 타입에서 `!`로 밖에 전달하는 결점을 표현하며, 모듈은 초기화에서 가져오는 쪽으로 전파하는 결점을 `causes`로 선언한다 (명세 검토 대화). [가져오기 결점](modules.md#가져오기-결점)
+
+호출 자체가 유효하면 `send(message);`처럼 결과를 변수에 저장하지 않고 버릴 수도 있다. 반환값을 버리더라도 인수 검사는 적용된다. 예를 들어 `message`는 이미 정의돼 있어야 하며, 결점이 있을 수 있다면 `send`가 성공값과 가능한 결점을 모두 받을 수 있어야 한다 (명세 검토 대화).
+
+```text
+// Response와 NotConnectedError가 모두 Stringifiable을 구현한다.
+let response: Response ! NotConnectedError = send(message);
+print(response);  // 실제 Response 또는 NotConnectedError를 출력
+```
+
+```text
+let run = function() {
+    let response: Response ! NotConnectedError = send(message);
+    print(response);
+};  // response를 더 사용하지 않고 종료
+
+// 별개의 예: 저장한 결과를 사용하지 않고 종료
+let run = function(): Null {
+    let response: Response ! NotConnectedError = send(message);
+};
+
+// 위 run과 별개의 예: response를 반환하는 run
+let run = function(): Response ! NotConnectedError {
+    let response: Response ! NotConnectedError = send(message);
+    print(response);
+    return response;
+};
+```
+
+결과를 반환하는 마지막 `run`의 반환 타입을 `: Response`로 선언하면 컴파일 오류다. 앞서 결과를 출력했어도 `return response`가 `NotConnectedError`를 반환할 가능성은 남아 있기 때문이다.
+
+컴파일 시점에 확정한 `Error` 객체는 상수로 저장해 실행 중에 사후 처리할 수 있다. 컴파일 중에 발생한 `Fault`는 같은 평가 안에서 처리해야 하며, 처리되지 않은 상태로 상수에 남기면 컴파일 오류다. [컴파일 시점 평가](syntax.md#컴파일-시점-평가)
+
+## 핸들러의 스코프와 종료
+
+`handle`은 결점을 처리할 스코프를 만든다. `handle (e: Error)`처럼 타입을 지정하면 해당 타입의 결점을 그 스코프에서 처리한다. 결점 매개변수를 생략하면 결점 객체를 바인딩하지 않고 처리 대상 식에서 발생하는 모든 결점을 같은 스코프에서 처리한다 (명세 검토 대화).
+
+```text
+operation() handle quit;  // 모든 결점에서 제어 흐름 종료
+operation() handle (_: Error) {
+    quit;
+};  // Error 타입에 해당하는 결점만 처리
+```
+
+`handle { f(); }`는 결점이 발생하면 `f()`를 실행하고, 스코프가 끝까지 도달하면 `null`을 결과로 돌려준다. 명시적인 대체 값이 필요하면 `yield`를 사용한다. `quit`에 도달한 경로는 값을 반환하거나 다음 문장으로 진행하지 않는다. 종료 단위가 프로세스 전체인지, 현재 스레드인지는 스레드 모델을 정할 때 다시 검토한다 (명세 검토 대화).
+
+핸들러는 원래 식의 성공 타입에 맞는 대체 값 또는 `null`을 반환할 수 있다. 성공 타입이 `T`이고 핸들러가 `null`로 끝날 수 있으면 전체 식의 성공 타입은 `T | Null`이다. 핸들러가 처리한 오류는 결점 목록에서 제거된다. 식의 결과를 저장하는 경우와 버리는 경우 모두 이 규칙을 적용한다 (명세 검토 대화).
+
+```text
+let number = Integer.from(input()) handle {
+    print("정수를 입력해야 합니다.");
+};  // number의 타입은 Integer | Null
+
+let recovered = Integer.from(input()) handle {
+    print("정수를 입력해야 합니다.");
+    yield 0;
+};  // recovered의 타입은 Integer
+```
+
+`handle quit`은 실패한 경로를 종료하므로 성공 타입에 `Null`을 추가하지 않는다.
+
+### Fault 처리
+
+`Fault`의 핸들러는 실패한 작업을 재시도하거나 해당 제어 흐름을 종료해야 한다. 진단 메시지를 출력하고 그대로 다음 문장으로 진행하는 것은 처리 의무를 충족하지 않는다 (명세 검토 대화).
+
+`Fault`는 함수의 반환값으로 호출자에게 넘길 수 없다. 함수 안에서 발생한 `Fault`는 그 함수 안에서 재시도하거나 해당 제어 흐름을 종료하여 처리한다. 함수의 반환 계약에 결점을 명시해 호출자에게 전파하는 규칙은 일반 `Error`에 적용한다 (명세 검토 대화).
+
+```text
+let maximum: GuardedMutable<Integer> = 100;
+let Limited = Integer.where((x) => x <= maximum);
+let number: Limited = 80;
+
+maximum = 50 handle {
+    print("한도를 낮출 수 없습니다.");
+};  // 오류: Fault가 발생한 경로에서 재시도나 종료 없이 진행함
+```
+
+이 예에서 실패한 대입은 확정되지 않아 `maximum`의 기존 값이 유지된다. 이 원자성 보장과 별개로 핸들러의 처리 의무가 적용된다. 후보 값을 바꿔 같은 변수에 다시 대입하는 것도 재시도다. 재대입이 성공하면 새 값이 확정되고 이후 문장으로 진행할 수 있다 (명세 검토 대화). [동적 제약](memory.md#동적-제약)
+
+```text
+let maximum: GuardedMutable<Integer> = 100;
+let Limited = Integer.where((x) => x <= maximum);
+let number: Limited = 80;
+
+maximum = 50 handle {
+    maximum = 85 handle quit;
+};
+
+print(maximum);  // 85
+```
+
+실패한 동시 대입을 재시도하려면 원래 대상 전체를 다시 하나의 동시 대입으로 갱신해야 한다. 대상 일부만 대입하면 그 대입이 성공해도 원래 `Fault`의 처리 의무는 남는다 (명세 검토 대화).
+
+```text
+let minimum: GuardedMutable<Integer> = 0;
+let maximum: GuardedMutable<Integer> = 100;
+let Limited = Integer.where((x) => minimum <= x && x <= maximum);
+let number: Limited = 90;
+
+minimum, maximum = (20, 80) handle {
+    minimum = 10 handle quit;
+};  // 오류: maximum을 포함한 동시 대입을 재시도하지 않음
+```
+
+위 예에서 핸들러를 아래처럼 바꾸면, 두 후보를 함께 다시 검사한다. `number`의 값 90은 후보 범위에 들어가므로 재시도 후 `10 95`가 출력된다.
+
+```text
+minimum, maximum = (20, 80) handle {
+    minimum, maximum = (10, 95) handle quit;
+};
+
+print("${minimum} ${maximum}");  // 10 95
+```
+
+재시도의 대상은 대입에 적힌 이름이 아니라 실제로 갱신하는 저장 공간으로 판정한다. 아래에서 `lower`와 `upper`는 각각 원래 대입 대상의 별칭이므로, 두 별칭을 함께 갱신하는 대입도 재시도다 (명세 검토 대화).
+
+```text
+let &lower = &minimum;
+let &upper = &maximum;
+
+minimum, maximum = (20, 80) handle {
+    lower, upper = (10, 95) handle quit;
+};
+```
+
+대입 대상의 동일성을 컴파일러가 미리 확정할 수 없으면 런타임에 실제 저장 공간을 비교한다. 재시도의 오른쪽 식을 평가하기 전에 원래 대상 전체와 일치하는지 확인한다. 일치할 때만 오른쪽 식을 왼쪽부터 각각 한 번씩 평가한다. 일치하지 않으면 오른쪽 식을 평가하지 않고, 저장값을 갱신하지 않으며 원래 `Fault`가 처리되지 않은 상태로 남는다 (명세 검토 대화).
+
+예를 들어 `minimum, *target = (10, 95)`을 `minimum, maximum`에 대한 동시 대입의 재시도로 사용한다면, `target`이 `maximum`의 저장 공간을 가리킬 때만 재시도할 수 있다. `target`이 다른 저장 공간을 가리키면 두 대상 모두 갱신하지 않는다.
+
+```text
+let reportAndReturn = function(n: Integer): Integer {
+    print("${n}을 제안합니다.");
+    return n;
+};
+
+minimum, maximum = (20, 80) handle {
+    minimum, *target = (10, reportAndReturn(95)) handle quit;
+};
+```
+
+위 예에서 원래 대입이 실패하고 `target`이 `maximum`의 저장 공간을 가리키지 않으면 `reportAndReturn(95)`는 호출되지 않는다. 대상이 일치하면 오른쪽 식 `10`과 `reportAndReturn(95)`를 그 순서대로 평가한다.
+
+### 연속 핸들러
+
+여러 `handle`을 붙이면 왼쪽부터 적용한다. 각 핸들러는 바로 앞 식의 결과를 처리한다. 그 결과의 결점에는 앞에서 처리하지 않은 기존 결점과 복구 스코프가 새로 반환할 수 있는 결점이 포함된다 (명세 검토 대화).
+
+```text
+let number = Integer.from(input())
+    handle (_: InvalidValueError) {
+        yield readBackupNumber();  // Integer ! FileNotFoundError
+    }
+    handle (_: FileNotFoundError) {
+        yield 0;
+    };
+```
+
+첫 번째 핸들러 뒤의 타입은 `Integer ! FileNotFoundError`다. 두 번째 핸들러는 새 결점인 `FileNotFoundError`를 처리하고 정수 `0`을 반환한다. 전체 식의 최종 타입은 `Integer`이며, `number is Integer`가 성립한다.
+
+복구 스코프에서 같은 종류의 결점이 다시 발생해도 현재 핸들러를 자동으로 반복 실행하지 않는다. 결과에 남은 결점은 다음 핸들러의 입력이 된다 (명세 검토 대화).
+
+```text
+let number = Integer.from(input())
+    handle (_: InvalidValueError) {
+        yield Integer.from(input());
+    }
+    handle (_: InvalidValueError) {
+        yield 0;
+    };
+```
+
+첫 입력이 잘못되면 첫 번째 핸들러가 입력을 한 번 더 받는다. 두 번째 입력도 잘못되면 두 번째 핸들러가 실행되어 `number`가 `0`으로 초기화된다.
+
+## 대입의 핸들러 범위
+
+- 단일 대입과 동시 대입 모두에서 괄호 바깥의 끝 `handle`은 대입 전체에 적용된다. 동시 대입의 오른쪽 식 목록을 감싸는 괄호는 선택이다. 전체 핸들러는 오른쪽 식의 처리되지 않은 오류와 대입 검증 오류를 처리할 수 있다.
+- 오른쪽 식 자체의 오류를 따로 처리하려면 괄호 안에서 해당 식 바로 뒤에 `handle`을 붙인다. 식과 핸들러만 괄호로 감싸거나, 오른쪽 식 목록을 괄호로 감싼 뒤 목록 내부에서 해당 식에 핸들러를 붙일 수 있다. 내부 핸들러에서 후보 값을 제공하면 대입 평가를 이어 간다. 외부 핸들러에는 남은 오른쪽 식의 결점과 대입 자체의 결점이 전달될 수 있다 (명세 검토 대화).
+
+```text
+a, b = f(), (g() handle {}) handle {};
+```
+
+이 구문 예제에서 괄호 안의 핸들러는 `g()`에 적용하고, 마지막 핸들러는 대입 전체에 적용한다. 빈 블록은 핸들러 위치를 보여 주는 자리표시자다.
+
+```text
+minimum, maximum = (Integer.from("oops"), reportAndReturn(80)) handle {
+    print("대입 실패");
+};
+```
+
+`Integer.from("oops")`가 실패하면 `reportAndReturn(80)`은 평가되지 않고, 외부 핸들러에서 `대입 실패`만 출력한다.
+
+```text
+minimum, maximum = (
+    Integer.from("oops") handle { yield 20; },
+    reportAndReturn(80)
+) handle {
+    print("대입 실패");
+};
+```
+
+첫 식의 내부 핸들러가 후보 값 20을 제공하므로 두 번째 식을 평가한다. 후보 상태가 제약에 어긋나면 외부 핸들러가 실행된다.
+
+```text
+minimum = Integer.from("oops") handle {
+    print("대입 실패");
+};
+
+minimum = (Integer.from("oops") handle { yield 20; }) handle {
+    print("대입 실패");
+};
+```
+
+첫 단일 대입에서는 변환 오류가 전체 핸들러로 전달된다. 둘째에서는 내부 핸들러가 변환 오류를 처리한 뒤 대입을 시도한다.
+
 ## 미확정 제안
 
-- 입력이 올바를 때까지 반복하는 `get_int()`는 초기 구상이다 (§7). `Error`와 `Fault`의 별도 분류 및 암묵적 기본 처리기는 응답의 후보였으며 채택 근거가 없다 (§17, §19–20).
+- 입력이 올바를 때까지 반복하는 `get_int()`는 초기 구상이다 (§7). §19의 암묵적 기본 처리기는 채택되지 않았다. `Fault`의 구체적인 타입 표기는 미정이다.
 - 모든 산술 오류를 실행 전에 증명으로 제거하는 정책, 파일 I/O 실패의 구체적 표현 및 EOF 처리 방식은 확정되지 않았다.
 
 ## 미해결 문제
 
-- 일반 결점 전파의 전체 평가 규칙, `exit`·`quit`·`handle pass`의 문법과 타입, 회복 핸들러의 실패 처리.
+- 일반 결점 전파의 전체 평가 규칙, `exit`와 `handle pass`의 문법과 타입, `quit`의 종료 단위 및 회복 핸들러의 실패 처리.
 - 전용 `try/catch`는 선호하지 않았지만 모든 처리 문법의 구체적 경계는 남았다 (§12–14).
