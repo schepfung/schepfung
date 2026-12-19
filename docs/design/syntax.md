@@ -32,6 +32,38 @@ let movedTo = match direction {
 
 `direction`이 네 문자열의 합집합이면 이 예제는 각 경우를 포함한다.
 
+## 값을 내는 조건문과 반복문
+
+`while`과 `for`는 `break 식;`으로 가장 가까운 반복을 종료하고 그 식의 값을 반복문의 결과로 제공할 수 있다 (명세 검토 대화).
+
+```text
+let firstLarge = for number in [3, 7, 12, 15] {
+    if number > 10 {
+        break number;
+    }
+};  // 12
+```
+
+값을 주는 `break`에 도달하지 않은 반복의 결과 타입과, 여러 종료 경로의 결과를 결합하는 규칙은 별도로 정한다.
+
+값을 내는 `if`는 선택한 분기의 값만 반환한다. 각 분기를 명시적인 `scope`로 쓰는 형태와, 한 식으로 값을 계산하는 분기를 짧게 적는 형태를 논의했다. 아래는 각각의 구문 예다. 짧은 형태에서 `let`의 `=`를 생략할지, 조건식과 분기식의 경계를 어떻게 구분할지는 미정이다 (명세 검토 대화).
+
+```text
+let readyFlag: Boolean = true;
+let label = if readyFlag scope {
+    yield "ready";
+} else scope {
+    yield "waiting";
+};  // "ready"
+```
+
+```text
+let readyFlag: Boolean = true;
+let label if readyFlag "ready" else "waiting";  // 짧은 표기 후보
+```
+
+기존 `if 조건 { ... }` 안의 `yield`는 계속 가장 가까운 값을 반환하는 스코프를 대상으로 한다. `else`를 생략한 값 표현식의 규칙은 미정이다.
+
 ## 이름 컨벤션
 
 명사구는 명사 단독 또는 형용사가 앞에서 수식하는 명사를 뜻한다. 동사구는 첫 단어가 동사인 이름을 뜻한다 (명세 검토 대화).
