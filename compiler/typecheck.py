@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .parser import CompileError, Expression, FunctionDeclaration, IfStatement, Parameter, Statement, Token
+from .parser import (
+    BlockStatement, CompileError, Expression, FunctionDeclaration, IfStatement, Parameter,
+    Statement, Token, WhileStatement,
+)
 
 
 CORE_TYPES = {"Integer32", "Boolean"}
@@ -29,16 +32,23 @@ class FunctionSignature:
 
 
 @dataclass(frozen=True)
+class Variable:
+    type_name: str
+    mutable: bool = False
+
+
+@dataclass(frozen=True)
 class CheckedStatement:
     kind: str
     expression: TypedExpression
     name: Token | None
+    mutable: bool
 
 
 @dataclass(frozen=True)
 class CheckedBlock:
-    statements: tuple[CheckedStatement | CheckedIf, ...]
-    returns: bool
+    statements: tuple[CheckedNode, ...]
+    falls_through: bool
 
 
 @dataclass(frozen=True)
@@ -49,6 +59,24 @@ class CheckedIf:
 
 
 @dataclass(frozen=True)
+class CheckedWhile:
+    condition: TypedExpression
+    body: CheckedBlock
+
+
+CheckedNode = CheckedStatement | CheckedIf | CheckedWhile
+
+
+def falls_through(statement: CheckedNode) -> bool:
+    if isinstance(statement, CheckedIf):
+        return (statement.then_body.falls_through or statement.else_body is None
+                or statement.else_body.falls_through)
+    if isinstance(statement, CheckedWhile):
+        return statement.condition.constant is not True
+    return statement.kind != "return"
+
+
+@dataclass(frozen=True)
 class CheckedFunction:
     signature: FunctionSignature
     body: CheckedBlock
@@ -56,66 +84,73 @@ class CheckedFunction:
 
 class TypeChecker:
     def __init__(self):
-        self.names: dict[str, str | FunctionSignature] = {}
+        self.names: dict[str, Variable | FunctionSignature] = {}
 
     def check(
-        self, statements: list[Statement | IfStatement | FunctionDeclaration]
-    ) -> tuple[list[CheckedFunction], list[CheckedStatement | CheckedIf]]:
+        self, statements: list[BlockStatement | FunctionDeclaration]
+    ) -> tuple[list[CheckedFunction], CheckedBlock]:
         functions = []
         main = []
+        reachable = True
         for statement in statements:
             if isinstance(statement, FunctionDeclaration):
                 functions.append(self.function(statement, f"sch.fn.{len(functions)}"))
             else:
-                main.append(self.statement(statement))
-        return functions, main
+                item = self.reachable_statement(statement, reachable, None)
+                main.append(item)
+                reachable = falls_through(item)
+        return functions, CheckedBlock(tuple(main), reachable)
+
+    def reachable_statement(
+        self, statement: BlockStatement, reachable: bool, result: str | None
+    ) -> CheckedNode:
+        if not reachable:
+            token = (statement.token if isinstance(statement, (IfStatement, WhileStatement))
+                     else statement.name or statement.expression.token)
+            raise CompileError(token, "unreachable statement")
+        return self.statement(statement, result)
 
     def type_name(self, annotation: Token) -> str:
         if annotation.text not in CORE_TYPES:
             raise CompileError(annotation, f"unsupported type {annotation.text!r}")
         return annotation.text
 
-    def statement(
-        self, statement: Statement | IfStatement, result: str | None = None
-    ) -> CheckedStatement | CheckedIf:
+    def statement(self, statement: BlockStatement, result: str | None = None) -> CheckedNode:
         if isinstance(statement, IfStatement):
             condition = self.require(self.expression(statement.condition, "Boolean"), "Boolean")
             then_body = self.block(statement.then_body, result)
             else_body = (self.block(statement.else_body, result)
                          if statement.else_body is not None else None)
             return CheckedIf(condition, then_body, else_body)
+        if isinstance(statement, WhileStatement):
+            condition = self.require(self.expression(statement.condition, "Boolean"), "Boolean")
+            return CheckedWhile(condition, self.block(statement.body, result))
 
         expected = result if statement.kind == "return" else None
         if statement.annotation:
             expected = self.type_name(statement.annotation)
+            if statement.mutable and expected != "Integer32":
+                raise CompileError(statement.annotation, "only Integer32 bindings can be mutable")
         value = self.expression(statement.expression, expected)
         if expected:
             value = self.require(value, expected)
         if value.type_name == "LiteralNumber":
             raise CompileError(value.token, "numeric literals need an Integer32 context")
         if statement.kind == "let":
-            self.names[statement.name.text] = value.type_name
-        return CheckedStatement(statement.kind, value, statement.name)
+            self.names[statement.name.text] = Variable(value.type_name, statement.mutable)
+        return CheckedStatement(statement.kind, value, statement.name, statement.mutable)
 
-    def block(self, statements: tuple[Statement | IfStatement, ...], result: str | None) -> CheckedBlock:
+    def block(self, statements: tuple[BlockStatement, ...], result: str | None) -> CheckedBlock:
         outer = self.names
         self.names = outer.copy()
         checked = []
-        returns = False
+        reachable = True
         try:
             for statement in statements:
-                if returns:
-                    token = (statement.token if isinstance(statement, IfStatement)
-                             else statement.name or statement.expression.token)
-                    raise CompileError(token, "unreachable statement after return")
-                item = self.statement(statement, result)
+                item = self.reachable_statement(statement, reachable, result)
                 checked.append(item)
-                if isinstance(item, CheckedIf):
-                    returns = (item.then_body.returns and item.else_body is not None
-                               and item.else_body.returns)
-                else:
-                    returns = item.kind == "return"
-            return CheckedBlock(tuple(checked), returns)
+                reachable = falls_through(item)
+            return CheckedBlock(tuple(checked), reachable)
         finally:
             self.names = outer
 
@@ -134,10 +169,10 @@ class TypeChecker:
                 if name in parameter_names:
                     raise CompileError(parameter.name, f"duplicate parameter {name!r}")
                 parameter_names.add(name)
-                self.names[name] = self.type_name(parameter.annotation)
+                self.names[name] = Variable(self.type_name(parameter.annotation))
 
             body = self.block(declaration.body, result)
-            if not body.returns:
+            if body.falls_through:
                 raise CompileError(declaration.name, f"function must return {result}")
             return CheckedFunction(signature, body)
         finally:
@@ -171,11 +206,27 @@ class TypeChecker:
             return TypedExpression(value.token, expected, constant=value.constant)
         raise CompileError(value.token, f"expected {expected}, got {value.type_name}")
 
+    def assignment(self, expression: Expression) -> TypedExpression:
+        target, source = expression.operands
+        name = target.token.text
+        if target.token.kind != "name" or target.is_call:
+            raise CompileError(target.token, "assignment requires a mutable binding")
+        binding = self.names.get(name)
+        if binding is None:
+            raise CompileError(target.token, f"undefined name {name!r}")
+        if not isinstance(binding, Variable) or not binding.mutable:
+            raise CompileError(target.token, f"{name!r} is not a mutable binding")
+        value = self.require(self.expression(source, binding.type_name), binding.type_name)
+        destination = TypedExpression(target.token, binding.type_name)
+        return TypedExpression(expression.token, binding.type_name, (destination, value))
+
     def expression(self, expression: Expression, expected: str | None = None) -> TypedExpression:
         token = expression.token
         kind = token.kind
         if expression.is_call:
             return self.call(expression)
+        if kind == "=":
+            return self.assignment(expression)
         if kind == "number":
             return TypedExpression(token, "LiteralNumber", constant=int(token.text))
         if kind in ("true", "false"):
@@ -186,7 +237,7 @@ class TypeChecker:
             binding = self.names[token.text]
             if isinstance(binding, FunctionSignature):
                 raise CompileError(token, "function names may only be used in direct calls")
-            return TypedExpression(token, binding)
+            return TypedExpression(token, binding.type_name)
 
         if kind in ("!", "&&", "||"):
             operands = tuple(self.require(self.expression(item, "Boolean"), "Boolean")

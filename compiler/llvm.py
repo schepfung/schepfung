@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
-from .typecheck import CheckedBlock, CheckedFunction, CheckedIf, CheckedStatement, TypedExpression
+from .typecheck import CheckedBlock, CheckedFunction, CheckedIf, CheckedNode, CheckedWhile, TypedExpression
 
 
 LLVM_TYPES = {"Integer32": "i32", "Boolean": "i1"}
@@ -12,10 +13,16 @@ INTEGER_OPS = {"+": "add", "-": "sub", "*": "mul"}
 COMPARISONS = {"<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}
 
 
+@dataclass(frozen=True)
+class StackSlot:
+    pointer: str
+
+
 class LLVMEmitter:
     def __init__(self):
         self.lines = []
-        self.names: dict[str, str] = {}
+        self.names: dict[str, str | StackSlot] = {}
+        self.allocations: list[str] = []
         self.serial = 0
         self.current_block = "entry"
 
@@ -69,8 +76,18 @@ class LLVMEmitter:
             return self.instruction(f"call {result} @{expression.callee}({', '.join(arguments)})")
 
         kind = expression.token.kind
+        if kind == "=":
+            target, source = expression.operands
+            slot = self.names[target.token.text]
+            assert isinstance(slot, StackSlot)
+            value = self.expression(source)
+            self.lines.append(f"  store i32 {value}, ptr {slot.pointer}")
+            return value
         if kind == "name":
-            return self.names[expression.token.text]
+            binding = self.names[expression.token.text]
+            if isinstance(binding, StackSlot):
+                return self.instruction(f"load i32, ptr {binding.pointer}")
+            return binding
         if kind in ("&&", "||"):
             return self.logical(expression)
 
@@ -89,8 +106,8 @@ class LLVMEmitter:
         then_label = self.unique("if_then")
         else_label = self.unique("if_else") if statement.else_body is not None else None
         end_label = None
-        if not (statement.then_body.returns and statement.else_body is not None
-                and statement.else_body.returns):
+        if (statement.then_body.falls_through or statement.else_body is None
+                or statement.else_body.falls_through):
             end_label = self.unique("if_end")
         self.lines.append(f"  br i1 {condition}, label %{then_label}, label %{else_label or end_label}")
 
@@ -106,18 +123,42 @@ class LLVMEmitter:
         self.block(label)
         self.body(body.statements)
         self.names = outer
-        if not body.returns:
+        if body.falls_through:
             self.lines.append(f"  br label %{end_label}")
 
-    def body(self, statements: Sequence[CheckedStatement | CheckedIf]) -> None:
+    def loop(self, statement: CheckedWhile) -> None:
+        test = self.unique("while_test")
+        body = self.unique("while_body")
+        end = None if statement.condition.constant is True else self.unique("while_end")
+        self.lines.append(f"  br label %{test}")
+        self.block(test)
+        condition = self.expression(statement.condition)
+        if end is None:
+            self.lines.append(f"  br label %{body}")
+        else:
+            self.lines.append(f"  br i1 {condition}, label %{body}, label %{end}")
+        self.branch_body(body, statement.body, test)
+        if end is not None:
+            self.block(end)
+
+    def body(self, statements: Sequence[CheckedNode]) -> None:
         for statement in statements:
             if isinstance(statement, CheckedIf):
                 self.branch(statement)
                 continue
+            if isinstance(statement, CheckedWhile):
+                self.loop(statement)
+                continue
             expression = statement.expression
             value = self.expression(expression)
             if statement.kind == "let":
-                self.names[statement.name.text] = value
+                if statement.mutable:
+                    pointer = "%" + self.unique("slot")
+                    self.allocations.append(f"  {pointer} = alloca i32")
+                    self.lines.append(f"  store i32 {value}, ptr {pointer}")
+                    self.names[statement.name.text] = StackSlot(pointer)
+                else:
+                    self.names[statement.name.text] = value
             elif statement.kind == "return":
                 self.lines.append(f"  ret {LLVM_TYPES[expression.type_name]} {value}")
             elif statement.kind == "print":
@@ -126,6 +167,13 @@ class LLVMEmitter:
                 else:
                     text = self.instruction(f"select i1 {value}, ptr @.true, ptr @.false")
                     self.lines.append(f"  call i32 @puts(ptr {text})")
+
+    def entry(self, statements: Sequence[CheckedNode]) -> None:
+        self.block("entry")
+        insertion = len(self.lines)
+        self.body(statements)
+        # Reserve slots once per call, including for declarations inside loops.
+        self.lines[insertion:insertion] = self.allocations
 
     def function(self, function: CheckedFunction) -> list[str]:
         signature = function.signature
@@ -136,21 +184,21 @@ class LLVMEmitter:
             parameters.append(f"{LLVM_TYPES[parameter.annotation.text]} {register}")
         result = LLVM_TYPES[signature.result]
         self.lines.append(f"define internal {result} @{signature.symbol}({', '.join(parameters)}) {{")
-        self.block("entry")
-        self.body(function.body.statements)
+        self.entry(function.body.statements)
         self.lines.extend(["}", ""])
         return self.lines
 
-    def main(self, statements: list[CheckedStatement | CheckedIf]) -> list[str]:
+    def main(self, body: CheckedBlock) -> list[str]:
         self.lines.append("define i32 @main() {")
-        self.block("entry")
-        self.body(statements)
-        self.lines.extend(["  ret i32 0", "}"])
+        self.entry(body.statements)
+        if body.falls_through:
+            self.lines.append("  ret i32 0")
+        self.lines.append("}")
         return self.lines
 
 
 def emit_module(
-    functions: list[CheckedFunction], main: list[CheckedStatement | CheckedIf], version: str
+    functions: list[CheckedFunction], main: CheckedBlock, version: str
 ) -> str:
     lines = [
         f'; Schepfung {version}',

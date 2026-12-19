@@ -18,16 +18,18 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.2
+## Schepfung Core 0.3
 
-Python 3.10 이상과 Clang으로 [조건 분기 예제](examples/core0_2.sch)를 빌드하고 실행할 수 있다.
+Python 3.10 이상과 Clang으로 [반복문 예제](examples/core0_3.sch)를 빌드하고 실행할 수 있다.
 
 ```sh
-python3 -m compiler examples/core0_2.sch -o /tmp/core0_2.ll
-clang -Wno-override-module /tmp/core0_2.ll -o /tmp/core0_2
-/tmp/core0_2
+python3 -m compiler examples/core0_3.sch -o /tmp/core0_3.ll
+clang -Wno-override-module /tmp/core0_3.ll -o /tmp/core0_3
+/tmp/core0_3
 ```
 
 ```text
-42
+55
 ```
+
+[버전별 변경 이력](CHANGELOG.md)

@@ -11,10 +11,10 @@ LEXEME = re.compile(
     r"|(?P<name>[A-Za-z_][A-Za-z_0-9]*)"
     r"|(?P<symbol>&&|\|\||<=|>=|[(){}+*!\-<>=:;,])"
 )
-KEYWORDS = {"let", "function", "return", "if", "else", "true", "false"}
+KEYWORDS = {"let", "function", "return", "if", "else", "while", "true", "false"}
 PRECEDENCE = {
-    "||": 1, "&&": 2, "<": 3, "<=": 3, ">": 3, ">=": 3,
-    "+": 4, "-": 4, "*": 5,
+    "=": 1, "||": 2, "&&": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
+    "+": 5, "-": 5, "*": 6,
 }
 
 
@@ -64,14 +64,25 @@ class Statement:
     expression: Expression
     name: Token | None = None
     annotation: Token | None = None
+    mutable: bool = False
 
 
 @dataclass(frozen=True)
 class IfStatement:
     token: Token
     condition: Expression
-    then_body: tuple[Statement | IfStatement, ...]
-    else_body: tuple[Statement | IfStatement, ...] | None
+    then_body: tuple[BlockStatement, ...]
+    else_body: tuple[BlockStatement, ...] | None
+
+
+@dataclass(frozen=True)
+class WhileStatement:
+    token: Token
+    condition: Expression
+    body: tuple[BlockStatement, ...]
+
+
+BlockStatement = Statement | IfStatement | WhileStatement
 
 
 @dataclass(frozen=True)
@@ -85,7 +96,7 @@ class FunctionDeclaration:
     name: Token
     parameters: tuple[Parameter, ...]
     result: Token
-    body: tuple[Statement | IfStatement, ...]
+    body: tuple[BlockStatement, ...]
 
 
 class Parser:
@@ -111,7 +122,7 @@ class Parser:
             raise CompileError(self.current, f"expected {kind!r}, found {actual}")
         return token
 
-    def parse(self) -> list[Statement | IfStatement | FunctionDeclaration]:
+    def parse(self) -> list[BlockStatement | FunctionDeclaration]:
         statements = []
         while self.current.kind != "eof":
             statements.append(self.statement())
@@ -125,15 +136,22 @@ class Parser:
 
     def statement(
         self, in_function: bool = False, top_level: bool = True
-    ) -> Statement | IfStatement | FunctionDeclaration:
+    ) -> BlockStatement | FunctionDeclaration:
         if token := self.accept("if"):
             condition = self.expression()
             then_body = self.block(in_function)
             else_body = self.block(in_function) if self.accept("else") else None
             return IfStatement(token, condition, then_body, else_body)
+        if token := self.accept("while"):
+            condition = self.expression()
+            return WhileStatement(token, condition, self.block(in_function))
         if self.accept("let"):
             name = self.binding_name()
-            annotation = self.expect("name") if self.accept(":") else None
+            annotation = None
+            mutable = False
+            if self.accept(":"):
+                mutable = self.accept("*") is not None
+                annotation = self.expect("name")
             self.expect("=")
             if token := self.accept("function"):
                 if not top_level or annotation:
@@ -142,16 +160,18 @@ class Parser:
                     )
                 statement = self.function(name)
             else:
-                statement = Statement("let", self.expression(), name, annotation)
+                statement = Statement("let", self.expression(), name, annotation, mutable)
         elif token := self.accept("return"):
             if not in_function:
                 raise CompileError(token, "return is only allowed inside a function")
             statement = Statement("return", self.expression(), token)
         else:
             expression = self.expression()
-            if not expression.is_call:
-                raise CompileError(expression.token, "expected a let declaration or direct call")
-            if expression.token.text == "print":
+            if expression.token.kind == "=":
+                statement = Statement("assignment", expression)
+            elif not expression.is_call:
+                raise CompileError(expression.token, "expected an assignment, let declaration, or direct call")
+            elif expression.token.text == "print":
                 if len(expression.operands) != 1:
                     raise CompileError(expression.token, "print expects one argument")
                 statement = Statement("print", expression.operands[0])
@@ -160,7 +180,7 @@ class Parser:
         self.expect(";")
         return statement
 
-    def block(self, in_function: bool) -> tuple[Statement | IfStatement, ...]:
+    def block(self, in_function: bool) -> tuple[BlockStatement, ...]:
         self.expect("{")
         statements = []
         while self.current.kind not in ("}", "eof"):
@@ -188,7 +208,8 @@ class Parser:
         while PRECEDENCE.get(self.current.kind, 0) >= minimum:
             operator = self.current
             self.index += 1
-            right = self.expression(PRECEDENCE[operator.kind] + 1)
+            precedence = PRECEDENCE[operator.kind]
+            right = self.expression(precedence if operator.kind == "=" else precedence + 1)
             left = Expression(operator, (left, right))
         return left
 
