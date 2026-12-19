@@ -1,0 +1,177 @@
+"""Run Schepfung compiler regression tests through the command-line interface."""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TIMEOUT_SECONDS = 15
+
+
+class CompilerTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+
+    def source_file(self, source):
+        path = self.directory / "test.sch"
+        path.write_text(textwrap.dedent(source).lstrip(), encoding="utf-8")
+        return path
+
+    def run_command(self, *arguments):
+        return subprocess.run(
+            arguments, cwd=ROOT, capture_output=True, text=True,
+            encoding="utf-8", timeout=TIMEOUT_SECONDS, check=False,
+        )
+
+    def compile(self, source_path):
+        ir = self.directory / "test.ll"
+        result = self.run_command(
+            sys.executable, "-B", "-m", "compiler", str(source_path), "-o", str(ir)
+        )
+        return result, ir
+
+    def assert_compilation_fails(self, source, diagnostic):
+        source_path = self.source_file(source)
+        result, ir = self.compile(source_path)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn(diagnostic, result.stderr)
+        self.assertRegex(result.stderr, r"test\.sch:[0-9]+:[0-9]+:")
+        self.assertFalse(ir.exists(), "the compiler wrote IR for rejected source")
+
+    def assert_output(self, source_path, expected, optimization="-O0"):
+        clang = shutil.which("clang")
+        self.assertIsNotNone(clang, "Clang must be in PATH to run native tests")
+
+        result, ir = self.compile(source_path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        executable = self.directory / "test_program"
+        build = self.run_command(
+            clang, optimization, "-Wno-override-module", str(ir), "-o", str(executable)
+        )
+        self.assertEqual(build.returncode, 0, build.stderr)
+        run = self.run_command(str(executable))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, expected)
+        self.assertEqual(run.stderr, "")
+
+    def test_released_examples(self):
+        examples = {
+            "core0": "42\ntrue\n-2147483648\n",
+            "core0_1": "42\n",
+            "core0_2": "42\n",
+            "core0_3": "55\n",
+        }
+        for name, expected in examples.items():
+            with self.subTest(example=name):
+                self.assert_output(ROOT / "examples" / f"{name}.sch", expected)
+
+    def test_short_circuit_skips_observable_calls(self):
+        source = self.source_file("""
+            let announce = function(): Boolean {
+                let marker: Integer32 = 99;
+                print(marker);
+                return true;
+            };
+            print(false && announce());
+            print(true || announce());
+            print(true && announce());
+        """)
+        for optimization in ("-O0", "-O2"):
+            with self.subTest(optimization=optimization):
+                self.assert_output(source, "false\ntrue\n99\ntrue\n", optimization)
+
+    def test_branch_returns_and_signed_comparison(self):
+        source = self.source_file("""
+            let max = function(a: Integer32, b: Integer32): Integer32 {
+                if a > b {
+                    return a;
+                } else {
+                    return b;
+                }
+            };
+
+            print(max(-21, -42));
+            print(max(-42, -21));
+        """)
+        self.assert_output(source, "-21\n-21\n")
+
+    def test_loop_updates_storage_and_reinitializes_local_bindings(self):
+        source = self.source_file("""
+            let number: *Integer32 = 0;
+            let snapshot = number;
+            while number < 3 {
+                let local: *Integer32 = 10;
+                print(local = local + number);
+                number = number + 1;
+            }
+            print(number);
+            print(snapshot);
+        """)
+        for optimization in ("-O0", "-O2"):
+            with self.subTest(optimization=optimization):
+                self.assert_output(source, "10\n11\n12\n3\n0\n", optimization)
+
+    def test_integer_wrap_and_signed_minimum(self):
+        source = self.source_file("""
+            let top: Integer32 = 2147483647;
+            let minimum = top + 1;
+            print(minimum);
+            print(minimum - 1);
+            print(top * 2);
+            print(minimum < 0);
+        """)
+        self.assert_output(source, "-2147483648\n2147483647\n-2\ntrue\n", "-O2")
+
+    def test_compiler_rejects_non_boolean_conditions(self):
+        for keyword in ("if", "while"):
+            with self.subTest(keyword=keyword):
+                self.assert_compilation_fails(
+                    f"let n: Integer32 = 1; {keyword} n {{}}",
+                    "expected Boolean, got Integer32",
+                )
+
+    def test_compiler_rejects_mismatched_arguments_and_returns(self):
+        self.assert_compilation_fails("""
+            let f = function(flag: Boolean): Boolean { return flag; };
+            print(f());
+        """, "expected 1 arguments, got 0")
+        self.assert_compilation_fails("""
+            let f = function(flag: Boolean): Boolean { return flag; };
+            print(f(1));
+        """, "expected Boolean")
+        self.assert_compilation_fails("""
+            let f = function(flag: Boolean): Integer32 { return flag; };
+        """, "expected Integer32, got Boolean")
+
+    def test_compiler_rejects_missing_return(self):
+        self.assert_compilation_fails("""
+            let f = function(flag: Boolean): Integer32 {
+                if flag { return 1; }
+            };
+        """, "must return Integer32")
+
+    def test_compiler_rejects_invalid_assignments(self):
+        self.assert_compilation_fails("let n: Integer32 = 1; n = 2;", "not a mutable binding")
+        self.assert_compilation_fails("let n: *Integer32 = 1; n = true;", "expected Integer32")
+        self.assert_compilation_fails("""
+            let n: *Integer32 = 1;
+            (n + 1) = 2;
+        """, "assignment requires a mutable binding")
+
+    def test_compiler_rejects_out_of_scope_names(self):
+        self.assert_compilation_fails("""
+            if true { let local: Integer32 = 0; }
+            print(local);
+        """, "undefined name 'local'")
+
+
+if __name__ == "__main__":
+    unittest.main()

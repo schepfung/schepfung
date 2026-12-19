@@ -33,3 +33,14 @@ clang -Wno-override-module /tmp/core0_3.ll -o /tmp/core0_3
 ```
 
 [버전별 변경 이력](CHANGELOG.md)
+
+### 회귀 테스트
+
+프로젝트 루트에서 실행한다. Python 표준 라이브러리와 Clang을 사용한다.
+
+```sh
+python3 -B -m unittest discover -s tests -v
+```
+
+테스트는 이전 버전 예제와 현재 원시 기능의 실행 결과를 검증하고, 잘못된 프로그램이 LLVM IR을
+생성하기 전에 거부되는지 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.
