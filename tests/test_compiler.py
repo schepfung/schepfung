@@ -68,6 +68,7 @@ class CompilerTests(unittest.TestCase):
             "core0_1": "42\n",
             "core0_2": "42\n",
             "core0_3": "55\n",
+            "core0_4": "52\n",
         }
         for name, expected in examples.items():
             with self.subTest(example=name):
@@ -129,6 +130,62 @@ class CompilerTests(unittest.TestCase):
             print(minimum < 0);
         """)
         self.assert_output(source, "-2147483648\n2147483647\n-2\ntrue\n", "-O2")
+
+    def test_break_and_continue_target_the_innermost_loop(self):
+        source = self.source_file("""
+            let outer: *Integer32 = 0;
+            let total: *Integer32 = 0;
+            while outer < 3 {
+                outer = outer + 1;
+                let inner: *Integer32 = 0;
+                while inner < 4 {
+                    inner = inner + 1;
+                    if inner < 2 { continue; }
+                    if inner > 2 { break; }
+                    total = total + outer * 10 + inner;
+                }
+                print(outer);
+            }
+            print(total);
+        """)
+        for optimization in ("-O0", "-O2"):
+            with self.subTest(optimization=optimization):
+                self.assert_output(source, "1\n2\n3\n66\n", optimization)
+
+    def test_break_makes_loop_exit_reachable(self):
+        source = self.source_file("""
+            let answer = function(): Integer32 {
+                while true { break; }
+                return 42;
+            };
+            print(answer());
+        """)
+        self.assert_output(source, "42\n")
+
+    def test_compiler_rejects_missing_return_after_break(self):
+        self.assert_compilation_fails("""
+            let bad = function(): Integer32 {
+                while true { break; }
+            };
+        """, "must return Integer32")
+
+    def test_inner_break_does_not_exit_an_infinite_outer_loop(self):
+        self.assert_compilation_fails("""
+            while true {
+                while true { break; }
+            }
+            print(true);
+        """, "unreachable statement")
+
+    def test_compiler_rejects_loop_control_outside_loops(self):
+        for keyword in ("break", "continue"):
+            for source in (
+                f"{keyword};",
+                f"while false {{}} {keyword};",
+                f"let bad = function(): Integer32 {{ if true {{ {keyword}; }} return 0; }};",
+            ):
+                with self.subTest(source=source):
+                    self.assert_compilation_fails(source, f"{keyword} is only allowed inside a loop")
 
     def test_compiler_rejects_non_boolean_conditions(self):
         for keyword in ("if", "while"):

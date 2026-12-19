@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .parser import (
-    BlockStatement, CompileError, Expression, FunctionDeclaration, IfStatement, Parameter,
+    BlockStatement, CompileError, Expression, FunctionDeclaration, IfStatement, LoopControl, Parameter,
     Statement, Token, WhileStatement,
 )
 
@@ -49,6 +49,7 @@ class CheckedStatement:
 class CheckedBlock:
     statements: tuple[CheckedNode, ...]
     falls_through: bool
+    breaks_loop: bool = False
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ class CheckedWhile:
     body: CheckedBlock
 
 
-CheckedNode = CheckedStatement | CheckedIf | CheckedWhile
+CheckedNode = CheckedStatement | CheckedIf | CheckedWhile | LoopControl
 
 
 def falls_through(statement: CheckedNode) -> bool:
@@ -72,8 +73,18 @@ def falls_through(statement: CheckedNode) -> bool:
         return (statement.then_body.falls_through or statement.else_body is None
                 or statement.else_body.falls_through)
     if isinstance(statement, CheckedWhile):
-        return statement.condition.constant is not True
+        return statement.condition.constant is not True or statement.body.breaks_loop
+    if isinstance(statement, LoopControl):
+        return False
     return statement.kind != "return"
+
+
+def breaks_current_loop(statement: CheckedNode) -> bool:
+    if isinstance(statement, CheckedIf):
+        return (statement.then_body.breaks_loop
+                or (statement.else_body is not None and statement.else_body.breaks_loop))
+    # A nested while consumes its own breaks.
+    return isinstance(statement, LoopControl) and statement.token.kind == "break"
 
 
 @dataclass(frozen=True)
@@ -102,29 +113,33 @@ class TypeChecker:
         return functions, CheckedBlock(tuple(main), reachable)
 
     def reachable_statement(
-        self, statement: BlockStatement, reachable: bool, result: str | None
+        self, statement: BlockStatement, reachable: bool, result: str | None, in_loop: bool = False
     ) -> CheckedNode:
         if not reachable:
-            token = (statement.token if isinstance(statement, (IfStatement, WhileStatement))
-                     else statement.name or statement.expression.token)
+            token = (statement.name or statement.expression.token
+                     if isinstance(statement, Statement) else statement.token)
             raise CompileError(token, "unreachable statement")
-        return self.statement(statement, result)
+        return self.statement(statement, result, in_loop)
 
     def type_name(self, annotation: Token) -> str:
         if annotation.text not in CORE_TYPES:
             raise CompileError(annotation, f"unsupported type {annotation.text!r}")
         return annotation.text
 
-    def statement(self, statement: BlockStatement, result: str | None = None) -> CheckedNode:
+    def statement(self, statement: BlockStatement, result: str | None, in_loop: bool) -> CheckedNode:
+        if isinstance(statement, LoopControl):
+            if not in_loop:
+                raise CompileError(statement.token, f"{statement.token.text} is only allowed inside a loop")
+            return statement
         if isinstance(statement, IfStatement):
             condition = self.require(self.expression(statement.condition, "Boolean"), "Boolean")
-            then_body = self.block(statement.then_body, result)
-            else_body = (self.block(statement.else_body, result)
+            then_body = self.block(statement.then_body, result, in_loop)
+            else_body = (self.block(statement.else_body, result, in_loop)
                          if statement.else_body is not None else None)
             return CheckedIf(condition, then_body, else_body)
         if isinstance(statement, WhileStatement):
             condition = self.require(self.expression(statement.condition, "Boolean"), "Boolean")
-            return CheckedWhile(condition, self.block(statement.body, result))
+            return CheckedWhile(condition, self.block(statement.body, result, in_loop=True))
 
         expected = result if statement.kind == "return" else None
         if statement.annotation:
@@ -140,17 +155,21 @@ class TypeChecker:
             self.names[statement.name.text] = Variable(value.type_name, statement.mutable)
         return CheckedStatement(statement.kind, value, statement.name, statement.mutable)
 
-    def block(self, statements: tuple[BlockStatement, ...], result: str | None) -> CheckedBlock:
+    def block(
+        self, statements: tuple[BlockStatement, ...], result: str | None, in_loop: bool = False
+    ) -> CheckedBlock:
         outer = self.names
         self.names = outer.copy()
         checked = []
         reachable = True
+        breaks_loop = False
         try:
             for statement in statements:
-                item = self.reachable_statement(statement, reachable, result)
+                item = self.reachable_statement(statement, reachable, result, in_loop)
                 checked.append(item)
                 reachable = falls_through(item)
-            return CheckedBlock(tuple(checked), reachable)
+                breaks_loop = breaks_loop or breaks_current_loop(item)
+            return CheckedBlock(tuple(checked), reachable, breaks_loop)
         finally:
             self.names = outer
 

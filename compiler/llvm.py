@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .typecheck import CheckedBlock, CheckedFunction, CheckedIf, CheckedNode, CheckedWhile, TypedExpression
+from .parser import LoopControl
+from .typecheck import (
+    CheckedBlock, CheckedFunction, CheckedIf, CheckedNode, CheckedWhile, TypedExpression,
+    falls_through,
+)
 
 
 LLVM_TYPES = {"Integer32": "i32", "Boolean": "i1"}
@@ -16,6 +20,12 @@ COMPARISONS = {"<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}
 @dataclass(frozen=True)
 class StackSlot:
     pointer: str
+
+
+@dataclass(frozen=True)
+class LoopTargets:
+    test: str
+    exit: str
 
 
 class LLVMEmitter:
@@ -101,7 +111,7 @@ class LLVMEmitter:
             return self.instruction(f"icmp {COMPARISONS[kind]} i32 {left}, {right}")
         return self.instruction(f"{INTEGER_OPS[kind]} i32 {left}, {right}")
 
-    def branch(self, statement: CheckedIf) -> None:
+    def branch(self, statement: CheckedIf, loop_targets: LoopTargets | None) -> None:
         condition = self.expression(statement.condition)
         then_label = self.unique("if_then")
         else_label = self.unique("if_else") if statement.else_body is not None else None
@@ -111,43 +121,50 @@ class LLVMEmitter:
             end_label = self.unique("if_end")
         self.lines.append(f"  br i1 {condition}, label %{then_label}, label %{else_label or end_label}")
 
-        self.branch_body(then_label, statement.then_body, end_label)
+        self.branch_body(then_label, statement.then_body, end_label, loop_targets)
         if statement.else_body is not None:
-            self.branch_body(else_label, statement.else_body, end_label)
+            self.branch_body(else_label, statement.else_body, end_label, loop_targets)
         if end_label is not None:
             self.block(end_label)
 
-    def branch_body(self, label: str, body: CheckedBlock, end_label: str | None) -> None:
+    def branch_body(
+        self, label: str, body: CheckedBlock, end_label: str | None, loop_targets: LoopTargets | None
+    ) -> None:
         outer = self.names
         self.names = outer.copy()
         self.block(label)
-        self.body(body.statements)
+        self.body(body.statements, loop_targets)
         self.names = outer
         if body.falls_through:
+            assert end_label is not None
             self.lines.append(f"  br label %{end_label}")
 
     def loop(self, statement: CheckedWhile) -> None:
-        test = self.unique("while_test")
+        targets = LoopTargets(self.unique("while_test"), self.unique("while_end"))
         body = self.unique("while_body")
-        end = None if statement.condition.constant is True else self.unique("while_end")
-        self.lines.append(f"  br label %{test}")
-        self.block(test)
+        self.lines.append(f"  br label %{targets.test}")
+        self.block(targets.test)
         condition = self.expression(statement.condition)
-        if end is None:
+        if statement.condition.constant is True:
             self.lines.append(f"  br label %{body}")
         else:
-            self.lines.append(f"  br i1 {condition}, label %{body}, label %{end}")
-        self.branch_body(body, statement.body, test)
-        if end is not None:
-            self.block(end)
+            self.lines.append(f"  br i1 {condition}, label %{body}, label %{targets.exit}")
+        self.branch_body(body, statement.body, targets.test, targets)
+        if falls_through(statement):
+            self.block(targets.exit)
 
-    def body(self, statements: Sequence[CheckedNode]) -> None:
+    def body(self, statements: Sequence[CheckedNode], loop_targets: LoopTargets | None = None) -> None:
         for statement in statements:
             if isinstance(statement, CheckedIf):
-                self.branch(statement)
+                self.branch(statement, loop_targets)
                 continue
             if isinstance(statement, CheckedWhile):
                 self.loop(statement)
+                continue
+            if isinstance(statement, LoopControl):
+                assert loop_targets is not None
+                target = loop_targets.exit if statement.token.kind == "break" else loop_targets.test
+                self.lines.append(f"  br label %{target}")
                 continue
             expression = statement.expression
             value = self.expression(expression)

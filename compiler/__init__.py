@@ -5,7 +5,7 @@ from .parser import Parser
 from .typecheck import TypeChecker
 
 
-VERSION = "Core 0.3"
+VERSION = "Core 0.4"
 
 
 def compile_source(source: str) -> str:

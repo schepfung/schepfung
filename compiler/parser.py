@@ -11,7 +11,7 @@ LEXEME = re.compile(
     r"|(?P<name>[A-Za-z_][A-Za-z_0-9]*)"
     r"|(?P<symbol>&&|\|\||<=|>=|[(){}+*!\-<>=:;,])"
 )
-KEYWORDS = {"let", "function", "return", "if", "else", "while", "true", "false"}
+KEYWORDS = {"let", "function", "return", "if", "else", "while", "break", "continue", "true", "false"}
 PRECEDENCE = {
     "=": 1, "||": 2, "&&": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
     "+": 5, "-": 5, "*": 6,
@@ -82,7 +82,12 @@ class WhileStatement:
     body: tuple[BlockStatement, ...]
 
 
-BlockStatement = Statement | IfStatement | WhileStatement
+@dataclass(frozen=True)
+class LoopControl:
+    token: Token
+
+
+BlockStatement = Statement | IfStatement | WhileStatement | LoopControl
 
 
 @dataclass(frozen=True)
@@ -145,6 +150,9 @@ class Parser:
         if token := self.accept("while"):
             condition = self.expression()
             return WhileStatement(token, condition, self.block(in_function))
+        if token := self.accept("break") or self.accept("continue"):
+            self.expect(";")
+            return LoopControl(token)
         if self.accept("let"):
             name = self.binding_name()
             annotation = None
