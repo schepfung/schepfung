@@ -246,6 +246,11 @@ let classifyName = function(mem: Buffer, start: Integer32, size: Integer32): Int
         && (byteAt(mem, start + 8) == b's') {
         return 286;
     }
+    if size == 6 && byteAt(mem, start) == b'r' && byteAt(mem, start + 1) == b'e'
+        && byteAt(mem, start + 2) == b'c' && byteAt(mem, start + 3) == b'o'
+        && byteAt(mem, start + 4) == b'r' && byteAt(mem, start + 5) == b'd' {
+        return 287;
+    }
     return 257;
 };
 
@@ -256,7 +261,7 @@ let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
     if (byte == b'>') && (next == b'=') { return 278; }
     if (byte == b'=') && (next == b'=') { return 282; }
     if (byte == b'!') && (next == b'=') { return 283; }
-    if (byte == b'%') || (byte == b'/') { return byte; }
+    if (byte == b'%') || (byte == b'/') || (byte == b'.') { return byte; }
     if (b'(' <= byte && byte <= b'-')
         || (b':' <= byte && byte <= b'>') || (byte == b'!')
         || (byte == b'[') || (byte == b']') || (byte == b'{') || (byte == b'}') {
@@ -385,6 +390,11 @@ let expectType = function(mem: Buffer, bufferFlag: Boolean): Integer32 {
     let kind = current(mem);
     if (kind == 269) || (kind == 270) || (bufferFlag && (kind == 279)) {
         advance(mem);
+        if kind == 279 && accept(mem, 60) > 0 {
+            let name = expect(mem, 257);
+            expect(mem, 62);
+            return 0 - name;
+        }
         return kind;
     }
     reject(mem[mem[1] + 1], 4);
@@ -444,28 +454,58 @@ let parseExpression = function(mem: Buffer, minimum: Integer32, depth: Integer32
                 reject(mem[token + 1], 4);
             }
             advance(mem);
-            if nameFlag && accept(mem, 40) > 0 {
-                let head: *Integer32 = 0;
-                let tail: *Integer32 = 0;
-                if (current(mem) != 41) {
-                    while true {
-                        let argument = parseExpression(mem, 1, depth + 1);
-                        head = appendNode(mem, head, tail, argument);
-                        tail = argument;
-                        if (accept(mem, 44) == 0) { break; }
-                    }
+            let bufferType: *Integer32 = 0;
+            if kind == 272 && accept(mem, 60) > 0 {
+                bufferType = expect(mem, 257);
+                expect(mem, 62);
+                if current(mem) != 40 { reject(mem[token + 1], 4); }
+            }
+            if kind == 257 && current(mem) == 123
+                    && mem[mem[1] + 3] == 257 && mem[mem[1] + 6] == 58 {
+                advance(mem);
+                let fields: *Integer32 = 0;
+                let last: *Integer32 = 0;
+                while true {
+                    let field = expect(mem, 257);
+                    expect(mem, 58);
+                    let value = parseExpression(mem, 1, depth + 1);
+                    let initializer = addNode(mem, 1016, field, value, 0, 0);
+                    fields = appendNode(mem, fields, last, initializer);
+                    last = initializer;
+                    if accept(mem, 44) == 0 { break; }
+                    if current(mem) == 125 { break; }
                 }
-                expect(mem, 41);
-                left = addNode(mem, 1004, token, head, 0, 0);
+                expect(mem, 125);
+                left = addNode(mem, 1015, token, fields, 0, 0);
             } else {
-                left = addNode(mem, 1001, token, 0, 0, 0);
+                if nameFlag && accept(mem, 40) > 0 {
+                    let head: *Integer32 = 0;
+                    let tail: *Integer32 = 0;
+                    if (current(mem) != 41) {
+                        while true {
+                            let argument = parseExpression(mem, 1, depth + 1);
+                            head = appendNode(mem, head, tail, argument);
+                            tail = argument;
+                            if (accept(mem, 44) == 0) { break; }
+                        }
+                    }
+                    expect(mem, 41);
+                    left = addNode(mem, 1004, token, head, bufferType, 0);
+                } else {
+                    left = addNode(mem, 1001, token, 0, 0, 0);
+                }
             }
         }
-        while (current(mem) == 91) {
-            let bracket = advance(mem);
-            let index = parseExpression(mem, 1, depth + 1);
-            expect(mem, 93);
-            left = addNode(mem, 1005, bracket, left, index, 0);
+        while current(mem) == 91 || current(mem) == 46 {
+            if accept(mem, 46) > 0 {
+                let field = expect(mem, 257);
+                left = addNode(mem, 1017, field, left, 0, 0);
+            } else {
+                let bracket = advance(mem);
+                let index = parseExpression(mem, 1, depth + 1);
+                expect(mem, 93);
+                left = addNode(mem, 1005, bracket, left, index, 0);
+            }
         }
     }
     while precedence(current(mem)) >= minimum {
@@ -520,6 +560,27 @@ let parseStatement = function(mem: Buffer, mode: Integer32, depth: Integer32): I
             annotation = expectType(mem, false);
         }
         expect(mem, 61);
+        if accept(mem, 287) > 0 {
+            if mode > 0 || annotation > 0 { reject(mem[name + 1], 4); }
+            expect(mem, 123);
+            let fields: *Integer32 = 0;
+            let last: *Integer32 = 0;
+            let count: *Integer32 = 0;
+            while current(mem) != 125 {
+                let field = expect(mem, 257);
+                expect(mem, 58);
+                let code = expectType(mem, false);
+                expect(mem, 59);
+                let node = addNode(mem, 1018, field, code, count, 0);
+                count = count + 1;
+                fields = appendNode(mem, fields, last, node);
+                last = node;
+            }
+            expect(mem, 125);
+            expect(mem, 59);
+            if count == 0 { reject(mem[name + 1], 6); }
+            return addNode(mem, 287, name, fields, count, 0);
+        }
         if accept(mem, 260) > 0 {
             if mode > 0 || annotation > 0 { reject(mem[name + 1], 4); }
             expect(mem, 40);
@@ -720,6 +781,32 @@ let findFunction = function(mem: Buffer, token: Integer32): Integer32 {
     return result;
 };
 
+// Record declarations use their AST node as a nominal type code.
+// Negative record codes denote a buffer borrowing that record type.
+let findRecord = function(mem: Buffer, token: Integer32, limit: Integer32): Integer32 {
+    let node: *Integer32 = mem[7];
+    while node > 0 && node < limit {
+        if mem[node] == 287 && sameName(mem, mem[node + 1], token) { return node; }
+        node = mem[node + 5];
+    }
+    return 0;
+};
+
+let requireRecord = function(mem: Buffer, token: Integer32, limit: Integer32): Integer32 {
+    let recordNode = findRecord(mem, token, limit);
+    if recordNode == 0 { reject(mem[token + 1], 7); }
+    return recordNode;
+};
+
+let findField = function(mem: Buffer, recordNode: Integer32, token: Integer32): Integer32 {
+    let field: *Integer32 = mem[recordNode + 2];
+    while field > 0 {
+        if sameName(mem, mem[field + 1], token) { return field; }
+        field = mem[field + 5];
+    }
+    return 0;
+};
+
 let requireType = function(mem: Buffer, node: Integer32, expected: Integer32): Integer32 {
     if (mem[node + 4] != expected) { reject(mem[mem[node + 1] + 1], 6); }
     return 0;
@@ -743,20 +830,34 @@ let emitSlot = function(mem: Buffer, index: Integer32): Integer32 {
 
 
 let emitValueType = function(mem: Buffer, code: Integer32): Integer32 {
-    if (code == 279) {
-        mem[3] = copyBytes(mem, mem[3], b"ptr ");
+    if code >= 262144 {
+        emitByte(mem, b'[');
+        emitNumber(mem, mem[code + 3]);
+        mem[3] = copyBytes(mem, mem[3], b" x i32] ");
     } else {
-        mem[3] = copyBytes(mem, mem[3], b"i32 ");
+        if code == 279 || code < 0 {
+            mem[3] = copyBytes(mem, mem[3], b"ptr ");
+        } else {
+            mem[3] = copyBytes(mem, mem[3], b"i32 ");
+        }
     }
     return 0;
 };
 
-let emitBufferAddress = function(mem: Buffer, bufferId: Integer32, index: Integer32): Integer32 {
+let emitBufferAddress = function(mem: Buffer, bufferId: Integer32, index: Integer32, code: Integer32): Integer32 {
     let address = startInstruction(mem);
-    mem[3] = copyBytes(mem, mem[3], b"call ptr @sch.buffer.address(ptr ");
+    if code < 0 {
+        mem[3] = copyBytes(mem, mem[3], b"call ptr @sch.record.address(ptr ");
+    } else {
+        mem[3] = copyBytes(mem, mem[3], b"call ptr @sch.buffer.address(ptr ");
+    }
     emitRegister(mem, bufferId);
     mem[3] = copyBytes(mem, mem[3], b", i32 ");
     emitRegister(mem, index);
+    if code < 0 {
+        mem[3] = copyBytes(mem, mem[3], b", i32 ");
+        emitNumber(mem, mem[0 - code + 3]);
+    }
     mem[3] = copyBytes(mem, mem[3], b")\n");
     return address;
 };
@@ -774,6 +875,17 @@ let bufferCapacity = function(mem: Buffer, declaration: Integer32): Integer32 {
     let size = integerLiteral(mem, mem[argument + 1], false);
     if size <= 0 || size > 1048576 { reject(offset, 5); }
     return size;
+};
+
+let allocationCode = function(mem: Buffer, declaration: Integer32): Integer32 {
+    let name = mem[mem[declaration + 3] + 3];
+    if name == 0 { return 279; }
+    return 0 - requireRecord(mem, name, declaration);
+};
+
+let allocationWidth = function(mem: Buffer, code: Integer32): Integer32 {
+    if code < 0 { return mem[0 - code + 3]; }
+    return 1;
 };
 
 let emitByteCopy = function(mem: Buffer, bufferId: Integer32, index: Integer32,
@@ -840,21 +952,78 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         let binding = findBinding(mem, token);
         if (binding == 0) { reject(mem[token + 1], 7); }
         mem[node + 4] = mem[binding + 1];
-        if (mem[node + 4] == 279) { return mem[binding + 2]; }
+        if mem[node + 4] == 279 || mem[node + 4] < 0 || mem[node + 4] >= 262144 {
+            return mem[binding + 2];
+        }
         let id = startInstruction(mem);
         mem[3] = copyBytes(mem, mem[3], b"load i32, ptr ");
         emitRegister(mem, mem[binding + 2]);
         emitByte(mem, b'\n');
         return id;
     }
+    if category == 1015 {
+        let recordNode = requireRecord(mem, token, mem[8]);
+        let initializer: *Integer32 = first;
+        let value: *Integer32 = 0;
+        let count: *Integer32 = 0;
+        while initializer > 0 {
+            let name = mem[initializer + 1];
+            let field = findField(mem, recordNode, name);
+            if field == 0 { reject(mem[name + 1], 6); }
+            let previous: *Integer32 = first;
+            while previous < initializer {
+                if sameName(mem, mem[previous + 1], name) { reject(mem[name + 1], 6); }
+                previous = mem[previous + 5];
+            }
+            let expression = mem[initializer + 2];
+            let item = emitExpression(mem, expression, depth + 1);
+            requireType(mem, expression, mem[field + 2]);
+            let result = startInstruction(mem);
+            mem[3] = copyBytes(mem, mem[3], b"insertvalue ");
+            emitValueType(mem, recordNode);
+            if value == 0 { mem[3] = copyBytes(mem, mem[3], b"poison"); }
+            else { emitRegister(mem, value); }
+            mem[3] = copyBytes(mem, mem[3], b", i32 ");
+            emitRegister(mem, item);
+            mem[3] = copyBytes(mem, mem[3], b", ");
+            emitNumber(mem, mem[field + 3]);
+            emitByte(mem, b'\n');
+            value = result;
+            count = count + 1;
+            initializer = mem[initializer + 5];
+        }
+        if count != mem[recordNode + 3] { reject(mem[token + 1], 6); }
+        mem[node + 4] = recordNode;
+        return value;
+    }
+    if category == 1017 {
+        let value = emitExpression(mem, first, depth + 1);
+        let recordNode = mem[first + 4];
+        if recordNode < 262144 { reject(mem[token + 1], 6); }
+        let field = findField(mem, recordNode, token);
+        if field == 0 { reject(mem[token + 1], 6); }
+        let result = startInstruction(mem);
+        mem[3] = copyBytes(mem, mem[3], b"extractvalue ");
+        emitValueType(mem, recordNode);
+        emitRegister(mem, value);
+        mem[3] = copyBytes(mem, mem[3], b", ");
+        emitNumber(mem, mem[field + 3]);
+        emitByte(mem, b'\n');
+        mem[node + 4] = mem[field + 2];
+        return result;
+    }
     if (category == 1005) {
         let bufferId = emitExpression(mem, first, depth + 1);
-        requireType(mem, first, 279);
+        let code = mem[first + 4];
+        if code != 279 && code >= 0 { reject(mem[token + 1], 6); }
+        if code < 0 { mem[node + 4] = 0 - code; }
         let index = emitExpression(mem, second, depth + 1);
         requireType(mem, second, 269);
-        let address = emitBufferAddress(mem, bufferId, index);
+        let address = emitBufferAddress(mem, bufferId, index, code);
         let value = startInstruction(mem);
-        mem[3] = copyBytes(mem, mem[3], b"load i32, ptr ");
+        mem[3] = copyBytes(mem, mem[3], b"load ");
+        emitValueType(mem, mem[node + 4]);
+        mem[3] = copyBytes(mem, mem[3], b", ptr ");
         emitRegister(mem, address);
         emitByte(mem, b'\n');
         return value;
@@ -898,7 +1067,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         if (kind == 271) {
             if (first == 0) || mem[first + 5] > 0 { reject(mem[token + 1], 6); }
             let value = emitExpression(mem, first, depth + 1);
-            if (mem[first + 4] == 0) || (mem[first + 4] == 279) {
+            if mem[first + 4] != 269 && mem[first + 4] != 270 {
                 reject(mem[token + 1], 6);
             }
             if (mem[first + 4] == 270) {
@@ -975,13 +1144,26 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             let base = mem[first + 2];
             let indexNode = mem[first + 3];
             let bufferId = emitExpression(mem, base, depth + 1);
-            requireType(mem, base, 279);
+            let code = mem[base + 4];
+            if code != 279 && code >= 0 { reject(mem[token + 1], 6); }
             let index = emitExpression(mem, indexNode, depth + 1);
             requireType(mem, indexNode, 269);
-            let address = emitBufferAddress(mem, bufferId, index);
+            let address = emitBufferAddress(mem, bufferId, index, code);
             let value = emitExpression(mem, second, depth + 1);
-            requireType(mem, second, 269);
-            emitStore(mem, value, address);
+            if code < 0 {
+                let recordNode = 0 - code;
+                requireType(mem, second, recordNode);
+                mem[3] = copyBytes(mem, mem[3], b"  store ");
+                emitValueType(mem, recordNode);
+                emitRegister(mem, value);
+                mem[3] = copyBytes(mem, mem[3], b", ptr ");
+                emitRegister(mem, address);
+                emitByte(mem, b'\n');
+                mem[node + 4] = recordNode;
+            } else {
+                requireType(mem, second, 269);
+                emitStore(mem, value, address);
+            }
             return value;
         }
         let target = mem[first + 1];
@@ -1109,7 +1291,7 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
         let second = mem[node + 3];
         let third = mem[node + 4];
         if topFlag { mem[8] = node; }
-        if (kind == 260) {
+        if kind == 260 || kind == 287 {
             node = mem[node + 5];
             continue;
         }
@@ -1118,18 +1300,26 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
             let capacity = bufferCapacity(mem, node);
             if capacity > 0 {
                 let pointer = mem[node + 4];
+                let code = allocationCode(mem, node);
                 mem[3] = copyBytes(mem, mem[3], b"  call void @sch.buffer.initialize(ptr ");
                 emitRegister(mem, pointer);
                 mem[3] = copyBytes(mem, mem[3], b", i32 ");
-                emitNumber(mem, capacity);
+                emitNumber(mem, capacity * allocationWidth(mem, code));
                 mem[3] = copyBytes(mem, mem[3], b")\n");
-                bind(mem, token, 279, pointer, 0);
+                if code < 0 {
+                    mem[3] = copyBytes(mem, mem[3], b"  store i32 ");
+                    emitNumber(mem, capacity);
+                    mem[3] = copyBytes(mem, mem[3], b", ptr ");
+                    emitRegister(mem, pointer);
+                    emitByte(mem, b'\n');
+                }
+                bind(mem, token, code, pointer, 0);
                 node = mem[node + 5];
                 continue;
             }
             let value = emitExpression(mem, second, 0);
             let inferred = mem[second + 4];
-            if (inferred == 0) || (inferred == 279) || (first > 0 && (first != inferred)) {
+            if inferred <= 0 || inferred == 279 || (first > 0 && (first != inferred)) {
                 reject(mem[token + 1], 6);
             }
             let mutableFlag: *Integer32 = 0;
@@ -1137,9 +1327,13 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
                 if (inferred != 269) { reject(mem[token + 1], 6); }
                 mutableFlag = 1;
             }
-            let pointer = emitSlot(mem, node);
-            emitStore(mem, value, pointer);
-            bind(mem, token, inferred, pointer, mutableFlag);
+            if inferred >= 262144 {
+                bind(mem, token, inferred, value, 0);
+            } else {
+                let pointer = emitSlot(mem, node);
+                emitStore(mem, value, pointer);
+                bind(mem, token, inferred, pointer, mutableFlag);
+            }
         }
         if (kind == 1013) {
             if (mem[first] == 1004) && (mem[mem[first + 1]] == 281) {
@@ -1234,7 +1428,9 @@ let emitEntry = function(mem: Buffer, base: Integer32, end: Integer32, mainFlag:
             if capacity > 0 {
                 mem[slot + 4] = startInstruction(mem);
                 mem[3] = copyBytes(mem, mem[3], b"alloca i32, i32 ");
-                emitNumber(mem, capacity + 1);
+                let width = allocationWidth(mem, allocationCode(mem, slot));
+                if capacity > 1048576 / width { reject(mem[mem[slot + 1] + 1], 5); }
+                emitNumber(mem, capacity * width + 1);
                 emitByte(mem, b'\n');
             }
         }
@@ -1255,6 +1451,10 @@ let emitFunction = function(mem: Buffer, node: Integer32, base: Integer32): Inte
         if index > 0 {
             mem[3] = copyBytes(mem, mem[3], b", ");
         }
+        let code = mem[parameter + 2];
+        if code < 0 {
+            mem[parameter + 2] = 0 - requireRecord(mem, 0 - code, node);
+        }
         emitValueType(mem, mem[parameter + 2]);
         mem[3] = copyBytes(mem, mem[3], b"%a");
         emitNumber(mem, index);
@@ -1270,7 +1470,7 @@ let emitFunction = function(mem: Buffer, node: Integer32, base: Integer32): Inte
         if findBinding(mem, token) > 0 { reject(mem[token + 1], 6); }
         let code = mem[parameter + 2];
         let address: *Integer32 = 0;
-        if (code == 279) {
+        if code == 279 || code < 0 {
             address = startInstruction(mem);
             mem[3] = copyBytes(mem, mem[3], b"getelementptr i32, ptr %a");
             emitNumber(mem, index);
@@ -1294,6 +1494,14 @@ let emitFunction = function(mem: Buffer, node: Integer32, base: Integer32): Inte
 };
 
 let emitRuntime = function(mem: Buffer): Integer32 {
+    mem[3] = copyBytes(mem, mem[3], b"define internal ptr @sch.record.address(ptr %base, i32 %row, i32 %width) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n  %size = load i32, ptr %base\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %valid = icmp ult i32 %row, %size\n");
+    mem[3] = copyBytes(mem, mem[3], b"  br i1 %valid, label %access, label %failure\n");
+    mem[3] = copyBytes(mem, mem[3], b"access:\n  %flat = mul i32 %row, %width\n  %offset = add i32 %flat, 1\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %address = getelementptr inbounds i32, ptr %base, i32 %offset\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret ptr %address\nfailure:\n  call void @exit(i32 1)\n  unreachable\n}\n");
+
     mem[3] = copyBytes(mem, mem[3], b"define internal i32 @sch.int.divide(i32 %left, i32 %right, i1 %remainder) {\n");
     mem[3] = copyBytes(mem, mem[3], b"entry:\n");
     mem[3] = copyBytes(mem, mem[3], b"  %zero = icmp eq i32 %right, 0\n");
@@ -1415,6 +1623,15 @@ let emitProgram = function(mem: Buffer, head: Integer32): Integer32 {
     let node: *Integer32 = head;
     let base: *Integer32 = 262144;
     while node > 0 {
+        if mem[node] == 287 {
+            let name = mem[node + 1];
+            if findRecord(mem, name, node) > 0 { reject(mem[name + 1], 6); }
+            let field: *Integer32 = mem[node + 2];
+            while field > 0 {
+                if findField(mem, node, mem[field + 1]) != field { reject(mem[mem[field + 1] + 1], 6); }
+                field = mem[field + 5];
+            }
+        }
         if (mem[node] == 260) { emitFunction(mem, node, base); }
         base = node + 6;
         node = mem[node + 5];
