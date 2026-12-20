@@ -159,6 +159,7 @@ print("a = ${a}");  // a = null
 | 대상 | 표기와 이름의 형태 | 예 |
 | --- | --- | --- |
 | 클래스, 타입, 인터페이스 | PascalCase 명사구 | `HttpServer`, `PositiveInteger`, `AccessPolicy` |
+| 컴파일 시점 상수 | UPPER_SNAKE_CASE 명사구 | `MAX_NESTING_DEPTH`, `TOKEN_IDENTIFIER` |
 | 변수, 매개변수, 필드 | camelCase 명사구 | `requestCount`, `port`, `defaultTimeout` |
 | 함수, 메서드 | camelCase 동사구 | `createServer`, `readConfig` |
 | 상태나 조건을 판정하는 호출 가능 값 | `is`로 시작하는 camelCase | `isReady`, `isEmpty` |
@@ -215,6 +216,13 @@ let answer = () => 42;
 ## 컴파일 시점 평가
 
 `compile 식`은 그 식을 컴파일 시점에 평가하도록 요구한다. 평가 결과는 상수로 고정하며 프로그램 실행 중에 해당 식을 다시 평가하지 않는다. 식을 평가하려면 실행 중에만 얻을 수 있는 값이 필요하거나, 그 밖의 이유로 컴파일 시점에 결과를 확정할 수 없으면 컴파일 오류다 (명세 검토 대화).
+
+`let NAME = compile 값;`은 컴파일 시점에 정해진 값에 이름을 붙이는 상수 선언이다. 불변 변수의 초기값은 실행 중에 정할 수도 있으며, 불변성은 초기화 후의 대입을 제한한다. 상수의 대문자 이름은 [이름 컨벤션](#이름-컨벤션)이다. [사용자 결정](source-review.md#상수와-불변-변수)
+
+```text
+let MAX_RETRIES = compile 3;
+let configuredRetries = readNumber();  // readNumber는 실행 중 입력을 읽는다.
+```
 
 ```text
 let twice = function(x: Integer): Integer {

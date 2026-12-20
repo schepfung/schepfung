@@ -436,6 +436,29 @@ class BootstrapTests(unittest.TestCase):
             self.link(scope_ir, scope_program)
             self.assertEqual(self.run_checked(scope_program), b"1\n2\n3\n-3\nnull\n9\nnull\n")
 
+            constants = b"""
+                let BUFFER_SIZE: Integer32 = compile 3;
+                let OFFSET = compile -2;
+                let read = function(): Integer32 {
+                    let cells = buffer(BUFFER_SIZE);
+                    cells[2] = OFFSET;
+                    let BUFFER_SIZE = 10;
+                    return BUFFER_SIZE + cells[2];
+                };
+                let items = buffer(BUFFER_SIZE);
+                items[2] = BUFFER_SIZE;
+                print(read());
+                print(items[2]);
+                let lowerCaseConstant = compile 5;
+                let readLowerCase = function(): Integer32 { return lowerCaseConstant; };
+                print(readLowerCase());
+            """
+            constants_ir = directory / "constants.ll"
+            constants_ir.write_bytes(self.run_checked(compiler_two, input=constants))
+            constants_program = directory / "constants"
+            self.link(constants_ir, constants_program)
+            self.assertEqual(self.run_checked(constants_program), b"8\n3\n5\n")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
@@ -503,6 +526,10 @@ class BootstrapTests(unittest.TestCase):
                 (b"let value = if true { print(1); } else 2;", b":8\n"),
                 (b"let value = if true 1;", b":4\n"),
                 (b"let value: Integer32 = scope {};", b":6\n"),
+                (b"let ORDINARY = 3; let read = function(): Integer32 { return ORDINARY; };", b":7\n"),
+                (b"let ORDINARY = 3; let values = buffer(ORDINARY);", b":6\n"),
+                (b"let SIZE = compile 3; let read = function(SIZE: Integer32): Integer32 { "
+                 b"let values = buffer(SIZE); return 0; };", b":6\n"),
                 (b"let uninitialized: Integer32;", b":4\n"),
                 (b"hold uninitialized: Integer32; print(uninitialized);", b":6\n"),
                 (record + b"hold uninitialized: Entry; print(uninitialized.count);", b":6\n"),
