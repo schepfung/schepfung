@@ -11,12 +11,13 @@
 | --- | --- |
 | `Integer32` | 부호 있는 32비트 정수. 단일 바이트 리터럴 `b'A'`도 이 타입이다. |
 | `Boolean` | `true`와 `false`. |
+| `*T` | 가변 지역 변수 표기. `T`에는 `Integer32` 또는 이름 있는 레코드를 쓴다. |
+| `&*T` | 가변 레코드 `T`를 호출 동안 빌리는 함수 매개변수 타입. |
 | `Buffer` | 고정 용량의 가변 정수 버퍼. 각 칸의 타입은 `Integer32`다. |
 | `Buffer<T>` | 고정 용량의 가변 버퍼. `T`는 이름 있는 레코드 또는 레코드 합집합이다. |
 | `let Name = record { ... };` | `Integer32`와 `Boolean` 필드를 가진 레코드 타입을 선언한다. |
 | `let Name = A \| B;` | 서로 다른 레코드들을 구성 타입으로 갖는 이름 있는 합집합을 선언한다. |
 
-`let n: *Integer32 = 0;`의 `*`는 지역 변수를 가변으로 선언하는 표기다.
 `b"ABC"` 같은 고정 바이트열 리터럴은 `copyBytes`의 세 번째 인수로 쓴다.
 
 ### 내장 호출
@@ -105,7 +106,8 @@ print(entry.readyFlag);  // true
   생성식에는 선언된 필드가 각각 한 번씩 있어야 한다. 필드 초기화 식은
   생성식에 적힌 순서대로 평가되며, 각 결과의 타입은 선언과 일치해야 한다.
 - `entry.count`는 이름으로 필드를 읽는다. 레코드 값은 불변 지역 이름으로 보관할 수
-  있다. Core 0.9에서 함수 경계를 넘는 레코드 데이터는 레코드 버퍼 매개변수로 전달한다.
+  있다. 가변 지역 변수에 저장하거나 함수 호출에 그 저장 공간을 빌려줄 수도 있다.
+  [가변 레코드와 빌리기](#가변-레코드와-빌리기)
 
 ### 고정 용량 레코드 버퍼
 
@@ -182,3 +184,41 @@ rows[1] = Item { value: 42 };
   크기를 사용한다.
 
 [실행 예제](../../examples/core0_10.sch)
+
+
+## 가변 레코드와 빌리기
+
+```schepfung
+let Counter = record {
+    count: Integer32;
+    readyFlag: Boolean;
+};
+
+let advance = function(counter: &*Counter): Integer32 {
+    (*counter).count = (*counter).count + 1;
+    (*counter).readyFlag = true;
+    return (*counter).count;
+};
+
+let counter: *Counter = Counter { count: 41, readyFlag: false };
+let snapshot = counter;
+advance(&counter);
+print(counter.count);      // 42
+print(counter.readyFlag);  // true
+print(snapshot.count);     // 41
+```
+
+- `let name: *T = value;`는 이름 있는 레코드 `T`의 가변 지역 저장 공간을 선언한다.
+  선언을 실행할 때 같은 타입의 값으로 초기화한다. 레코드를 읽어 얻은 값은
+  복사본이므로 이후 필드 갱신의 영향을 받지 않는다.
+- `name.field = value`는 가변 레코드에서 지정한 필드만 갱신하고 쓴 값을 반환한다.
+  존재하는 필드에 선언 타입과 일치하는 값을 대입해야 한다. `name = value`는 같은
+  타입의 레코드로 전체 값을 교체한다.
+- `&name`은 가변 레코드 지역 변수의 저장 공간을 `&*T` 매개변수에 빌려준다.
+  함수는 `*parameter`로 값을 읽거나 교체하고, `(*parameter).field`로 필드를 읽거나
+  쓸 수 있다. 이 변경은 호출자에게도 보인다.
+- 빌린 매개변수를 같은 타입을 받는 다른 직접 호출에 전달할 수 있다. 참조를 지역
+  변수에 저장하거나 함수에서 반환하는 구문은 지원하지 않는다. `&`의 대상은 가변
+  레코드 지역 변수여야 하며, 불변 값, 임시값, 버퍼 행이나 필드에는 사용할 수 없다.
+
+[실행 예제](../../examples/core0_11.sch)

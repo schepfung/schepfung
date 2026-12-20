@@ -21,6 +21,8 @@ byte_revision=597fef851481dcd3d38dbf3467f78233aeed895f
 record_revision=bf2e46fa32d441c0b70cbf20acc6e2e268d8f4c3
 # The union implementation is written in Core 0.9.
 union_revision=25e73e5736acd4ec1ea68901d429b8526c340d11
+# The mutable record implementation is written in Core 0.10.
+borrow_revision=1cb9576efa735b34041a7af8238be40bd096f1aa
 
 git show core-0.6-bootstrap:bootstrap/schc.sch > "$build/seed.sch"
 "${PYTHON:-python3}" -B -m compiler "$build/seed.sch" -o "$build/seed.ll"
@@ -42,7 +44,11 @@ git show "$union_revision:bootstrap/schc.sch" > "$build/union-bridge.sch"
 "$build/schc-record-bridge" < "$build/union-bridge.sch" > "$build/union-bridge.ll"
 clang -O0 -Wno-override-module "$build/union-bridge.ll" -o "$build/schc-union-bridge"
 
-"$build/schc-union-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
+git show "$borrow_revision:bootstrap/schc.sch" > "$build/borrow-bridge.sch"
+"$build/schc-union-bridge" < "$build/borrow-bridge.sch" > "$build/borrow-bridge.ll"
+clang -O0 -Wno-override-module "$build/borrow-bridge.ll" -o "$build/schc-borrow-bridge"
+
+"$build/schc-borrow-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
 clang -O0 -Wno-override-module "$build/schc1.ll" -o "$build/schc1"
 "$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll"
 cmp "$build/schc1.ll" "$build/schc2.ll"

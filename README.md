@@ -18,18 +18,24 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.10
+## Schepfung Core 0.11
 
-레코드 합집합, 초기값을 명시하는 합집합 버퍼, 모든 타입을 다루는 문장형 `match`를 지원한다.
-[합집합 버퍼 예제](examples/core0_10.sch)는 초기 행과 갱신된 행에서 각각 `0`과 `42`를 읽어 출력한다.
+가변 레코드와 필드 대입, 직접 호출 동안 레코드 저장 공간을 빌리는 매개변수를 지원한다.
+[가변 레코드 예제](examples/core0_11.sch)는 함수에서 갱신한 값과 앞서 복사해 둔 값을 출력한다.
 
 64비트 POSIX 환경에서 Python 3.10 이상, Git, Clang을 사용한다.
 
 ```sh
 ./scripts/bootstrap.sh &&
-build/schc < examples/core0_10.sch > build/example.ll &&
+build/schc < examples/core0_11.sch > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
+```
+
+```text
+42
+true
+41
 ```
 
 부트스트랩의 기본 출력 위치인 `build/`는 Git 추적에서 제외한다. 컴파일러는

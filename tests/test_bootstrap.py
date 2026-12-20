@@ -44,6 +44,7 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_8", b"", b"27 / 10 = 2, rest 7\n-2\n-7\n65\n"),
                 ("core0_9", b"", b"42\ntrue\n41\n"),
                 ("core0_10", b"", b"0\n42\n"),
+                ("core0_11", b"", b"42\ntrue\n41\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
@@ -181,11 +182,47 @@ class BootstrapTests(unittest.TestCase):
             self.link(union_ir, union_program)
             self.assertEqual(self.run_checked(union_program), b"99\n13\n7\n7\n")
 
+            borrow = b"let State = record { count: Integer32; readyFlag: Boolean; }; "
+            mutable_record = borrow + b"""
+                let inspect = function(state: &*State): Integer32 {
+                    let old = *state;
+                    *state = State { count: 42, readyFlag: true };
+                    return old.count;
+                };
+                let index: *Integer32 = 0;
+                while index < 2 {
+                    let value: *State = State { count: 7, readyFlag: false };
+                    print(inspect(&value));
+                    print(value.count);
+                    print(value.readyFlag = false);
+                    index = index + 1;
+                }
+            """
+            mutable_ir = directory / "mutable_record.ll"
+            mutable_ir.write_bytes(self.run_checked(compiler_two, input=mutable_record))
+            mutable_program = directory / "mutable_record"
+            self.link(mutable_ir, mutable_program)
+            self.assertEqual(self.run_checked(mutable_program), b"7\n42\nfalse\n7\n42\nfalse\n")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
                 (b"print(missing);", b":7\n"),
                 (b"break;", b":8\n"),
+                (borrow + b"let state = State { count: 1, readyFlag: false }; state.count = 2;", b":6\n"),
+                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.count = true;", b":6\n"),
+                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.missing = 2;", b":6\n"),
+                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; let reference = &state;", b":6\n"),
+                (borrow + b"let read = function(state: &*State): Integer32 { return (*state).count; }; "
+                 b"let state = State { count: 1, readyFlag: false }; print(read(&state));", b":6\n"),
+                (borrow + b"let read = function(state: &*State): Integer32 { return (*state).count; }; "
+                 b"print(read(&State { count: 1, readyFlag: false }));", b":6\n"),
+                (borrow + b"let Other = record { count: Integer32; readyFlag: Boolean; }; "
+                 b"let read = function(state: &*State): Integer32 { return (*state).count; }; "
+                 b"let other: *Other = Other { count: 1, readyFlag: false }; print(read(&other));", b":6\n"),
+                (borrow + b"let escape = function(state: &*State): Integer32 { return state; };", b":6\n"),
+                (borrow + b"let value = buffer<State>(1); value[0].count = 2;", b":6\n"),
+                (b"let number: *Integer32 = 0; print(*number);", b":6\n"),
                 (union + b"let rows = buffer<Row>(1);", b":6\n"),
                 (union + b"let rows = buffer<Row>(1, 42);", b":6\n"),
                 (union + b"let rows = buffer<Row>(1, Item { value: 1 }, Item { value: 2 });", b":6\n"),
