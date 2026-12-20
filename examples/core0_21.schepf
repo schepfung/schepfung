@@ -1,0 +1,9 @@
+let pass = function(text: String): String { return text; };
+let atCompile: String = compile "삶";
+let text: String = pass("가👩‍💻나");
+print(text.length);
+print("".length);
+print("é".length);
+print(atCompile.length);
+print(compile "\xF0\x9F\x91\xA9".length);
+print(b"ABC".length);

@@ -45,6 +45,8 @@ let TOKEN_YIELD = compile 296;
 let TOKEN_SCOPE = compile 297;
 let TOKEN_NULL = compile 298;
 let TOKEN_COMPILE = compile 299;
+let TOKEN_STRING_LITERAL = compile 300;
+let TOKEN_STRING = compile 301;
 
 // AST kinds that have no corresponding lexer token.
 let NODE_ATOM = compile 1001;
@@ -404,6 +406,7 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"append") { return TOKEN_APPEND; }
     if matchesBytes(&source, start, size, b"appendBytes") { return TOKEN_APPEND_BYTES; }
     if matchesBytes(&source, start, size, b"Bytes") { return TOKEN_BYTES; }
+    if matchesBytes(&source, start, size, b"String") { return TOKEN_STRING; }
     if matchesBytes(&source, start, size, b"getType") { return TOKEN_GET_TYPE; }
     if matchesBytes(&source, start, size, b"hold") { return TOKEN_HOLD; }
     if matchesBytes(&source, start, size, b"yield") { return TOKEN_YIELD; }
@@ -461,6 +464,67 @@ let literalWidth = function(source: &GrowBuffer<Integer32>, offset: Integer32): 
     return 2;
 };
 
+let isTextType = function(code: Integer32): Boolean {
+    return code == TOKEN_BYTES || code == TOKEN_STRING;
+};
+
+let textLiteralType = function(kind: Integer32): Integer32 {
+    if kind == TOKEN_STRING_LITERAL { return TOKEN_STRING; }
+    return TOKEN_BYTES;
+};
+
+let isTextLiteral = function(kind: Integer32): Boolean {
+    return kind == TOKEN_BYTES_LITERAL || kind == TOKEN_STRING_LITERAL;
+};
+
+let stringLiteralByte = function(source: &GrowBuffer<Integer32>, offset: Integer32): Integer32 {
+    let byte = byteAt(&source, offset);
+    if byte >= 128 { return byte; }
+    return literalByte(&source, offset);
+};
+
+let utf8ContinuationCount = function(first: Integer32): Integer32 {
+    if first < 128 { return 0; }
+    if first >= 194 && first <= 223 { return 1; }
+    if first >= 224 && first <= 239 { return 2; }
+    if first >= 240 && first <= 244 { return 3; }
+    return -1;
+};
+
+let stringLiteralLength = function(source: &GrowBuffer<Integer32>, start: Integer32, end: Integer32): Integer32 {
+    let count: *Integer32 = 0;
+    let offset: *Integer32 = start;
+    while offset < end {
+        let byte = stringLiteralByte(&source, offset);
+        if byte < 128 || byte >= 192 { count = count + 1; }
+        offset = offset + literalWidth(&source, offset);
+    }
+    return count;
+};
+
+let scanStringLiteral = function(source: &GrowBuffer<Integer32>, start: Integer32): Integer32 {
+    let offset: *Integer32 = start + 1;
+    while byteAt(&source, offset) != b'"' {
+        let first = stringLiteralByte(&source, offset);
+        let count = utf8ContinuationCount(first);
+        if count < 0 { reject(&source, offset, ERROR_LEXER); }
+        offset = offset + literalWidth(&source, offset);
+        let part: *Integer32 = 0;
+        while part < count {
+            let byte = stringLiteralByte(&source, offset);
+            if byte < 128 || byte > 191 { reject(&source, offset, ERROR_LEXER); }
+            if part == 0 &&
+                ((first == 224 && byte < 160) || (first == 237 && byte >= 160)
+                    || (first == 240 && byte < 144) || (first == 244 && byte >= 144)) {
+                reject(&source, offset, ERROR_LEXER);
+            }
+            offset = offset + literalWidth(&source, offset);
+            part = part + 1;
+        }
+    }
+    return offset + 1;
+};
+
 let tokenize = function(source: &GrowBuffer<Integer32>,
         tokens: &GrowBuffer<Token>): Integer32 {
     let offset: *Integer32 = 0;
@@ -481,6 +545,11 @@ let tokenize = function(source: &GrowBuffer<Integer32>,
         }
         let start = offset;
         let kind: *Integer32 = TOKEN_END;
+        if byte == b'"' {
+            offset = scanStringLiteral(&source, offset);
+            append(&tokens, Token { kind: TOKEN_STRING_LITERAL, byteOffset: start, byteLength: offset - start });
+            continue;
+        }
         if (byte == b'b') && ((next == b'\'') || (next == b'"')) {
             offset = offset + 2;
             let size: *Integer32 = 0;
@@ -588,7 +657,7 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
     if bufferFlag && kind == TOKEN_IDENTIFIER {
         return NAMED_TYPE_BASE + advance(parser);
     }
-    if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || kind == TOKEN_BYTES)) {
+    if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || isTextType(kind))) {
         advance(parser);
         if kind == TOKEN_BUFFER_TYPE && accept(parser, &tokens, b'<') > 0 {
             let name = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -715,7 +784,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     let nameFlag = (kind == TOKEN_IDENTIFIER) || (TOKEN_PRINT <= kind && kind <= TOKEN_WRITE_BYTE)
                         || (kind == TOKEN_WRITE_ERROR_BYTE) || (kind == TOKEN_FAIL) || (kind == TOKEN_COPY_BYTES) || (TOKEN_GROW_BUFFER <= kind && kind <= TOKEN_APPEND_BYTES);
                     if !(nameFlag || (kind == TOKEN_DECIMAL) || (kind == TOKEN_TRUE) || (kind == TOKEN_FALSE)
-                            || (kind == TOKEN_BYTE_LITERAL) || (kind == TOKEN_BYTES_LITERAL) || kind == TOKEN_NULL) {
+                            || (kind == TOKEN_BYTE_LITERAL) || isTextLiteral(kind) || kind == TOKEN_NULL) {
                         reject(&source, tokens[token].byteOffset, ERROR_SYNTAX);
                     }
                     advance(parser);
@@ -895,9 +964,9 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             let explicitMutable = accept(parser, &tokens, b'*') > 0;
             if explicitMutable { bindingKind = NODE_MUTABLE_BINDING; }
             if kind == TOKEN_HOLD && !explicitMutable { reject(&source, tokens[name].byteOffset, ERROR_HOLD_TYPE); }
-            if current(parser, &tokens) == TOKEN_BYTES {
+            if isTextType(current(parser, &tokens)) {
+                annotation = current(parser, &tokens);
                 advance(parser);
-                annotation = TOKEN_BYTES;
             } else {
                 if current(parser, &tokens) == TOKEN_IDENTIFIER {
                     annotation = ANNOTATION_NAME_BASE + advance(parser);
@@ -957,8 +1026,8 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             if returnKind == TOKEN_IDENTIFIER {
                 result = NAMED_TYPE_BASE + advance(parser);
             } else {
-                if returnKind == TOKEN_BYTES {
-                    result = TOKEN_BYTES;
+                if isTextType(returnKind) {
+                    result = returnKind;
                     advance(parser);
                 } else {
                     result = expectType(&source, parser, &tokens, false);
@@ -1335,7 +1404,7 @@ let emitValueType = function(mem: &Buffer,
         emitNumber(&output, mem[code + NODE_SECOND]);
         appendBytes(&output, b" x i32] ");
     } else {
-        if code == TOKEN_BYTES || isBuffer(code) || isBorrow(code) {
+        if isTextType(code) || isBuffer(code) || isBorrow(code) {
             appendBytes(&output, b"ptr ");
         } else {
             appendBytes(&output, b"i32 ");
@@ -2225,7 +2294,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
     if kind == NODE_ATOM {
         let atom = tokens[token].kind;
         if atom == TOKEN_BYTE_LITERAL { return evaluated(TOKEN_INTEGER32, literalByte(&source, offset + 2)); }
-        if atom == TOKEN_BYTES_LITERAL { return evaluated(TOKEN_BYTES, token); }
+        if isTextLiteral(atom) { return evaluated(textLiteralType(atom), token); }
         if atom == TOKEN_NULL { return evaluated(TOKEN_NULL, 0); }
         if atom == TOKEN_DECIMAL { return evaluated(TOKEN_INTEGER32, integerLiteral(&source, &tokens, token, false)); }
         if atom == TOKEN_TRUE || atom == TOKEN_FALSE { return evalBoolean(atom == TOKEN_TRUE); }
@@ -2402,9 +2471,14 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             first, EVAL_VALUE, depth + 1);
         if value.flow != 0 { return value; }
         if kind == NODE_FIELD_ACCESS {
-            if isGrow(value.typeCode) || value.typeCode == TOKEN_BYTES {
+            if isGrow(value.typeCode) || isTextType(value.typeCode) {
                 if !matchesBytes(&source, offset, tokens[token].byteLength, b"length") { reject(&source, offset, ERROR_TYPE); }
                 if isGrow(value.typeCode) { return evaluated(TOKEN_INTEGER32, heap[value.data]); }
+                if value.typeCode == TOKEN_STRING {
+                    let literal = tokens[value.data];
+                    return evaluated(TOKEN_INTEGER32, stringLiteralLength(&source, literal.byteOffset + 1,
+                        literal.byteOffset + literal.byteLength - 1));
+                }
                 return evaluated(TOKEN_INTEGER32, evalBytesPosition(&source, &tokens, value.data, 0, token, true));
             }
             if !isAggregate(value.typeCode) || mem[value.typeCode] != TOKEN_RECORD { reject(&source, offset, ERROR_TYPE); }
@@ -2702,12 +2776,12 @@ let evaluateCompile = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
 
 let emitEvaluated = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         heap: &GrowBuffer<Integer32>, value: EvaluatedValue): EmittedValue {
-    if value.typeCode == TOKEN_BYTES {
+    if isTextType(value.typeCode) {
         let id = startInstruction(&mem, &output, codegen);
         appendBytes(&output, b"getelementptr i32, ptr @.bytes.");
         emitNumber(&output, value.data);
         appendBytes(&output, b", i32 0\n");
-        return emitted(TOKEN_BYTES, id);
+        return emitted(value.typeCode, id);
     }
     if isAggregate(value.typeCode) {
         let id: *Integer32 = 0;
@@ -2848,12 +2922,12 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         }
         if (category == NODE_ATOM) {
             if (kind == TOKEN_BYTE_LITERAL) { return emitted(TOKEN_INTEGER32, emitConstant(&mem, &output, codegen, literalByte(&source, tokens[token].byteOffset + 2))); }
-            if kind == TOKEN_BYTES_LITERAL {
+            if isTextLiteral(kind) {
                 let id = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"getelementptr i32, ptr @.bytes.");
                 emitNumber(&output, token);
                 appendBytes(&output, b", i32 0\n");
-                return emitted(TOKEN_BYTES, id);
+                return emitted(textLiteralType(kind), id);
             }
             if kind == TOKEN_NULL { return emitted(TOKEN_NULL, emitConstant(&mem, &output, codegen, 0)); }
             if (kind == TOKEN_DECIMAL) { return emitted(TOKEN_INTEGER32, emitConstant(&mem, &output, codegen, integerLiteral(&source, &tokens, token, false))); }
@@ -2875,7 +2949,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let code = bindings[binding].typeCode;
             if bindings[binding].registerId < 0 { reject(&source, tokens[token].byteOffset, ERROR_UNINITIALIZED); }
             if isBuffer(code) || isBorrow(code) || (!bindings[binding].mutableFlag
-                    && (code == TOKEN_BYTES || code == TOKEN_NULL || isNullable(code) || isAggregate(code))) {
+                    && (isTextType(code) || code == TOKEN_NULL || isNullable(code) || isAggregate(code))) {
                 return emitted(code, bindings[binding].registerId);
             }
             return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
@@ -2928,10 +3002,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if value.typeCode == TYPE_NO_FLOW { return value; }
             let recordNode = value.typeCode;
-            if isGrow(recordNode) || recordNode == TOKEN_BYTES {
+            if isGrow(recordNode) || isTextType(recordNode) {
                 let offset = tokens[token].byteOffset;
                 if !matchesBytes(&source, offset, tokens[token].byteLength, b"length") { reject(&source, offset, ERROR_TYPE); }
-                if recordNode == TOKEN_BYTES { return emitted(TOKEN_INTEGER32, emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, value.registerId)); }
+                if isTextType(recordNode) { return emitted(TOKEN_INTEGER32, emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, value.registerId)); }
                 return emitted(TOKEN_INTEGER32, emitGrowLength(&mem, &output, codegen, value.registerId));
             }
             if !isAggregate(recordNode) || mem[recordNode] != TOKEN_RECORD { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
@@ -3452,7 +3526,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitTypedStore(&mem, &output, codegen, inferred, value, pointer);
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, pointer, true);
             } else {
-                if inferred == TOKEN_BYTES || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) {
+                if isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) {
                     bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, value, false);
                 } else {
                     let pointer = emitSlot(&mem, &output, codegen, node);
@@ -3721,7 +3795,7 @@ let emitFunction = function(mem: &Buffer,
         if findBinding(&mem, &source, codegen, &tokens, &bindings, token) > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
         let code = mem[parameter + NODE_FIRST];
         let address: *Integer32 = 0;
-        if code == TOKEN_BYTES || isBuffer(code) || isBorrow(code) {
+        if isTextType(code) || isBuffer(code) || isBorrow(code) {
             address = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"getelementptr i32, ptr %a");
             emitNumber(&output, index);
@@ -3914,12 +3988,15 @@ let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
     return 0;
 };
 
-let emitBytesConstants = function(source: &GrowBuffer<Integer32>, output: &GrowBuffer<Integer32>,
+let emitTextConstants = function(source: &GrowBuffer<Integer32>, output: &GrowBuffer<Integer32>,
         tokens: &GrowBuffer<Token>): Integer32 {
     let token: *Integer32 = 1;
     while token < tokens.length {
-        if tokens[token].kind == TOKEN_BYTES_LITERAL {
-            let start = tokens[token].byteOffset + 2;
+        let kind = tokens[token].kind;
+        if isTextLiteral(kind) {
+            let string = kind == TOKEN_STRING_LITERAL;
+            let prefix = if string 1 else 2;
+            let start = tokens[token].byteOffset + prefix;
             let end = tokens[token].byteOffset + tokens[token].byteLength - 1;
             let offset: *Integer32 = start;
             let size: *Integer32 = 0;
@@ -3932,11 +4009,13 @@ let emitBytesConstants = function(source: &GrowBuffer<Integer32>, output: &GrowB
             appendBytes(&output, b" = private constant [");
             emitNumber(&output, size + 1);
             appendBytes(&output, b" x i32] [i32 ");
-            emitNumber(&output, size);
+            let length = if string stringLiteralLength(&source, start, end) else size;
+            emitNumber(&output, length);
             offset = start;
             while offset < end {
                 appendBytes(&output, b", i32 ");
-                emitNumber(&output, literalByte(&source, offset));
+                let byte = if string stringLiteralByte(&source, offset) else literalByte(&source, offset);
+                emitNumber(&output, byte);
                 offset = offset + literalWidth(&source, offset);
             }
             appendBytes(&output, b"]\n");
@@ -3966,7 +4045,7 @@ let emitProgram = function(mem: &Buffer,
         cursor = cursor + NODE_SIZE;
     }
     emitRuntime(&output);
-    emitBytesConstants(&source, &output, &tokens);
+    emitTextConstants(&source, &output, &tokens);
     appendBytes(&output, b"@.fmt = private constant [4 x i8] c\"%d\\0A\\00\"\n");
     appendBytes(&output, b"@.true = private constant [5 x i8] c\"true\\00\"\n");
     appendBytes(&output, b"@.false = private constant [6 x i8] c\"false\\00\"\n");

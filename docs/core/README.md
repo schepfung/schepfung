@@ -51,6 +51,7 @@ print(10 + (scope { yield 2; }));
 | `Integer32` | 부호 있는 32비트 정수. 단일 바이트 리터럴 `b'A'`도 이 타입이다. |
 | `Boolean` | `true`와 `false`. |
 | `Bytes` | 불변 바이트열. `b"ABC"`로 만들고 `.length`와 인덱스로 읽는다. 인수와 반환값으로 쓸 수 있다. |
+| `String` | UTF-8 문자열 값. 인수와 반환값으로 쓸 수 있다. |
 | `let name: *T`, `hold name: *T` | 명시적 가변 지역 변수 선언. `hold name = expr`로 가변 타입을 추론할 수도 있다. |
 | `&*T` | 가변 레코드 `T`를 호출 동안 빌리는 함수 매개변수 타입. |
 | `Buffer` | 고정 용량의 가변 정수 버퍼. 각 칸의 타입은 `Integer32`다. |
@@ -377,3 +378,12 @@ match getType(let found = lookup(true)) {
   타입으로 선언할 수 없다.
 
 [표현식 조합 예제](../../examples/core0_19.schepf)
+
+
+## 문자열 리터럴
+
+큰따옴표 리터럴은 `String` 값을 만든다. 원문 UTF-8과 이스케이프로 만든 바이트를 함께
+검사하며 잘못된 UTF-8은 컴파일 오류다. 리터럴에서는 바이트열 리터럴과 같은 이스케이프를
+지원한다. `String.length`는 코드 포인트를 세므로 `"가👩‍💻나".length`는 5다.
+문자열 인덱싱과 슬라이스는 후속 구현 범위다.
+[실행 예제](../../examples/core0_21.schepf) · [문자열 설계](../design/collections-and-generics.md#문자열-요소-인덱스)

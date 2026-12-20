@@ -77,12 +77,13 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_17", b"", b"3\n6\n9\n6\n"),
                 ("core0_19", b"", b"3\n22\n6\n12\n"),
                 ("core0_20", b"", b"65\n64\nfalse\n"),
+                ("core0_21", b"", b"5\n0\n2\n1\n1\n3\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20"} else "sch"
+                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20", "core0_21"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
                     if example in {"core0_5", "core0_8", "core0_9"}:
@@ -107,6 +108,24 @@ class BootstrapTests(unittest.TestCase):
                     example_ir.write_bytes(self.run_checked(compiler, input=program))
                     self.link(example_ir, executable)
                     self.assertEqual(self.run_checked(executable, input=data), expected)
+
+            invalid_strings = (
+                (rb'let text = "\xC0\xAF";', b"invalid character"),
+                (rb'let text = "\xED\xA0\x80";', b"invalid character"),
+                (rb'let text = "\xF4\x90\x80\x80";', b"invalid character"),
+                (b'let text = "\xf0\x9f";', b"invalid character"),
+                (b'let text = "unfinished', b"invalid character"),
+                (b'let text: Bytes = "text";', b"type mismatch"),
+                (b'let text: String = b"text";', b"type mismatch"),
+            )
+            for program, diagnostic in invalid_strings:
+                with self.subTest(program=program):
+                    rejected = subprocess.run(
+                        [compiler_two], input=program, capture_output=True, timeout=30, check=False,
+                    )
+                    self.assertEqual(rejected.returncode, 1)
+                    self.assertEqual(rejected.stdout, b"")
+                    self.assertIn(diagnostic, rejected.stderr)
 
             comparisons = b"""
                 print(1 + 2 == 3);
