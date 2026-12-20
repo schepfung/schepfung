@@ -34,6 +34,14 @@ Schepfung
 
 [버전별 변경 이력](CHANGELOG.md)
 
+### Schepfung으로 작성한 컴파일러
+
+[부트스트랩 컴파일러](bootstrap/README.md)는 Core 0.6 기능을 사용해 Schepfung 소스를 LLVM IR로
+변환한다. 재현 절차에는 자기 소스를 두 세대에 걸쳐 컴파일하는 검증이 포함되어 있다.
+
+이후 컴파일러 기능은 `bootstrap/schc.sch`에서 Schepfung으로 개발한다. 기존 Python 컴파일러는
+Core 0.6 부트스트랩의 첫 실행 파일을 만드는 데 사용한다.
+
 ### 회귀 테스트
 
 프로젝트 루트에서 실행한다. Python 표준 라이브러리와 Clang을 사용한다.
