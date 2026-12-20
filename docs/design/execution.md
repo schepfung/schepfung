@@ -185,7 +185,7 @@ let afterClose = result handle (_: ScopeExit<CloseError>) {
     keep else 7;
 };
 
-let number = afterClose handle (_: ReadError) {
+let number: Integer32 = afterClose handle (_: ReadError) {
     keep else 0;
 };
 
@@ -203,6 +203,20 @@ print(number);
 ```schepfung
 let afterClose = result handle (_: ScopeExit<CloseError>) {
     yield 7;
+};
+```
+
+마지막 결점인 `ReadError`를 처리하고 다음 문장으로 진행하려면 `Integer32` 성공값이
+있어야 한다. 위 예제의 마지막 핸들러는 `afterClose`에 성공값이 이미 있으면 그 값을
+보존하고, 성공값이 없으면 대체값 `0`을 만들어 `number: Integer32`에 넣는다.
+예를 들어 `afterClose`가 `5`와 `ReadError`를 함께 갖고 있으면 `number`는 `5`다.
+
+같은 `Integer32 ! ReadError` 타입이라도 성공값이 없을 수 있다면 아래 예는 컴파일
+오류다. 마지막 결점을 제거하는 경로에서 `number`에 넣을 정수가 없을 수 있기 때문이다.
+
+```schepfung
+let number: Integer32 = afterClose handle (_: ReadError) {
+    keep;
 };
 ```
 
