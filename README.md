@@ -19,26 +19,26 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.22
+## Schepfung Core 0.23
 
 Core는 공개 배포 버전과 독립적으로 부트스트랩 컴파일러의 기능 구현 단계를 기록하는 버전이다.
 각 `core-0.x` 태그는 해당 단계에서 구현하고 검증한 기능 범위를 가리킨다.
 
-[Core 0.22 예제](examples/core0_22.schepf)는 클래스 생성, 명시적 인터페이스 구현, 기본 메서드와 가변 수신자를 사용한다.
+[Core 0.23 예제](examples/core0_23.schepf)는 `readByte()`가 반환하는 바이트, `null`, `ReadError`를 분기한다.
 
 64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
 `build/schc`가 있으면 재사용하고, 없으면 저장소의 LLVM IR에서 컴파일러를 임시로 빌드한다.
 프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
 
 ```sh
-./scripts/run.sh examples/core0_22.schepf
+printf A | ./scripts/run.sh examples/core0_23.schepf
 ```
 
 실행 파일 없이 LLVM IR을 저장하려면 [emit-llvm.sh](scripts/emit-llvm.sh)를 사용한다.
 스크립트는 Clang의 `-O3`를 적용한 LLVM IR을 표준 출력에 쓴다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_22.schepf > example.ll
+./scripts/emit-llvm.sh examples/core0_23.schepf > example.ll
 ```
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
@@ -47,17 +47,13 @@ Core는 공개 배포 버전과 독립적으로 부트스트랩 컴파일러의 
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
-./scripts/emit-llvm.sh examples/core0_22.schepf > build/example.ll &&
+./scripts/emit-llvm.sh examples/core0_23.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
-build/example
+printf A | build/example
 ```
 
 ```text
-20
-21
-20
-42
-14
+65
 ```
 
 컴파일 오류는 표준 오류에 표시한다. 다음 명령은 세미콜론이 빠진 위치를 보여 준다.
@@ -86,6 +82,6 @@ printf 'print(1)\n' | build/schc
 python3 -B -m unittest discover -s tests -v
 ```
 
-테스트는 이전 버전 예제와 현재 기능의 실행 결과를 검증한다. Core 0.10 및 0.14의 `match` 예제는
+테스트는 이전 버전 예제와 현재 기능의 실행 결과를 검증한다. 숫자 반환 규칙을 쓰는 Core 0.6 및 0.20의 바이트 읽기 예제는 Core 0.22로 실행한다. Core 0.10 및 0.14의 `match` 예제는
 Core 0.14로, 이전 `hold` 표기를 쓰는 Core 0.15 및 0.16 예제는 Core 0.16으로 실행한다.
 현재 컴파일러가 해당 이전 구문을 거부하는지도 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.

@@ -52,6 +52,12 @@ let TOKEN_INTERFACE = compile 303;
 let TOKEN_METHOD = compile 304;
 let TOKEN_PUBLIC = compile 305;
 let TOKEN_PRIVATE = compile 306;
+let TOKEN_NULL_TYPE = compile 307;
+let TOKEN_READ_ERROR = compile 308;
+let TYPE_READ_RESULT = compile 309;
+let READ_BYTE_VALUE = compile 0;
+let READ_BYTE_EOF = compile 1;
+let READ_BYTE_ERROR = compile 2;
 
 // AST kinds that have no corresponding lexer token.
 let NODE_ATOM = compile 1001;
@@ -367,15 +373,20 @@ let byteAt = function(source: &GrowBuffer<Integer32>, offset: Integer32): Intege
 };
 
 let loadSource = function(source: &GrowBuffer<Integer32>): Integer32 {
-    let byte: *Integer32 = readByte();
-    while byte >= 0 {
-        // Reserve space for the lexer's lookahead arithmetic.
-        if source.length >= MAX_SOURCE_LENGTH { reject(&source, source.length, ERROR_RESOURCE_LIMIT); }
-        append(&source, byte);
-        byte = readByte();
+    while true {
+        match getType(let byte = readByte()) {
+            Integer32 {
+                // Reserve space for the lexer's lookahead arithmetic.
+                if source.length >= MAX_SOURCE_LENGTH { reject(&source, source.length, ERROR_RESOURCE_LIMIT); }
+                append(&source, byte);
+            },
+            Null { return source.length; },
+            ReadError {
+                reject(&source, source.length, ERROR_INPUT);
+                return source.length;
+            },
+        };
     }
-    if byte < -1 { reject(&source, source.length, ERROR_INPUT); }
-    return source.length;
 };
 
 let matchesBytes = function(source: &GrowBuffer<Integer32>, start: Integer32,
@@ -427,6 +438,8 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"hold") { return TOKEN_HOLD; }
     if matchesBytes(&source, start, size, b"yield") { return TOKEN_YIELD; }
     if matchesBytes(&source, start, size, b"scope") { return TOKEN_SCOPE; }
+    if matchesBytes(&source, start, size, b"Null") { return TOKEN_NULL_TYPE; }
+    if matchesBytes(&source, start, size, b"ReadError") { return TOKEN_READ_ERROR; }
     if matchesBytes(&source, start, size, b"null") { return TOKEN_NULL; }
     if matchesBytes(&source, start, size, b"compile") { return TOKEN_COMPILE; }
     return TOKEN_IDENTIFIER;
@@ -650,6 +663,15 @@ let expectGrowItem = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
 
 let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         tokens: &GrowBuffer<Token>, bufferFlag: Boolean): Integer32 {
+    if accept(parser, &tokens, b'(') > 0 {
+        expect(&source, parser, &tokens, TOKEN_INTEGER32);
+        expect(&source, parser, &tokens, b'|');
+        expect(&source, parser, &tokens, TOKEN_NULL_TYPE);
+        expect(&source, parser, &tokens, b')');
+        expect(&source, parser, &tokens, b'!');
+        expect(&source, parser, &tokens, TOKEN_READ_ERROR);
+        return TYPE_READ_RESULT;
+    }
     if bufferFlag && accept(parser, &tokens, b'&') > 0 {
         if accept(parser, &tokens, b'*') > 0 {
             return RECORD_BORROW_NAME_BASE + expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -972,7 +994,13 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         let head: *Integer32 = 0;
         let tail: *Integer32 = 0;
         while current(parser, &tokens) != b'}' {
-            let typeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+            let armKind = current(parser, &tokens);
+            let typeName: *Integer32 = 0;
+            if armKind == TOKEN_INTEGER32 || armKind == TOKEN_NULL_TYPE || armKind == TOKEN_READ_ERROR {
+                typeName = advance(parser);
+            } else {
+                typeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+            }
             let block = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_BLOCK, PRECEDENCE_ASSIGNMENT, depth + 1);
             expect(&source, parser, &tokens, b',');
             let arm = addNode(&source, &mem, parser, &syntax, &tokens, NODE_MATCH_ARM, typeName, localName, block, 0);
@@ -1061,6 +1089,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     } else {
                         mutable = accept(parser, &tokens, b'*') > 0;
                         fieldType = expectType(&source, parser, &tokens, false);
+                        if fieldType == TYPE_READ_RESULT { reject(&source, tokens[member].byteOffset, ERROR_TYPE); }
                     }
                 }
                 expect(&source, parser, &tokens, b'=');
@@ -1125,6 +1154,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 let field = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                 expect(&source, parser, &tokens, b':');
                 let code = expectType(&source, parser, &tokens, false);
+                if code == TYPE_READ_RESULT { reject(&source, tokens[field].byteOffset, ERROR_TYPE); }
                 expect(&source, parser, &tokens, b';');
                 let node = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FIELD_DECLARATION, field, code, count, 0);
                 count = count + 1;
@@ -1434,6 +1464,10 @@ let isNullable = function(code: Integer32): Boolean {
     return NULLABLE_TYPE_BASE < code;
 };
 
+let isReadResultMember = function(code: Integer32): Boolean {
+    return code == TOKEN_INTEGER32 || code == TOKEN_NULL || code == TOKEN_READ_ERROR;
+};
+
 let isAggregate = function(code: Integer32): Boolean {
     return AST_BASE <= code && code < RECORD_BORROW_BASE;
 };
@@ -1601,6 +1635,7 @@ let emitSlot = function(mem: &Buffer,
 let emitValueType = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, code: Integer32): Integer32 {
+    if code == TYPE_READ_RESULT { return appendBytes(&output, b"[2 x i32] "); }
     if isNullable(code) {
         appendBytes(&output, b"{ i1, ");
         emitValueType(&mem, &output, codegen, code - NULLABLE_TYPE_BASE);
@@ -1727,6 +1762,17 @@ let convertAggregate = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         codegen: &*CodegenState, tokens: &GrowBuffer<Token>, value: Integer32,
         actual: Integer32, expected: Integer32, token: Integer32): Integer32 {
     if actual == expected { return value; }
+    if expected == TYPE_READ_RESULT {
+        let tag: *Integer32 = READ_BYTE_VALUE;
+        if actual == TOKEN_NULL { tag = READ_BYTE_EOF; }
+        if actual == TOKEN_READ_ERROR { tag = READ_BYTE_ERROR; }
+        if !isReadResultMember(actual) {
+            reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+        }
+        let tagValue = emitConstant(&mem, &output, codegen, tag);
+        let tagged = insertCell(&mem, &output, codegen, expected, 0, tagValue, 0);
+        return insertCell(&mem, &output, codegen, expected, tagged, value, 1);
+    }
     if !hasMember(&mem, expected, actual) { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
     let tag = emitConstant(&mem, &output, codegen, actual);
     let result: *Integer32 = insertCell(&mem, &output, codegen, expected, 0, tag, 0);
@@ -2132,6 +2178,8 @@ let beginFlow = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
 
 let joinResultType = function(source: &GrowBuffer<Integer32>, left: Integer32, right: Integer32, offset: Integer32): Integer32 {
     if left == 0 || left == right { return right; }
+    if left == TYPE_READ_RESULT && isReadResultMember(right) { return left; }
+    if right == TYPE_READ_RESULT && isReadResultMember(left) { return right; }
     if left == TOKEN_NULL {
         if isNullable(right) { return right; }
         return NULLABLE_TYPE_BASE + right;
@@ -2157,7 +2205,8 @@ let addResult = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &
     let ownerSlot = nodeIndex(owner);
     let region: *FlowState = flows[ownerSlot];
     if region.expected > 0 {
-        if value.typeCode != region.expected && !hasMember(&mem, region.expected, value.typeCode) {
+        if value.typeCode != region.expected && !hasMember(&mem, region.expected, value.typeCode)
+                && !(region.expected == TYPE_READ_RESULT && isReadResultMember(value.typeCode)) {
             reject(&source, offset, ERROR_TYPE);
         }
     } else {
@@ -3068,15 +3117,34 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if controlKind == TOKEN_MATCH {
                 let arms = mem[control + NODE_SECOND];
                 let unionType = subject.typeCode;
-                if !isAggregate(unionType) || mem[unionType] != NODE_UNION_DECLARATION { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
+                if unionType != TYPE_READ_RESULT {
+                    if !isAggregate(unionType) || mem[unionType] != NODE_UNION_DECLARATION {
+                        reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                    }
+                }
                 let tag = extractCell(&mem, &output, codegen, unionType, subject.registerId, 0);
                 (*codegen).yieldScope = control;
                 let arm: *Integer32 = arms;
                 let count: *Integer32 = 0;
                 while arm > 0 {
                     let name = mem[arm + NODE_TOKEN];
-                    let recordType = requireRecord(&mem, &source, codegen, &tokens, name, (*codegen).visibleDeclaration);
-                    if !hasMember(&mem, unionType, recordType) { reject(&source, tokens[name].byteOffset, ERROR_TYPE); }
+                    let armType: *Integer32 = tokens[name].kind;
+                    let armTag: *Integer32 = 0;
+                    if unionType == TYPE_READ_RESULT {
+                        if armType == TOKEN_INTEGER32 { armTag = READ_BYTE_VALUE; }
+                        if armType == TOKEN_NULL_TYPE {
+                            armTag = READ_BYTE_EOF;
+                            armType = TOKEN_NULL;
+                        }
+                        if armType == TOKEN_READ_ERROR { armTag = READ_BYTE_ERROR; }
+                        if !isReadResultMember(armType) {
+                            reject(&source, tokens[name].byteOffset, ERROR_TYPE);
+                        }
+                    } else {
+                        armType = requireRecord(&mem, &source, codegen, &tokens, name, (*codegen).visibleDeclaration);
+                        if !hasMember(&mem, unionType, armType) { reject(&source, tokens[name].byteOffset, ERROR_TYPE); }
+                        armTag = armType;
+                    }
                     let previous: *Integer32 = arms;
                     while previous < arm {
                         if sameName(&source, &tokens, mem[previous + NODE_TOKEN], name) { reject(&source, tokens[name].byteOffset, ERROR_TYPE); }
@@ -3088,7 +3156,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     appendBytes(&output, b"icmp eq i32 ");
                     emitRegister(&output, tag);
                     appendBytes(&output, b", ");
-                    emitNumber(&output, recordType);
+                    emitNumber(&output, armTag);
                     appendBytes(&output, b"\n  br i1 ");
                     emitRegister(&output, equal);
                     appendBytes(&output, b", label ");
@@ -3097,8 +3165,19 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     emitLabelRef(&output, next);
                     emitByte(&output, b'\n');
                     emitLabel(&mem, &output, codegen, yes);
-                    let narrowed = unpackRecord(&mem, &output, codegen, subject.registerId, unionType, recordType);
-                    bind(&source, &mem, codegen, &tokens, &bindings, mem[arm + NODE_FIRST], recordType, narrowed, false);
+                    let narrowed: *Integer32 = 0;
+                    if unionType == TYPE_READ_RESULT {
+                        narrowed = extractCell(&mem, &output, codegen, unionType, subject.registerId, 1);
+                        let pointer = emitSlot(&mem, &output, codegen, arm);
+                        emitStore(&mem, &output, codegen, narrowed, pointer);
+                        narrowed = pointer;
+                    } else {
+                        narrowed = unpackRecord(&mem, &output, codegen, subject.registerId, unionType, armType);
+                    }
+                    if armType == TOKEN_NULL {
+                        narrowed = emitConstant(&mem, &output, codegen, 0);
+                    }
+                    bind(&source, &mem, codegen, &tokens, &bindings, mem[arm + NODE_FIRST], armType, narrowed, false);
                     if (emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[mem[arm + NODE_SECOND] + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0).typeCode != TYPE_NO_FLOW) {
                         if captured { reject(&source, tokens[name].byteOffset, ERROR_CONTROL_FLOW); }
                         recordAssignmentEdge(codegen, &bindings, &flows, &assignments, control);
@@ -3110,7 +3189,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     arm = mem[arm + NODE_NEXT];
                     count = count + 1;
                 }
-                if count != mem[unionType + NODE_THIRD] { reject(&source, tokens[token].byteOffset, ERROR_INCOMPLETE_MATCH); }
+                let required = if unionType == TYPE_READ_RESULT 3 else mem[unionType + NODE_THIRD];
+                if count != required { reject(&source, tokens[token].byteOffset, ERROR_INCOMPLETE_MATCH); }
                 appendBytes(&output, b"  unreachable\n");
             }
             (*codegen).yieldScope = enclosingYield;
@@ -3160,7 +3240,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let code = bindings[binding].typeCode;
             if bindings[binding].registerId < 0 { reject(&source, tokens[token].byteOffset, ERROR_UNINITIALIZED); }
             if isBuffer(code) || isBorrow(code) || (!bindings[binding].mutableFlag
-                    && (isTextType(code) || code == TOKEN_NULL || isNullable(code) || isAggregate(code))) {
+                    && (isTextType(code) || code == TOKEN_NULL || isNullable(code) || isAggregate(code) || code == TYPE_READ_RESULT)) {
                 return emitted(code, bindings[binding].registerId);
             }
             return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
@@ -3308,8 +3388,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if (kind == TOKEN_READ_BYTE) {
                 if first > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
                 let id = startInstruction(&mem, &output, codegen);
-                appendBytes(&output, b"call i32 @sch.io.readByte()\n");
-                return emitted(TOKEN_INTEGER32, id);
+                appendBytes(&output, b"call [2 x i32] @sch.io.readByte()\n");
+                return emitted(TYPE_READ_RESULT, id);
             }
             if (kind == TOKEN_WRITE_BYTE) || (kind == TOKEN_WRITE_ERROR_BYTE) {
                 if (first == 0) || mem[first + NODE_NEXT] > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
@@ -3401,7 +3481,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     return result;
                 }
                 let value: *Integer32 = result.registerId;
-                if isAggregate(code) {
+                if isAggregate(code) || code == TYPE_READ_RESULT {
                     value = convertAggregate(&source, &mem, &output, codegen, &tokens, value,
                         result.typeCode, code, mem[argument + NODE_TOKEN]);
                 } else {
@@ -3785,7 +3865,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if raw.typeCode == TYPE_NO_FLOW { return raw; }
             let inferred: *Integer32 = raw.typeCode;
             let value: *Integer32 = raw.registerId;
-            if first >= ANNOTATION_NAME_BASE {
+            if first >= ANNOTATION_NAME_BASE || first == TYPE_READ_RESULT {
                 value = convertAggregate(&source, &mem, &output, codegen, &tokens, raw.registerId, inferred, expectedType, token);
                 inferred = expectedType;
             }
@@ -3797,7 +3877,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitTypedStore(&mem, &output, codegen, inferred, value, pointer);
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, pointer, true);
             } else {
-                if isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) {
+                if isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) || inferred == TYPE_READ_RESULT {
                     bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, value, false);
                 } else {
                     let pointer = emitSlot(&mem, &output, codegen, node);
@@ -3840,7 +3920,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 first, EMIT_VALUE, depth + 1, expected);
             if result.typeCode == TYPE_NO_FLOW { return result; }
             let registerId: *Integer32 = result.registerId;
-            if isAggregate(expected) {
+            if isAggregate(expected) || expected == TYPE_READ_RESULT {
                 registerId = convertAggregate(&source, &mem, &output, codegen, &tokens, registerId,
                     result.typeCode, expected, mem[first + NODE_TOKEN]);
             } else {
@@ -4104,7 +4184,7 @@ let emitFunction = function(mem: &Buffer,
             emitNumber(&output, index);
             appendBytes(&output, b", i32 0\n");
         } else {
-            if isAggregate(code) {
+            if isAggregate(code) || code == TYPE_READ_RESULT {
                 address = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"freeze ");
                 emitValueType(&mem, &output, codegen, code);
@@ -4242,7 +4322,7 @@ let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
     appendBytes(&output, b"declare i64 @write(i32, ptr, i64)\n");
     appendBytes(&output, b"declare i32 @fflush(ptr)\n");
     appendBytes(&output, b"\n");
-    appendBytes(&output, b"define internal i32 @sch.io.readByte() {\n");
+    appendBytes(&output, b"define internal [2 x i32] @sch.io.readByte() {\n");
     appendBytes(&output, b"entry:\n");
     appendBytes(&output, b"  %storage = alloca i8\n");
     appendBytes(&output, b"  %count = call i64 @read(i32 0, ptr %storage, i64 1)\n");
@@ -4251,11 +4331,13 @@ let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
     appendBytes(&output, b"success:\n");
     appendBytes(&output, b"  %byte = load i8, ptr %storage\n");
     appendBytes(&output, b"  %value = zext i8 %byte to i32\n");
-    appendBytes(&output, b"  ret i32 %value\n");
+    appendBytes(&output, b"  %byte_result = insertvalue [2 x i32] zeroinitializer, i32 %value, 1\n");
+    appendBytes(&output, b"  ret [2 x i32] %byte_result\n");
     appendBytes(&output, b"no_byte:\n");
     appendBytes(&output, b"  %eof = icmp eq i64 %count, 0\n");
-    appendBytes(&output, b"  %status = select i1 %eof, i32 -1, i32 -2\n");
-    appendBytes(&output, b"  ret i32 %status\n");
+    appendBytes(&output, b"  %status = select i1 %eof, i32 1, i32 2\n");
+    appendBytes(&output, b"  %empty_result = insertvalue [2 x i32] zeroinitializer, i32 %status, 0\n");
+    appendBytes(&output, b"  ret [2 x i32] %empty_result\n");
     appendBytes(&output, b"}\n");
     appendBytes(&output, b"\n");
     appendBytes(&output, b"define internal i32 @sch.io.write(i32 %fd, i32 %value) {\n");

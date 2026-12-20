@@ -24,6 +24,40 @@ class BootstrapTests(unittest.TestCase):
     def link(self, ir, executable):
         self.run_checked("clang", "-O0", "-Wno-override-module", ir, "-o", executable)
 
+    def test_read_byte_result(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            ir = directory / "read.ll"
+            program = directory / "read"
+            source = (ROOT / "examples" / "core0_23.schepf").read_bytes()
+            ir.write_bytes(self.run_checked(compiler, input=source))
+            self.link(ir, program)
+            self.assertEqual(self.run_checked(program, input=b"\xff"), b"255\n")
+            self.assertEqual(self.run_checked(program, input=b""), b"null\n")
+
+            with (directory / "write-only").open("wb") as unreadable:
+                failed = subprocess.run([program], stdin=unreadable, capture_output=True, check=False, timeout=30)
+                self.assertEqual((failed.returncode, failed.stdout, failed.stderr), (1, b"", b""))
+                failed = subprocess.run([compiler], stdin=unreadable, capture_output=True, check=False, timeout=30)
+                self.assertEqual((failed.returncode, failed.stdout), (1, b""))
+                self.assertIn(b"could not read source from standard input", failed.stderr)
+
+            for rejected_source in (
+                b"let value: Integer32 = readByte();",
+                b"let read = function(): Integer32 { return readByte(); };",
+                b"print(readByte() + 1);",
+                b"match getType(let value = readByte()) { Integer32 {}, Null {}, };",
+                b"let Record = record { value: (Integer32 | Null) ! ReadError; };",
+            ):
+                with self.subTest(source=rejected_source):
+                    rejected = subprocess.run(
+                        [compiler], input=rejected_source, capture_output=True, check=False, timeout=30,
+                    )
+                    self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
+                    self.assertRegex(rejected.stderr, rb"type mismatch or invalid operation|missing match branch")
+
     def test_self_hosting_and_core_examples(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -31,6 +65,10 @@ class BootstrapTests(unittest.TestCase):
                 BUILD_SCRIPT, directory, timeout=90, env={**os.environ, "PYTHON": sys.executable},
             )
             compiler_two = directory / "schc"
+            previous_ir = directory / "core0_22.ll"
+            previous_ir.write_bytes(self.run_checked("git", "show", "core-0.22:bootstrap/schc.ll"))
+            previous_compiler = directory / "schc-core0_22"
+            self.link(previous_ir, previous_compiler)
 
             driver_root = directory / "driver"
             driver_scripts = driver_root / "scripts"
@@ -87,6 +125,8 @@ class BootstrapTests(unittest.TestCase):
                     extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20", "core0_21", "core0_22"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
+                    if example in {"core0_6", "core0_20"}:
+                        compiler = previous_compiler
                     if example in {"core0_5", "core0_8", "core0_9"}:
                         # The historical examples use the original implicit buffer borrowing rule.
                         compiler = directory / "schc-borrow-bridge"

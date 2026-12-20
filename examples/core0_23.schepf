@@ -1,0 +1,10 @@
+let read = function(): (Integer32 | Null) ! ReadError {
+    return readByte();
+};
+
+let next: (Integer32 | Null) ! ReadError = read();
+match getType(next) {
+    Integer32 { print(next); },
+    Null { print(null); },
+    ReadError { fail(); },
+};

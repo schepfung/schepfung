@@ -1,5 +1,10 @@
 # 변경 이력
 
+## Core 0.23
+
+- 기존 `readByte()`의 반환 타입을 `(Integer32 | Null) ! ReadError`로 바꾼다. 성공은 0–255, EOF는 `null`, 읽기 실패는 `ReadError`다.
+- 읽기 결과의 복사, 명시적 타입 주석, 함수 인수 및 반환과 세 가지 결과에 대한 `match getType`을 지원한다. 부트스트랩 소스 로더도 이 결과를 분기한다. [실행 예제](examples/core0_23.schepf)
+
 ## Core 0.22
 
 - `class`의 초기값 있는 필드와 메서드, `Class()` 생성, `object.method()` 호출을 지원한다.

@@ -75,7 +75,7 @@ print(10 + (scope { yield 2; }));
 | `growBuffer<T>()` | 빈 가변 용량 버퍼를 만든다. |
 | `append(&values, value)` | 원소를 하나 추가하고 추가한 위치의 인덱스를 반환한다. |
 | `appendBytes(&values, bytes)` | `Bytes` 값을 `GrowBuffer<Integer32>`에 추가하고 시작 인덱스를 반환한다. |
-| `readByte()` | 표준 입력에서 한 바이트를 읽는다. 바이트는 0–255, 입력 끝은 −1, 실패는 −2다. |
+| `readByte()` | 표준 입력에서 한 바이트를 읽는다. 반환 타입은 `(Integer32 \| Null) ! ReadError`다. |
 | `writeByte(byte)` | 표준 출력에 한 바이트를 쓴다. 성공하면 0, 실패하거나 값이 범위 밖이면 −2다. |
 | `writeErrorByte(byte)` | 표준 오류에 한 바이트를 쓴다. 반환 규칙은 `writeByte`와 같다. |
 | `copyBytes(&cells, start, b"…")` | `Buffer`에 바이트열을 복사하고 다음 인덱스를 반환한다. |
@@ -106,8 +106,12 @@ print(10 + (scope { yield 2; }));
   인덱스나 용량 이상의 인덱스를 사용하면 실행이 종료 상태 1로 끝난다.
 - 함수의 `Buffer` 매개변수는 호출자와 독립된 버퍼를 받는다. 저장 공간을
   공유하려면 매개변수를 `&Buffer`로 선언하고 호출 시 `&cells`로 전달한다.
-- `readByte()`는 표준 입력에서 바이트를 읽고 0–255를 반환한다. 입력 끝은 `-1`,
-  실패는 `-2`다. `writeByte`와 `writeErrorByte`는 각각 표준 출력과 표준 오류에
+- Core 0.23의 `readByte()`는 성공하면 0–255의 `Integer32`를 반환하고, 입력이 끝나면
+  `null`, 읽기가 실패하면 `ReadError`를 반환한다. 결과를 그대로 저장하거나 같은 타입의
+  인수와 반환값으로 전달할 수 있다. `match getType`은 `Integer32`, `Null`,
+  `ReadError` 분기를 각각 한 번씩 요구하며, 분기 안에서 대상 변수의 값 타입을 선택한다.
+  [실행 예제](../../examples/core0_23.schepf) · [결정 근거](../design/source-review.md#core-023의-기존-입력-호출)
+- `writeByte`와 `writeErrorByte`는 각각 표준 출력과 표준 오류에
   바이트를 쓰고, 성공하면 `0`, 범위 밖 입력이나 쓰기 실패면 `-2`를 반환한다.
   `fail();`은 실행을 종료 상태 1로 끝낸다.
 
