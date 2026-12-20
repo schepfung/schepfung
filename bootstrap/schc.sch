@@ -591,7 +591,18 @@ let parseStatement = function(mem: &Buffer,
             }
             expect(parser, &tokens, 41);
             expect(parser, &tokens, 58);
-            let result = expectType(parser, &tokens, false);
+            let result: *Integer32 = 0;
+            let returnKind = current(parser, &tokens);
+            if returnKind == 257 {
+                result = 3000000 + advance(parser);
+            } else {
+                if returnKind == 293 {
+                    result = 293;
+                    advance(parser);
+                } else {
+                    result = expectType(parser, &tokens, false);
+                }
+            }
             let body = parseStatement(&mem, parser, &syntax, &tokens, 2, depth + 1);
             expect(parser, &tokens, 59);
             return addNode(&mem, parser, &syntax, &tokens, 260, name, head, result, body);
@@ -1539,7 +1550,9 @@ let emitExpression = function(mem: &Buffer,
         }
         if argument > 0 || parameter > 0 { reject(tokens[token].byteOffset, 6); }
         let id = startInstruction(&mem, &output, codegen);
-        appendBytes(&output, b"call i32 @f");
+        appendBytes(&output, b"call ");
+        emitValueType(&mem, &output, codegen, mem[functionNode + 3]);
+        appendBytes(&output, b"@f");
         emitNumber(&output, functionNode);
         emitByte(&output, b'(');
         argument = first;
@@ -1899,10 +1912,17 @@ let emitStatements = function(mem: &Buffer,
         }
         if (kind == 261) {
             if ((*codegen).returnType == 0) { reject(tokens[token].byteOffset, 8); }
-            let result = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
-            requireType(&mem, &expressionInfo, &tokens, first, (*codegen).returnType);
+            let expected = (*codegen).returnType;
+            let result: *Integer32 = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
+            if isAggregate(expected) {
+                result = convertAggregate(&mem, &output, codegen, &tokens, result,
+                    expressionInfo[nodeIndex(first)].typeCode, expected, mem[first + 1]);
+            } else {
+                requireType(&mem, &expressionInfo, &tokens, first, expected);
+            }
             emitGrowRelease(&mem, &output, codegen, (*codegen).functionMark);
-            appendBytes(&output, b"  ret i32 ");
+            appendBytes(&output, b"  ret ");
+            emitValueType(&mem, &output, codegen, expected);
             emitRegister(&output, result);
             emitByte(&output, b'\n');
             falls = 0;
@@ -2071,8 +2091,14 @@ let emitFunction = function(mem: &Buffer,
         tokens: &GrowBuffer<Token>,
         bindings: &Buffer<Binding>, node: Integer32, base: Integer32): Integer32 {
     (*codegen).visibleDeclaration = node;
+    let declared = mem[node + 3];
+    if declared >= 3000000 {
+        mem[node + 3] = requireRecord(&mem, &source, codegen, &tokens, declared - 3000000, node);
+    }
     (*codegen).returnType = mem[node + 3];
-    appendBytes(&output, b"define internal i32 @f");
+    appendBytes(&output, b"define internal ");
+    emitValueType(&mem, &output, codegen, (*codegen).returnType);
+    appendBytes(&output, b"@f");
     emitNumber(&output, node);
     emitByte(&output, b'(');
     let parameter: *Integer32 = mem[node + 2];
