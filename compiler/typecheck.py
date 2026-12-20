@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .parser import (
     BlockStatement, CompileError, Expression, FunctionDeclaration, IfStatement, LoopControl, Parameter,
-    Statement, Token, WhileStatement,
+    IO_ARITY, Statement, Token, WhileStatement,
 )
 
 
@@ -79,7 +79,7 @@ def falls_through(statement: CheckedNode) -> bool:
         return statement.condition.constant is not True or statement.body.breaks_loop
     if isinstance(statement, LoopControl):
         return False
-    return statement.kind != "return"
+    return statement.kind not in ("return", "fail")
 
 
 def breaks_current_loop(statement: CheckedNode) -> bool:
@@ -143,6 +143,10 @@ class TypeChecker:
         if isinstance(statement, WhileStatement):
             condition = self.require(self.expression(statement.condition, "Boolean"), "Boolean")
             return CheckedWhile(condition, self.block(statement.body, result, in_loop=True))
+
+        if statement.kind == "fail":
+            value = self.io_call(statement.expression)
+            return CheckedStatement("fail", value, None, False)
 
         expected = result if statement.kind == "return" else None
         if statement.annotation:
@@ -228,8 +232,22 @@ class TypeChecker:
         offset = self.require(self.expression(index, "Integer32"), "Integer32")
         return TypedExpression(expression.token, "Integer32", (buffer, offset))
 
+    def io_call(self, expression: Expression) -> TypedExpression:
+        token = expression.token
+        required = IO_ARITY[token.text]
+        supplied = len(expression.operands)
+        if supplied != required:
+            raise CompileError(token, f"{token.text!r}: expected {required} arguments, got {supplied}")
+        arguments = tuple(self.require(self.expression(operand, "Integer32"), "Integer32")
+                          for operand in expression.operands)
+        return TypedExpression(token, "Integer32", arguments, callee=f"sch.io.{token.text}")
+
     def call(self, expression: Expression) -> TypedExpression:
         token = expression.token
+        if token.text == "fail":
+            raise CompileError(token, "fail can only be used as a statement")
+        if token.text in IO_ARITY:
+            return self.io_call(expression)
         if token.text == "print":
             raise CompileError(token, "print can only be used as a statement")
         if token.text == "buffer":

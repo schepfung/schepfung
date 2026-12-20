@@ -184,6 +184,9 @@ class LLVMEmitter:
                 target = loop_targets.exit if statement.token.kind == "break" else loop_targets.test
                 self.lines.append(f"  br label %{target}")
                 continue
+            if statement.kind == "fail":
+                self.lines.extend(["  call void @exit(i32 1)", "  unreachable"])
+                continue
             expression = statement.expression
             value = self.expression(expression)
             if statement.kind == "let":
@@ -232,6 +235,61 @@ class LLVMEmitter:
         return self.lines
 
 
+# POSIX read/write use 64-bit size_t and ssize_t on the supported hosts.
+BYTE_IO_IR = """declare i64 @read(i32, ptr, i64)
+declare i64 @write(i32, ptr, i64)
+declare i32 @fflush(ptr)
+
+define internal i32 @sch.io.readByte() {
+entry:
+  %storage = alloca i8
+  %count = call i64 @read(i32 0, ptr %storage, i64 1)
+  %read = icmp eq i64 %count, 1
+  br i1 %read, label %success, label %no_byte
+success:
+  %byte = load i8, ptr %storage
+  %value = zext i8 %byte to i32
+  ret i32 %value
+no_byte:
+  %eof = icmp eq i64 %count, 0
+  %status = select i1 %eof, i32 -1, i32 -2
+  ret i32 %status
+}
+
+define internal i32 @sch.io.write(i32 %fd, i32 %value) {
+entry:
+  %valid = icmp ult i32 %value, 256
+  br i1 %valid, label %flush, label %failure
+flush:
+  %flushed = call i32 @fflush(ptr null)
+  %ready = icmp eq i32 %flushed, 0
+  br i1 %ready, label %output, label %failure
+output:
+  %storage = alloca i8
+  %byte = trunc i32 %value to i8
+  store i8 %byte, ptr %storage
+  %count = call i64 @write(i32 %fd, ptr %storage, i64 1)
+  %written = icmp eq i64 %count, 1
+  %status = select i1 %written, i32 0, i32 -2
+  ret i32 %status
+failure:
+  ret i32 -2
+}
+
+define internal i32 @sch.io.writeByte(i32 %value) {
+entry:
+  %status = call i32 @sch.io.write(i32 1, i32 %value)
+  ret i32 %status
+}
+
+define internal i32 @sch.io.writeErrorByte(i32 %value) {
+entry:
+  %status = call i32 @sch.io.write(i32 2, i32 %value)
+  ret i32 %status
+}
+"""
+
+
 def emit_module(
     functions: list[CheckedFunction], main: CheckedBlock, version: str
 ) -> str:
@@ -263,4 +321,6 @@ def emit_module(
     for function in functions:
         lines.extend(LLVMEmitter().function(function))
     lines.extend(LLVMEmitter().main(main))
+    if any("call i32 @sch.io." in line for line in lines):
+        lines.extend(["", BYTE_IO_IR.rstrip()])
     return "\n".join(lines) + "\n"

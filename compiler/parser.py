@@ -11,7 +11,8 @@ LEXEME = re.compile(
     r"|(?P<name>[A-Za-z_][A-Za-z_0-9]*)"
     r"|(?P<symbol>&&|\|\||<=|>=|[(){}\[\]+*!\-<>=:;,])"
 )
-BUILTINS = {"print", "buffer"}
+IO_ARITY = {"readByte": 0, "writeByte": 1, "writeErrorByte": 1, "fail": 0}
+BUILTINS = {"print", "buffer", *IO_ARITY}
 KEYWORDS = {"let", "function", "return", "if", "else", "while", "break", "continue", "true", "false"}
 PRECEDENCE = {
     "=": 1, "||": 2, "&&": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
@@ -185,7 +186,8 @@ class Parser:
                     raise CompileError(expression.token, "print expects one argument")
                 statement = Statement("print", expression.operands[0])
             else:
-                statement = Statement("call", expression)
+                kind = "fail" if expression.token.text == "fail" else "call"
+                statement = Statement(kind, expression)
         self.expect(";")
         return statement
 

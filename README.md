@@ -18,18 +18,18 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.5
+## Schepfung Core 0.6
 
-Python 3.10 이상과 Clang으로 [버퍼 예제](examples/core0_5.sch)를 빌드하고 실행할 수 있다.
+64비트 POSIX 환경에서 Python 3.10 이상과 Clang으로 [바이트 복사 예제](examples/core0_6.sch)를 빌드하고 실행할 수 있다.
 
 ```sh
-python3 -m compiler examples/core0_5.sch -o /tmp/core0_5.ll \
-&& clang -Wno-override-module /tmp/core0_5.ll -o /tmp/core0_5
-/tmp/core0_5
+python3 -m compiler examples/core0_6.sch -o /tmp/core0_6.ll \
+&& clang -Wno-override-module /tmp/core0_6.ll -o /tmp/core0_6
+printf 'Schepfung\n' | /tmp/core0_6
 ```
 
 ```text
-42
+Schepfung
 ```
 
 [버전별 변경 이력](CHANGELOG.md)

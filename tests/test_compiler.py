@@ -125,6 +125,70 @@ class CompilerTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assert_compilation_fails(source, diagnostic)
 
+    def build_byte_program(self, source):
+        result, ir = self.compile(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        executable = self.directory / "byte_program"
+        result = self.run_command("clang", "-O2", "-Wno-override-module", str(ir), "-o", str(executable))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return executable
+
+    def test_byte_copy_preserves_all_values_and_stops_at_eof(self):
+        program = self.build_byte_program(ROOT / "examples" / "core0_6.sch")
+        for data in (b"", bytes(range(256))):
+            with self.subTest(size=len(data)):
+                result = subprocess.run([program], input=data, capture_output=True, timeout=TIMEOUT_SECONDS)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, data)
+                self.assertEqual(result.stderr, b"")
+
+    def test_closed_input_is_a_failure_and_uses_standard_error(self):
+        program = self.build_byte_program(ROOT / "examples" / "core0_6.sch")
+        result = self.run_command("/bin/sh", "-c", 'exec "$1" 0<&-', "sh", str(program))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "!\n")
+
+    def test_closed_output_reports_write_failure(self):
+        program = self.build_byte_program(self.source_file("""
+            if writeByte(65) < 0 {
+                writeErrorByte(33);
+                fail();
+            }
+        """))
+        result = self.run_command("/bin/sh", "-c", 'exec "$1" 1>&-', "sh", str(program))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "!")
+
+    def test_byte_output_orders_print_and_rejects_invalid_values(self):
+        program = self.build_byte_program(self.source_file("""
+            let number: Integer32 = 42;
+            print(number);
+            print(writeByte(-1));
+            print(writeErrorByte(256));
+            writeByte(65);
+            writeErrorByte(33);
+            writeByte(10);
+        """))
+        result = self.run_command(str(program))
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "42\n-2\n-2\nA\n")
+        self.assertEqual(result.stderr, "!")
+
+    def test_byte_io_and_fail_validate_calls(self):
+        cases = (
+            ("readByte(1);", "expected 0 arguments, got 1"),
+            ("writeByte();", "expected 1 arguments, got 0"),
+            ("writeErrorByte(true);", "expected Integer32"),
+            ("fail(1);", "expected 0 arguments, got 1"),
+            ("let status = fail();", "fail can only be used as a statement"),
+            ("fail(); writeByte(65);", "unreachable statement"),
+        )
+        for source, diagnostic in cases:
+            with self.subTest(source=source):
+                self.assert_compilation_fails(source, diagnostic)
+
     def test_short_circuit_skips_observable_calls(self):
         source = self.source_file("""
             let announce = function(): Boolean {
