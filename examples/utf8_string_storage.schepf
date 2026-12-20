@@ -1,0 +1,55 @@
+// String storage prototype using existing Core Bytes operations.
+// Only well-formed UTF-8 is accepted by these helpers.
+let codePointWidth = function(bytes: Bytes, start: Integer32): Integer32 {
+    let first = bytes[start];
+    if first < 128 { return 1; }
+    let width: *Integer32 = 0;
+    if first >= 194 && first <= 223 { width = 2; }
+    if first >= 224 && first <= 239 { width = 3; }
+    if first >= 240 && first <= 244 { width = 4; }
+    if width == 0 || width > bytes.length - start { fail(); }
+    let second = bytes[start + 1];
+    if (first == 224 && second < 160) || (first == 237 && second >= 160)
+        || (first == 240 && second < 144) || (first == 244 && second >= 144) {
+        fail();
+    }
+    let offset: *Integer32 = 1;
+    while offset < width {
+        let byte = bytes[start + offset];
+        if byte < 128 || byte > 191 { fail(); }
+        offset = offset + 1;
+    }
+    return width;
+};
+
+let codePointLength = function(bytes: Bytes): Integer32 {
+    let count: *Integer32 = 0;
+    let start: *Integer32 = 0;
+    while start < bytes.length {
+        start = start + codePointWidth(bytes, start);
+        count = count + 1;
+    }
+    return count;
+};
+
+let CodePointSpan = record { start: Integer32; width: Integer32; };
+
+let codePointSpan = function(bytes: Bytes, index: Integer32): CodePointSpan {
+    if index < 0 { fail(); }
+    let position: *Integer32 = 0;
+    let start: *Integer32 = 0;
+    while start < bytes.length {
+        let width = codePointWidth(bytes, start);
+        if position == index { return CodePointSpan { start: start, width: width }; }
+        start = start + width;
+        position = position + 1;
+    }
+    fail();
+};
+
+// UTF-8 for 가, 👩, ZWJ, 💻, 나.
+let text = b"\xEA\xB0\x80\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBB\xEB\x82\x98";
+print(codePointLength(text)); // 5
+let joiner = codePointSpan(text, 2);
+print(joiner.start); // 7
+print(joiner.width); // 3
