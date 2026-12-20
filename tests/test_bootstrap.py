@@ -45,13 +45,18 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_9", b"", b"42\ntrue\n41\n"),
                 ("core0_10", b"", b"0\n42\n"),
                 ("core0_11", b"", b"42\ntrue\n41\n"),
+                ("value_arguments", b"", b"22\n77\n21\n42\n42\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
                     program = (ROOT / "examples" / f"{example}.sch").read_bytes()
-                    example_ir.write_bytes(self.run_checked(compiler_two, input=program))
+                    compiler = compiler_two
+                    if example in {"core0_5", "core0_8", "core0_9"}:
+                        # The historical examples use the original implicit buffer borrowing rule.
+                        compiler = directory / "schc-borrow-bridge"
+                    example_ir.write_bytes(self.run_checked(compiler, input=program))
                     self.link(example_ir, executable)
                     self.assertEqual(self.run_checked(executable, input=data), expected)
 
@@ -74,7 +79,7 @@ class BootstrapTests(unittest.TestCase):
                 let cells = buffer(6);
                 cells[0] = b'X';
                 cells[5] = b'Y';
-                let end = copyBytes(cells, 1, b'A');
+                let end = copyBytes(&cells, 1, b'A');
             """
             # The third argument must be a byte sequence, even for one byte.
             literal_error = subprocess.run(
@@ -88,8 +93,8 @@ class BootstrapTests(unittest.TestCase):
                 let cells = buffer(6);
                 cells[0] = b'X';
                 cells[5] = b'Y';
-                print(copyBytes(cells, 1, b"A\xFF\0\n"));
-                print(copyBytes(cells, 6, b""));
+                print(copyBytes(&cells, 1, b"A\xFF\0\n"));
+                print(copyBytes(&cells, 6, b""));
                 let index: *Integer32 = 0;
                 while index < 6 {
                     writeByte(cells[index]);
@@ -136,9 +141,9 @@ class BootstrapTests(unittest.TestCase):
             for source in (
                 b"print(1 / 0);",
                 b"print(1 % 0);",
-                b'let cells = buffer(2); copyBytes(cells, -1, b"A"); print(65);',
-                b'let cells = buffer(2); copyBytes(cells, 1, b"AB"); print(65);',
-                b'let cells = buffer(2); copyBytes(cells, 3, b""); print(65);',
+                b'let cells = buffer(2); copyBytes(&cells, -1, b"A"); print(65);',
+                b'let cells = buffer(2); copyBytes(&cells, 1, b"AB"); print(65);',
+                b'let cells = buffer(2); copyBytes(&cells, 3, b""); print(65);',
             ):
                 with self.subTest(runtime_failure=source):
                     failure_ir = directory / "failure.ll"
@@ -155,13 +160,13 @@ class BootstrapTests(unittest.TestCase):
                     b"let Item = record { value: Integer32; }; let Row = Empty | Item; "
             union_behavior = union + b"""
                 let create = function(): Integer32 { print(99); return 7; };
-                let set = function(rows: Buffer<Row>): Integer32 {
+                let set = function(rows: &Buffer<Row>): Integer32 {
                     rows[0] = Empty { reserved: 13 };
                     return 0;
                 };
                 let rows = buffer<Row>(2, Item { value: create() });
                 let snapshot: Row = rows[0];
-                set(rows);
+                set(&rows);
                 match rows[0] {
                     Empty(empty) { print(empty.reserved); }
                     Item(item) { print(item.value); }
@@ -204,11 +209,41 @@ class BootstrapTests(unittest.TestCase):
             self.link(mutable_ir, mutable_program)
             self.assertEqual(self.run_checked(mutable_program), b"7\n42\nfalse\n7\n42\nfalse\n")
 
+            copy_order = b"""
+                let overwrite = function(cells: &Buffer): Integer32 {
+                    cells[0] = 42;
+                    return 0;
+                };
+                let read = function(cells: Buffer, ignored: Integer32): Integer32 {
+                    return cells[0];
+                };
+                let cells = buffer(65536);
+                cells[0] = 7;
+                print(read(cells, overwrite(&cells)));
+                print(cells[0]);
+                let iteration: *Integer32 = 0;
+                while iteration < 100 {
+                    read(cells, 0);
+                    iteration = iteration + 1;
+                }
+            """
+            copy_ir = directory / "copy_order.ll"
+            copy_ir.write_bytes(self.run_checked(compiler_two, input=copy_order))
+            copy_program = directory / "copy_order"
+            self.link(copy_ir, copy_program)
+            self.assertEqual(self.run_checked(copy_program), b"7\n42\n")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
                 (b"print(missing);", b":7\n"),
                 (b"break;", b":8\n"),
+                (b"let share = function(cells: &Buffer): Integer32 { return cells[0]; }; "
+                 b"let cells = buffer(1); print(share(cells));", b":6\n"),
+                (b"let copy = function(cells: Buffer): Integer32 { return cells[0]; }; "
+                 b"let cells = buffer(1); print(copy(&cells));", b":6\n"),
+                (b'let cells = buffer(1); copyBytes(cells, 0, b"A");', b":6\n"),
+                (b"let cells = buffer(1); let reference = &cells;", b":6\n"),
                 (borrow + b"let state = State { count: 1, readyFlag: false }; state.count = 2;", b":6\n"),
                 (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.count = true;", b":6\n"),
                 (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.missing = 2;", b":6\n"),
@@ -262,7 +297,7 @@ class BootstrapTests(unittest.TestCase):
                 (rb"print(b'\xG0');", b":3\n"),
                 (b'let bytes = b"unterminated;', b":3\n"),
                 (b'let bytes = b"standalone";', b":6\n"),
-                (b'let cells = buffer(2); copyBytes(cells, true, b"A");', b":6\n"),
+                (b'let cells = buffer(2); copyBytes(&cells, true, b"A");', b":6\n"),
             ):
                 with self.subTest(invalid=invalid):
                     result = subprocess.run(
