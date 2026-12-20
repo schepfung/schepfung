@@ -30,7 +30,7 @@ Python 3.10 이상과 Clang을 사용한다.
 ```
 
 스크립트는 Core 0.6 컴파일러를 기존 Python 구현으로 빌드한다. 이후 비교 연산자,
-바이트 처리, 레코드, 합집합, 레코드 빌리기, 값 매개변수, 가변 용량 버퍼, `Bytes`를 지원하는 컴파일러를 차례로 Schepfung으로 빌드한다.
+바이트 처리, 레코드, 합집합, 레코드 빌리기, 값 매개변수, 가변 용량 버퍼, `Bytes`, 레코드·합집합·바이트열 반환을 지원하는 컴파일러를 차례로 Schepfung으로 빌드한다.
 마지막 컴파일러로 현재 `schc.sch`를 세 세대에 걸쳐 빌드하고 LLVM IR이 바이트
 단위로 일치하는지 확인한다.
 
@@ -39,9 +39,9 @@ Python 3.10 이상과 Clang을 사용한다.
 `build/schc`다.
 
 ```sh
-build/schc < examples/core0_13.sch > build/example.ll &&
+build/schc < examples/core0_14.sch > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
-build/example | od -An -tx1
+build/example
 ```
 
 ## 기존 컴파일러로 셀프호스팅 검증
@@ -73,7 +73,7 @@ build/example | od -An -tx1
 
 ## 첫 구현의 범위
 
-- Core 0부터 0.13까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
+- Core 0부터 0.14까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
   렉서는 ASCII 토큰과 공백을 인식하고 줄 주석의 바이트는 LF까지 건너뛴다.
 - 입력, 토큰, LLVM 출력 버퍼는 필요에 따라 힙에서 커진다. 입력 바이트 오프셋에는
   `Integer32`를 사용하며, 구문 트리와 심벌 테이블에는 고정 용량이 있다.
@@ -102,8 +102,9 @@ build/example | od -An -tx1
 입력 바이트는 전용 `GrowBuffer<Integer32>`에 담고, 렉서는 해당 범위를
 키워드 `Bytes` 값과 비교한다. 별도의 `Buffer`는 구문 노드 헤더와 기존 노드용
 저장 칸을 담는다.
-`if`, `while`, 호출, 이항 연산의 데이터는 `Buffer<SyntaxNode>`에 저장하며,
-표현식이 추론한 타입과 호출에 사용할 레지스터는 `Buffer<ExpressionInfo>`에 저장한다.
+`if`, `while`, 호출, 이항 연산의 데이터는 `Buffer<SyntaxNode>`에 저장한다.
+`emitExpression`은 타입과 LLVM 레지스터 번호를 `EmittedValue`로 반환한다.
+각 호출의 변환된 인수는 호출 명령을 생성할 때까지 지역 버퍼에 저장한다.
 
 `GrowBuffer<Token>`은 토큰 종류, 바이트 오프셋, 길이를 저장한다. `Buffer<Binding>`은 이름
 토큰, 타입 코드, LLVM 레지스터 번호와 가변 여부를 저장한다. 각 테이블의 0번 행은

@@ -48,6 +48,7 @@ class BootstrapTests(unittest.TestCase):
                 ("value_arguments", b"", b"22\n77\n21\n42\n42\n"),
                 ("core0_12", b"", b"40\n41\n40\n1\n40\ngrown\n"),
                 ("core0_13", b"", b"2\n0\n255\n\x00\xff"),
+                ("core0_14", b"", b"7\n42\nfound\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
@@ -318,11 +319,56 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, b"")
 
+            returns_source = rb"""
+                let Value = record { count: Integer32; };
+                let Empty = record { reserved: Integer32; };
+                let Result = Value | Empty;
+                let snapshot = function(value: &*Value): Value {
+                    let saved = *value;
+                    (*value).count = 42;
+                    return saved;
+                };
+                let choose = function(count: Integer32): Result {
+                    if count > 0 { return choose(count - 1); }
+                    let result: Result = Value { count: 17 };
+                    return result;
+                };
+                let bytes = function(): Bytes {
+                    let payload = b"\0\xFF";
+                    return payload;
+                };
+                let value: *Value = Value { count: 9 };
+                print(snapshot(&value).count);
+                print(value.count);
+                match choose(1) {
+                    Value(item) { print(item.count); }
+                    Empty(empty) { print(empty.reserved); }
+                }
+                print(bytes().length);
+                print(bytes()[1]);
+            """
+            returns_ir = directory / "returns.ll"
+            returns_ir.write_bytes(self.run_checked(compiler_two, input=returns_source))
+            returns_program = directory / "returns"
+            self.link(returns_ir, returns_program)
+            self.assertEqual(self.run_checked(returns_program), b"9\n42\n17\n2\n255\n")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
                 (b"print(missing);", b":7\n"),
                 (b"break;", b":8\n"),
+                (b"let A = record { value: Integer32; }; let B = record { value: Integer32; }; "
+                 b"let get = function(): A { return B { value: 1 }; };", b":6\n"),
+                (b"let A = record { value: Integer32; }; let B = record { value: Integer32; }; "
+                 b"let C = record { value: Integer32; }; let AB = A | B; "
+                 b"let get = function(): AB { return C { value: 1 }; };", b":6\n"),
+                (b"let Value = record { value: Integer32; }; "
+                 b"let get = function(flag: Boolean): Value { if flag { return Value { value: 1 }; } };", b":8\n"),
+                (b"let get = function(): Bytes { return 1; };", b":6\n"),
+                (b'let get = function(): Integer32 { return b"x"; };', b":6\n"),
+                (b"let get = function(): Missing { return 0; };", b":7\n"),
+                (b"let get = function(): Buffer { let values = buffer(1); return values; };", b":4\n"),
                 (b"let values = growBuffer<Integer32>(); append(values, 1);", b":6\n"),
                 (b"let values = growBuffer<Integer32>(); append(&values, true);", b":6\n"),
                 (b"let values = growBuffer<Integer32>(); values.length = 1;", b":6\n"),

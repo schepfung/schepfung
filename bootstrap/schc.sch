@@ -23,7 +23,7 @@ let CallNode = record { arguments: Integer32; bufferType: Integer32; };
 let BinaryNode = record { left: Integer32; right: Integer32; };
 let SyntaxNode = EmptyNode | IfNode | WhileNode | CallNode | BinaryNode;
 
-let ExpressionInfo = record { typeCode: Integer32; argumentRegister: Integer32; };
+let EmittedValue = record { typeCode: Integer32; registerId: Integer32; };
 
 let ParserState = record {
     tokenIndex: Integer32;
@@ -898,15 +898,12 @@ let hasMember = function(mem: &Buffer, unionType: Integer32, recordType: Integer
     return false;
 };
 
-let setExpressionType = function(expressionInfo: &Buffer<ExpressionInfo>, node: Integer32, code: Integer32): Integer32 {
-    expressionInfo[nodeIndex(node)] = ExpressionInfo { typeCode: code, argumentRegister: 0 };
-    return code;
+let emitted = function(typeCode: Integer32, registerId: Integer32): EmittedValue {
+    return EmittedValue { typeCode: typeCode, registerId: registerId };
 };
 
-let requireType = function(mem: &Buffer,
-        expressionInfo: &Buffer<ExpressionInfo>,
-        tokens: &GrowBuffer<Token>, node: Integer32, expected: Integer32): Integer32 {
-    if (expressionInfo[nodeIndex(node)].typeCode != expected) { reject(tokens[mem[node + 1]].byteOffset, 6); }
+let requireType = function(value: EmittedValue, expected: Integer32, offset: Integer32): Integer32 {
+    if value.typeCode != expected { reject(offset, 6); }
     return 0;
 };
 
@@ -1305,41 +1302,36 @@ let emitExpression = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>,
-        expressionInfo: &Buffer<ExpressionInfo>,
         tokens: &GrowBuffer<Token>,
-        bindings: &Buffer<Binding>, node: Integer32, depth: Integer32): Integer32 {
+        bindings: &Buffer<Binding>, node: Integer32, depth: Integer32): EmittedValue {
     let category = mem[node];
     let token = mem[node + 1];
     let kind = tokens[token].kind;
     let first = nodePart(&mem, &syntax, node, 0);
     let second = nodePart(&mem, &syntax, node, 1);
     if depth >= 128 { reject(tokens[token].byteOffset, 1); }
-    setExpressionType(&expressionInfo, node, 269);
     if (category == 1001) {
-        if (kind == 284) { return emitConstant(&mem, &output, codegen, literalByte(&source, tokens[token].byteOffset + 2)); }
+        if (kind == 284) { return emitted(269, emitConstant(&mem, &output, codegen, literalByte(&source, tokens[token].byteOffset + 2))); }
         if kind == 285 {
-            setExpressionType(&expressionInfo, node, 293);
             let id = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"getelementptr i32, ptr @.bytes.");
             emitNumber(&output, token);
             appendBytes(&output, b", i32 0\n");
-            return id;
+            return emitted(293, id);
         }
-        if (kind == 258) { return emitConstant(&mem, &output, codegen, integerLiteral(&source, &tokens, token, false)); }
+        if (kind == 258) { return emitted(269, emitConstant(&mem, &output, codegen, integerLiteral(&source, &tokens, token, false))); }
         if (kind == 267) || (kind == 268) {
-            setExpressionType(&expressionInfo, node, 270);
-            if (kind == 267) { return emitConstant(&mem, &output, codegen, 1); }
-            return emitConstant(&mem, &output, codegen, 0);
+            if (kind == 267) { return emitted(270, emitConstant(&mem, &output, codegen, 1)); }
+            return emitted(270, emitConstant(&mem, &output, codegen, 0));
         }
         let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, token);
         if (binding == 0) { reject(tokens[token].byteOffset, 7); }
         let code = bindings[binding].typeCode;
-        setExpressionType(&expressionInfo, node, code);
         if code == 293 || isBuffer(code) || isBorrow(code)
                 || (isAggregate(code) && !bindings[binding].mutableFlag) {
-            return bindings[binding].registerId;
+            return emitted(code, bindings[binding].registerId);
         }
-        return emitLoad(&mem, &output, codegen, code, bindings[binding].registerId);
+        return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
     }
     if category == 1015 {
         let recordNode = requireRecord(&mem, &source, codegen, &tokens, token, (*codegen).visibleDeclaration);
@@ -1357,15 +1349,15 @@ let emitExpression = function(mem: &Buffer,
                 previous = mem[previous + 5];
             }
             let expression = mem[initializer + 2];
-            let item = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, expression, depth + 1);
-            requireType(&mem, &expressionInfo, &tokens, expression, mem[field + 2]);
+            let item = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, expression, depth + 1);
+            requireType(item, mem[field + 2], tokens[mem[expression + 1]].byteOffset);
             let result = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"insertvalue ");
             emitValueType(&mem, &output, codegen, recordNode);
             if value == 0 { appendBytes(&output, b"poison"); }
             else { emitRegister(&output, value); }
             appendBytes(&output, b", i32 ");
-            emitRegister(&output, item);
+            emitRegister(&output, item.registerId);
             appendBytes(&output, b", ");
             emitNumber(&output, mem[field + 3]);
             emitByte(&output, b'\n');
@@ -1374,8 +1366,7 @@ let emitExpression = function(mem: &Buffer,
             initializer = mem[initializer + 5];
         }
         if count != mem[recordNode + 3] { reject(tokens[token].byteOffset, 6); }
-        setExpressionType(&expressionInfo, node, recordNode);
-        return value;
+        return emitted(recordNode, value);
     }
     if category == 1017 {
         let location = recordLocation(&mem, &source, codegen, &tokens, &bindings, first);
@@ -1383,16 +1374,15 @@ let emitExpression = function(mem: &Buffer,
             let field = findField(&mem, &source, &tokens, locationType(bindings[location]), token);
             if field == 0 { reject(tokens[token].byteOffset, 6); }
             let address = emitFieldAddress(&mem, &output, codegen, bindings[location].registerId, mem[field + 3]);
-            setExpressionType(&expressionInfo, node, mem[field + 2]);
-            return emitLoad(&mem, &output, codegen, mem[field + 2], address);
+            return emitted(mem[field + 2], emitLoad(&mem, &output, codegen, mem[field + 2], address));
         }
-        let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
-        let recordNode = expressionInfo[nodeIndex(first)].typeCode;
+        let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
+        let recordNode = value.typeCode;
         if isGrow(recordNode) || recordNode == 293 {
             let offset = tokens[token].byteOffset;
             if !matchesBytes(&source, offset, tokens[token].byteLength, b"length") { reject(offset, 6); }
-            if recordNode == 293 { return emitLoad(&mem, &output, codegen, 269, value); }
-            return emitGrowLength(&mem, &output, codegen, value);
+            if recordNode == 293 { return emitted(269, emitLoad(&mem, &output, codegen, 269, value.registerId)); }
+            return emitted(269, emitGrowLength(&mem, &output, codegen, value.registerId));
         }
         if !isAggregate(recordNode) || mem[recordNode] != 287 { reject(tokens[token].byteOffset, 6); }
         let field = findField(&mem, &source, &tokens, recordNode, token);
@@ -1400,28 +1390,27 @@ let emitExpression = function(mem: &Buffer,
         let result = startInstruction(&mem, &output, codegen);
         appendBytes(&output, b"extractvalue ");
         emitValueType(&mem, &output, codegen, recordNode);
-        emitRegister(&output, value);
+        emitRegister(&output, value.registerId);
         appendBytes(&output, b", ");
         emitNumber(&output, mem[field + 3]);
         emitByte(&output, b'\n');
-        setExpressionType(&expressionInfo, node, mem[field + 2]);
-        return result;
+        return emitted(mem[field + 2], result);
     }
     if (category == 1005) {
-        let bufferId = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
-        let code = expressionInfo[nodeIndex(first)].typeCode;
+        let bufferId = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
+        let code = bufferId.typeCode;
         if !isBuffer(code) && code != 293 { reject(tokens[token].byteOffset, 6); }
-        setExpressionType(&expressionInfo, node, itemType(code));
-        let index = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
-        requireType(&mem, &expressionInfo, &tokens, second, 269);
-        let address = emitBufferAddress(&mem, &output, codegen, bufferId, index, code);
+        let element = itemType(code);
+        let index = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, depth + 1);
+        requireType(index, 269, tokens[mem[second + 1]].byteOffset);
+        let address = emitBufferAddress(&mem, &output, codegen, bufferId.registerId, index.registerId, code);
         let value = startInstruction(&mem, &output, codegen);
         appendBytes(&output, b"load ");
-        emitValueType(&mem, &output, codegen, expressionInfo[nodeIndex(node)].typeCode);
+        emitValueType(&mem, &output, codegen, element);
         appendBytes(&output, b", ptr ");
         emitRegister(&output, address);
         emitByte(&output, b'\n');
-        return value;
+        return emitted(element, value);
     }
     if (category == 1004) {
         if kind == 272 || kind == 281 || kind == 290 { reject(tokens[token].byteOffset, 6); }
@@ -1429,28 +1418,28 @@ let emitExpression = function(mem: &Buffer,
             if first == 0 { reject(tokens[token].byteOffset, 6); }
             let secondArg = mem[first + 5];
             if secondArg == 0 || mem[secondArg + 5] > 0 { reject(tokens[token].byteOffset, 6); }
-            let pointer = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
-            let borrow = expressionInfo[nodeIndex(first)].typeCode;
+            let pointer = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
+            let borrow = pointer.typeCode;
             if !isGrowBorrow(borrow) { reject(tokens[token].byteOffset, 6); }
             let element = borrow - 5000000;
             if kind == 292 {
                 if element != 269 { reject(tokens[token].byteOffset, 6); }
-                let bytes = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, secondArg, depth + 1);
-                requireType(&mem, &expressionInfo, &tokens, secondArg, 293);
+                let bytes = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, secondArg, depth + 1);
+                requireType(bytes, 293, tokens[mem[secondArg + 1]].byteOffset);
                 let result = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"call i32 @sch.grow.append_bytes(ptr ");
-                emitRegister(&output, pointer);
+                emitRegister(&output, pointer.registerId);
                 appendBytes(&output, b", ptr ");
-                emitRegister(&output, bytes);
+                emitRegister(&output, bytes.registerId);
                 appendBytes(&output, b")\n");
-                return result;
+                return emitted(269, result);
             }
-            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, secondArg, depth + 1);
-            let stored = convertAggregate(&mem, &output, codegen, &tokens, value, expressionInfo[nodeIndex(secondArg)].typeCode, element, token);
-            let index = emitGrowLength(&mem, &output, codegen, pointer);
-            let address = emitGrowExtend(&mem, &output, codegen, pointer, 1);
+            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, secondArg, depth + 1);
+            let stored = convertAggregate(&mem, &output, codegen, &tokens, value.registerId, value.typeCode, element, token);
+            let index = emitGrowLength(&mem, &output, codegen, pointer.registerId);
+            let address = emitGrowExtend(&mem, &output, codegen, pointer.registerId, 1);
             emitRecordStore(&mem, &output, codegen, element, stored, address);
-            return index;
+            return emitted(269, index);
         }
         if (kind == 286) {
             if (first == 0) { reject(tokens[token].byteOffset, 6); }
@@ -1461,41 +1450,41 @@ let emitExpression = function(mem: &Buffer,
                     || (tokens[mem[bytes + 1]].kind != 285) {
                 reject(tokens[token].byteOffset, 6);
             }
-            let bufferId = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
-            requireType(&mem, &expressionInfo, &tokens, first, 279 - 2000000);
-            let index = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, start, depth + 1);
-            requireType(&mem, &expressionInfo, &tokens, start, 269);
-            return emitByteCopy(&mem, &source, &output, codegen, &tokens, bufferId, index, mem[bytes + 1]);
+            let bufferId = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
+            requireType(bufferId, 279 - 2000000, tokens[mem[first + 1]].byteOffset);
+            let index = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, start, depth + 1);
+            requireType(index, 269, tokens[mem[start + 1]].byteOffset);
+            return emitted(269, emitByteCopy(&mem, &source, &output, codegen, &tokens, bufferId.registerId, index.registerId, mem[bytes + 1]));
         }
         if (kind == 273) {
             if first > 0 { reject(tokens[token].byteOffset, 6); }
             let id = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"call i32 @sch.io.readByte()\n");
-            return id;
+            return emitted(269, id);
         }
         if (kind == 274) || (kind == 280) {
             if (first == 0) || mem[first + 5] > 0 { reject(tokens[token].byteOffset, 6); }
-            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
-            requireType(&mem, &expressionInfo, &tokens, first, 269);
+            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
+            requireType(value, 269, tokens[mem[first + 1]].byteOffset);
             let id = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"call i32 @sch.io.write(i32 ");
             if (kind == 274) { emitByte(&output, b'1'); }
             else { emitByte(&output, b'2'); }
             appendBytes(&output, b", i32 ");
-            emitRegister(&output, value);
+            emitRegister(&output, value.registerId);
             appendBytes(&output, b")\n");
-            return id;
+            return emitted(269, id);
         }
         if (kind == 271) {
             if (first == 0) || mem[first + 5] > 0 { reject(tokens[token].byteOffset, 6); }
-            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
-            if expressionInfo[nodeIndex(first)].typeCode != 269 && expressionInfo[nodeIndex(first)].typeCode != 270 {
+            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
+            if value.typeCode != 269 && value.typeCode != 270 {
                 reject(tokens[token].byteOffset, 6);
             }
-            if (expressionInfo[nodeIndex(first)].typeCode == 270) {
+            if (value.typeCode == 270) {
                 let bit = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"icmp ne i32 ");
-                emitRegister(&output, value);
+                emitRegister(&output, value.registerId);
                 appendBytes(&output, b", 0\n");
                 let stringId = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"select i1 ");
@@ -1505,11 +1494,10 @@ let emitExpression = function(mem: &Buffer,
                 appendBytes(&output, b")\n");
             } else {
                 appendBytes(&output, b"  call i32 (ptr, ...) @printf(ptr @.fmt, i32 ");
-                emitRegister(&output, value);
+                emitRegister(&output, value.registerId);
                 appendBytes(&output, b")\n");
             }
-            setExpressionType(&expressionInfo, node, 0);
-            return 0;
+            return emitted(0, 0);
         }
         let functionNode = findFunction(&mem, &source, codegen, &tokens, token);
         if (functionNode == 0) || findBinding(&mem, &source, codegen, &tokens, &bindings, token) > 0 { reject(tokens[token].byteOffset, 7); }
@@ -1517,14 +1505,16 @@ let emitExpression = function(mem: &Buffer,
         let argument: *Integer32 = first;
         let savedStack: *Integer32 = 0;
         let savedOwners: *Integer32 = 0;
+        let arguments = growBuffer<EmittedValue>();
         while argument > 0 && parameter > 0 {
-            let value: *Integer32 = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, argument, depth + 1);
+            let result = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, argument, depth + 1);
+            let value: *Integer32 = result.registerId;
             let code = mem[parameter + 2];
             if isAggregate(code) {
                 value = convertAggregate(&mem, &output, codegen, &tokens, value,
-                    expressionInfo[nodeIndex(argument)].typeCode, code, mem[argument + 1]);
+                    result.typeCode, code, mem[argument + 1]);
             } else {
-                requireType(&mem, &expressionInfo, &tokens, argument, code);
+                requireType(result, code, tokens[mem[argument + 1]].byteOffset);
             }
             if isGrow(code) {
                 if savedOwners == 0 { savedOwners = emitGrowMark(&mem, &output, codegen); }
@@ -1542,9 +1532,7 @@ let emitExpression = function(mem: &Buffer,
                     value = copyBufferArgument(&mem, &output, codegen, value, code);
                 }
             }
-            expressionInfo[nodeIndex(argument)] = ExpressionInfo {
-                typeCode: code, argumentRegister: value,
-            };
+            append(&arguments, emitted(code, value));
             argument = mem[argument + 5];
             parameter = mem[parameter + 5];
         }
@@ -1555,14 +1543,13 @@ let emitExpression = function(mem: &Buffer,
         appendBytes(&output, b"@f");
         emitNumber(&output, functionNode);
         emitByte(&output, b'(');
-        argument = first;
-        while argument > 0 {
-            if (argument != first) {
-                appendBytes(&output, b", ");
-            }
-            emitValueType(&mem, &output, codegen, expressionInfo[nodeIndex(argument)].typeCode);
-            emitRegister(&output, expressionInfo[nodeIndex(argument)].argumentRegister);
-            argument = mem[argument + 5];
+        let index: *Integer32 = 0;
+        while index < arguments.length {
+            if index > 0 { appendBytes(&output, b", "); }
+            let item = arguments[index];
+            emitValueType(&mem, &output, codegen, item.typeCode);
+            emitRegister(&output, item.registerId);
+            index = index + 1;
         }
         appendBytes(&output, b")\n");
         if savedStack > 0 {
@@ -1571,8 +1558,7 @@ let emitExpression = function(mem: &Buffer,
             appendBytes(&output, b")\n");
         }
         emitGrowRelease(&mem, &output, codegen, savedOwners);
-        setExpressionType(&expressionInfo, node, mem[functionNode + 3]);
-        return id;
+        return emitted(mem[functionNode + 3], id);
     }
     if (category == 1002) {
         if kind == 38 {
@@ -1582,44 +1568,38 @@ let emitExpression = function(mem: &Buffer,
             let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
             if binding == 0 { reject(tokens[name].byteOffset, 7); }
             let code = bindings[binding].typeCode;
-            if isGrow(code) {
-                setExpressionType(&expressionInfo, node, code + 1000000);
-            } else {
-                if isBuffer(code) {
-                    setExpressionType(&expressionInfo, node, code - 2000000);
-                } else {
-                    if !isAggregate(code) || !bindings[binding].mutableFlag {
-                        reject(tokens[token].byteOffset, 6);
-                    }
-                    setExpressionType(&expressionInfo, node, code + 1000000);
-                }
+            let registerId = bindings[binding].registerId;
+            if isGrow(code) { return emitted(code + 1000000, registerId); }
+            if isBuffer(code) { return emitted(code - 2000000, registerId); }
+            if !isAggregate(code) || !bindings[binding].mutableFlag {
+                reject(tokens[token].byteOffset, 6);
             }
-            return bindings[binding].registerId;
+            return emitted(code + 1000000, registerId);
         }
         if kind == 42 {
             let binding = recordLocation(&mem, &source, codegen, &tokens, &bindings, node);
             if binding == 0 { reject(tokens[token].byteOffset, 6); }
             let code = locationType(bindings[binding]);
-            setExpressionType(&expressionInfo, node, code);
-            return emitLoad(&mem, &output, codegen, code, bindings[binding].registerId);
+            return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
         }
         let innerToken = mem[first + 1];
         if (kind == 45) && (mem[first] == 1001) && (tokens[innerToken].kind == 258) {
-            return emitConstant(&mem, &output, codegen, integerLiteral(&source, &tokens, innerToken, true));
+            return emitted(269, emitConstant(&mem, &output, codegen, integerLiteral(&source, &tokens, innerToken, true)));
         }
-        let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
+        let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
         let id = startInstruction(&mem, &output, codegen);
+        let typeCode: *Integer32 = 269;
         if (kind == 33) {
-            requireType(&mem, &expressionInfo, &tokens, first, 270);
-            setExpressionType(&expressionInfo, node, 270);
+            requireType(value, 270, tokens[mem[first + 1]].byteOffset);
+            typeCode = 270;
             appendBytes(&output, b"xor i32 1, ");
         } else {
-            requireType(&mem, &expressionInfo, &tokens, first, 269);
+            requireType(value, 269, tokens[mem[first + 1]].byteOffset);
             appendBytes(&output, b"sub i32 0, ");
         }
-        emitRegister(&output, value);
+        emitRegister(&output, value.registerId);
         emitByte(&output, b'\n');
-        return id;
+        return emitted(typeCode, id);
     }
     if (kind == 61) {
         if mem[first] == 1017 {
@@ -1628,50 +1608,47 @@ let emitExpression = function(mem: &Buffer,
             let fieldName = mem[first + 1];
             let field = findField(&mem, &source, &tokens, locationType(bindings[location]), fieldName);
             if field == 0 { reject(tokens[fieldName].byteOffset, 6); }
-            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
+            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, depth + 1);
             let code = mem[field + 2];
-            requireType(&mem, &expressionInfo, &tokens, second, code);
+            requireType(value, code, tokens[mem[second + 1]].byteOffset);
             let address = emitFieldAddress(&mem, &output, codegen, bindings[location].registerId, mem[field + 3]);
-            emitStore(&mem, &output, codegen, value, address);
-            setExpressionType(&expressionInfo, node, code);
+            emitStore(&mem, &output, codegen, value.registerId, address);
             return value;
         }
         let location = recordLocation(&mem, &source, codegen, &tokens, &bindings, first);
         if location > 0 {
             let code = locationType(bindings[location]);
-            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
-            requireType(&mem, &expressionInfo, &tokens, second, code);
-            emitRecordStore(&mem, &output, codegen, code, value, bindings[location].registerId);
-            setExpressionType(&expressionInfo, node, code);
+            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, depth + 1);
+            requireType(value, code, tokens[mem[second + 1]].byteOffset);
+            emitRecordStore(&mem, &output, codegen, code, value.registerId, bindings[location].registerId);
             return value;
         }
         if (mem[first] == 1005) {
             let base = mem[first + 2];
             let indexNode = mem[first + 3];
-            let bufferId = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, base, depth + 1);
-            let code = expressionInfo[nodeIndex(base)].typeCode;
+            let bufferId = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, base, depth + 1);
+            let code = bufferId.typeCode;
             if !isBuffer(code) { reject(tokens[token].byteOffset, 6); }
-            let index = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, indexNode, depth + 1);
-            requireType(&mem, &expressionInfo, &tokens, indexNode, 269);
-            let checked = emitBufferAddress(&mem, &output, codegen, bufferId, index, code);
-            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
+            let index = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, indexNode, depth + 1);
+            requireType(index, 269, tokens[mem[indexNode + 1]].byteOffset);
+            let checked = emitBufferAddress(&mem, &output, codegen, bufferId.registerId, index.registerId, code);
+            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, depth + 1);
             let address: *Integer32 = checked;
             // The right-hand side can grow the same buffer through a borrow.
-            if isGrow(code) { address = emitBufferAddress(&mem, &output, codegen, bufferId, index, code); }
+            if isGrow(code) { address = emitBufferAddress(&mem, &output, codegen, bufferId.registerId, index.registerId, code); }
             let recordNode = itemType(code);
             if isAggregate(recordNode) {
-                let stored = convertAggregate(&mem, &output, codegen, &tokens, value, expressionInfo[nodeIndex(second)].typeCode, recordNode, token);
+                let stored = convertAggregate(&mem, &output, codegen, &tokens, value.registerId, value.typeCode, recordNode, token);
                 appendBytes(&output, b"  store ");
                 emitValueType(&mem, &output, codegen, recordNode);
                 emitRegister(&output, stored);
                 appendBytes(&output, b", ptr ");
                 emitRegister(&output, address);
                 emitByte(&output, b'\n');
-                setExpressionType(&expressionInfo, node, recordNode);
-                return stored;
+                return emitted(recordNode, stored);
             } else {
-                requireType(&mem, &expressionInfo, &tokens, second, 269);
-                emitStore(&mem, &output, codegen, value, address);
+                requireType(value, 269, tokens[mem[second + 1]].byteOffset);
+                emitStore(&mem, &output, codegen, value.registerId, address);
             }
             return value;
         }
@@ -1679,23 +1656,23 @@ let emitExpression = function(mem: &Buffer,
         if (mem[first] != 1001) || (tokens[target].kind != 257) { reject(tokens[token].byteOffset, 6); }
         let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, target);
         if (binding == 0) || !bindings[binding].mutableFlag { reject(tokens[token].byteOffset, 6); }
-        let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
-        requireType(&mem, &expressionInfo, &tokens, second, 269);
-        emitStore(&mem, &output, codegen, value, bindings[binding].registerId);
+        let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, depth + 1);
+        requireType(value, 269, tokens[mem[second + 1]].byteOffset);
+        emitStore(&mem, &output, codegen, value.registerId, bindings[binding].registerId);
         return value;
     }
-    let left = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
+    let left = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, depth + 1);
     if (kind == 275) || (kind == 276) {
-        requireType(&mem, &expressionInfo, &tokens, first, 270);
+        requireType(left, 270, tokens[mem[first + 1]].byteOffset);
         let lhsLabel = (*codegen).currentBlock;
         let rhs = freshId(codegen);
         let end = freshId(codegen);
         let shortcut: *Integer32 = 0;
-        if (kind == 275) { jumpIf(&mem, &output, codegen, left, rhs, end); }
-        else { shortcut = 1; jumpIf(&mem, &output, codegen, left, end, rhs); }
+        if (kind == 275) { jumpIf(&mem, &output, codegen, left.registerId, rhs, end); }
+        else { shortcut = 1; jumpIf(&mem, &output, codegen, left.registerId, end, rhs); }
         emitLabel(&mem, &output, codegen, rhs);
-        let right = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
-        requireType(&mem, &expressionInfo, &tokens, second, 270);
+        let right = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, depth + 1);
+        requireType(right, 270, tokens[mem[second + 1]].byteOffset);
         let rhsLabel = (*codegen).currentBlock;
         jump(&mem, &output, codegen, end);
         emitLabel(&mem, &output, codegen, end);
@@ -1705,29 +1682,28 @@ let emitExpression = function(mem: &Buffer,
         appendBytes(&output, b", ");
         emitLabelRef(&output, lhsLabel);
         appendBytes(&output, b" ], [ ");
-        emitRegister(&output, right);
+        emitRegister(&output, right.registerId);
         appendBytes(&output, b", ");
         emitLabelRef(&output, rhsLabel);
         appendBytes(&output, b" ]\n");
-        setExpressionType(&expressionInfo, node, 270);
-        return id;
+        return emitted(270, id);
     }
-    let right = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
-    requireType(&mem, &expressionInfo, &tokens, first, 269);
-    requireType(&mem, &expressionInfo, &tokens, second, 269);
+    let right = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, depth + 1);
+    requireType(left, 269, tokens[mem[first + 1]].byteOffset);
+    requireType(right, 269, tokens[mem[second + 1]].byteOffset);
     let id = startInstruction(&mem, &output, codegen);
     if (kind == 47) || (kind == 37) {
         appendBytes(&output, b"call i32 @sch.int.divide(i32 ");
-        emitRegister(&output, left);
+        emitRegister(&output, left.registerId);
         appendBytes(&output, b", i32 ");
-        emitRegister(&output, right);
+        emitRegister(&output, right.registerId);
         appendBytes(&output, b", i1 ");
         if (kind == 37) {
             appendBytes(&output, b"true)\n");
         } else {
             appendBytes(&output, b"false)\n");
         }
-        return id;
+        return emitted(269, id);
     }
     if (precedence(kind) == 4) {
         if (kind == 282) {
@@ -1759,19 +1735,18 @@ let emitExpression = function(mem: &Buffer,
             appendBytes(&output, b"mul i32 ");
         }
     }
-    emitRegister(&output, left);
+    emitRegister(&output, left.registerId);
     appendBytes(&output, b", ");
-    emitRegister(&output, right);
+    emitRegister(&output, right.registerId);
     emitByte(&output, b'\n');
     if (precedence(kind) == 4) {
         let value = startInstruction(&mem, &output, codegen);
         appendBytes(&output, b"zext i1 ");
         emitRegister(&output, id);
         appendBytes(&output, b" to i32\n");
-        setExpressionType(&expressionInfo, node, 270);
-        return value;
+        return emitted(270, value);
     }
-    return id;
+    return emitted(269, id);
 };
 
 
@@ -1802,7 +1777,6 @@ let emitStatements = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>,
-        expressionInfo: &Buffer<ExpressionInfo>,
         tokens: &GrowBuffer<Token>,
         bindings: &Buffer<Binding>, head: Integer32, loopTest: Integer32,
         loopExit: Integer32, loopMark: Integer32, topFlag: Boolean): Boolean {
@@ -1857,8 +1831,8 @@ let emitStatements = function(mem: &Buffer,
                 let initializer = mem[nodePart(&mem, &syntax, second, 0) + 5];
                 if code < 0 && mem[0 - code] == 1022 {
                     if initializer == 0 || mem[initializer + 5] > 0 { reject(tokens[token].byteOffset, 6); }
-                    let item = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, initializer, 0);
-                    let packed = convertAggregate(&mem, &output, codegen, &tokens, item, expressionInfo[nodeIndex(initializer)].typeCode, 0 - code, token);
+                    let item = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, initializer, 0);
+                    let packed = convertAggregate(&mem, &output, codegen, &tokens, item.registerId, item.typeCode, 0 - code, token);
                     fillUnion(&mem, &output, codegen, pointer, capacity, 0 - code, packed);
                 } else {
                     if initializer > 0 { reject(tokens[token].byteOffset, 6); }
@@ -1867,12 +1841,12 @@ let emitStatements = function(mem: &Buffer,
                 node = mem[node + 5];
                 continue;
             }
-            let raw = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, 0);
-            let inferred: *Integer32 = expressionInfo[nodeIndex(second)].typeCode;
-            let value: *Integer32 = raw;
+            let raw = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, 0);
+            let inferred: *Integer32 = raw.typeCode;
+            let value: *Integer32 = raw.registerId;
             if first >= 100000 {
                 let declared = requireRecord(&mem, &source, codegen, &tokens, first - 100000, (*codegen).visibleDeclaration);
-                value = convertAggregate(&mem, &output, codegen, &tokens, raw, inferred, declared, token);
+                value = convertAggregate(&mem, &output, codegen, &tokens, raw.registerId, inferred, declared, token);
                 inferred = declared;
             }
             if inferred <= 0 || isBuffer(inferred) || isBorrow(inferred) || (first > 0 && first < 100000 && first != inferred) {
@@ -1906,24 +1880,25 @@ let emitStatements = function(mem: &Buffer,
                 appendBytes(&output, b"  call void @exit(i32 1)\n  unreachable\n");
                 falls = 0;
             } else {
-                emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
-                if isBorrow(expressionInfo[nodeIndex(first)].typeCode) { reject(tokens[token].byteOffset, 6); }
+                let result = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, 0);
+                if isBorrow(result.typeCode) { reject(tokens[token].byteOffset, 6); }
             }
         }
         if (kind == 261) {
             if ((*codegen).returnType == 0) { reject(tokens[token].byteOffset, 8); }
             let expected = (*codegen).returnType;
-            let result: *Integer32 = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
+            let result = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, 0);
+            let registerId: *Integer32 = result.registerId;
             if isAggregate(expected) {
-                result = convertAggregate(&mem, &output, codegen, &tokens, result,
-                    expressionInfo[nodeIndex(first)].typeCode, expected, mem[first + 1]);
+                registerId = convertAggregate(&mem, &output, codegen, &tokens, registerId,
+                    result.typeCode, expected, mem[first + 1]);
             } else {
-                requireType(&mem, &expressionInfo, &tokens, first, expected);
+                requireType(result, expected, tokens[mem[first + 1]].byteOffset);
             }
             emitGrowRelease(&mem, &output, codegen, (*codegen).functionMark);
             appendBytes(&output, b"  ret ");
             emitValueType(&mem, &output, codegen, expected);
-            emitRegister(&output, result);
+            emitRegister(&output, registerId);
             emitByte(&output, b'\n');
             falls = 0;
         }
@@ -1935,10 +1910,10 @@ let emitStatements = function(mem: &Buffer,
             falls = 0;
         }
         if kind == 288 {
-            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
-            let unionType = expressionInfo[nodeIndex(first)].typeCode;
-            if unionType < 131104 || mem[unionType] != 1022 { reject(tokens[token].byteOffset, 6); }
-            let tag = extractCell(&mem, &output, codegen, unionType, value, 0);
+            let value = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, 0);
+            let unionType = value.typeCode;
+            if !isAggregate(unionType) || mem[unionType] != 1022 { reject(tokens[token].byteOffset, 6); }
+            let tag = extractCell(&mem, &output, codegen, unionType, value.registerId, 0);
             let end = freshId(codegen);
             let bindingBase = (*codegen).bindingEnd;
             let arm: *Integer32 = second;
@@ -1968,9 +1943,9 @@ let emitStatements = function(mem: &Buffer,
                 emitLabelRef(&output, next);
                 emitByte(&output, b'\n');
                 emitLabel(&mem, &output, codegen, yes);
-                let narrowed = unpackRecord(&mem, &output, codegen, value, unionType, recordType);
+                let narrowed = unpackRecord(&mem, &output, codegen, value.registerId, unionType, recordType);
                 bind(&mem, codegen, &tokens, &bindings, mem[arm + 2], recordType, narrowed, false);
-                if emitStatements(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, mem[mem[arm + 3] + 2], loopTest, loopExit, loopMark, false) {
+                if emitStatements(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, mem[mem[arm + 3] + 2], loopTest, loopExit, loopMark, false) {
                     jump(&mem, &output, codegen, end);
                     fallsCount = fallsCount + 1;
                 }
@@ -1985,21 +1960,21 @@ let emitStatements = function(mem: &Buffer,
             else { falls = 0; }
         }
         if (kind == 262) {
-            let predicate = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
-            requireType(&mem, &expressionInfo, &tokens, first, 270);
+            let predicate = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, 0);
+            requireType(predicate, 270, tokens[mem[first + 1]].byteOffset);
             let yes = freshId(codegen);
             let no = freshId(codegen);
             let end = freshId(codegen);
-            jumpIf(&mem, &output, codegen, predicate, yes, no);
+            jumpIf(&mem, &output, codegen, predicate.registerId, yes, no);
             let bindingBase = (*codegen).bindingEnd;
             emitLabel(&mem, &output, codegen, yes);
-            let yesFalls = emitStatements(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, mem[second + 2], loopTest, loopExit, loopMark, false);
+            let yesFalls = emitStatements(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, mem[second + 2], loopTest, loopExit, loopMark, false);
             (*codegen).bindingEnd = bindingBase;
             if yesFalls { jump(&mem, &output, codegen, end); }
             emitLabel(&mem, &output, codegen, no);
             let noFalls: *Integer32 = 1;
             if third > 0 {
-                if !emitStatements(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, mem[third + 2], loopTest, loopExit, loopMark, false) { noFalls = 0; }
+                if !emitStatements(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, mem[third + 2], loopTest, loopExit, loopMark, false) { noFalls = 0; }
             }
             (*codegen).bindingEnd = bindingBase;
             if noFalls > 0 { jump(&mem, &output, codegen, end); }
@@ -2012,16 +1987,16 @@ let emitStatements = function(mem: &Buffer,
             let end = freshId(codegen);
             jump(&mem, &output, codegen, test);
             emitLabel(&mem, &output, codegen, test);
-            let predicate = emitExpression(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
-            requireType(&mem, &expressionInfo, &tokens, first, 270);
+            let predicate = emitExpression(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, 0);
+            requireType(predicate, 270, tokens[mem[first + 1]].byteOffset);
             let trueFlag = (mem[first] == 1001) && (tokens[mem[first + 1]].kind == 267);
             if trueFlag { jump(&mem, &output, codegen, body); }
-            else { jumpIf(&mem, &output, codegen, predicate, body, end); }
+            else { jumpIf(&mem, &output, codegen, predicate.registerId, body, end); }
             emitLabel(&mem, &output, codegen, body);
             let bindingBase = (*codegen).bindingEnd;
             let bodyMark: *Integer32 = 0;
             if (*codegen).growUsedFlag { bodyMark = emitGrowMark(&mem, &output, codegen); }
-            if emitStatements(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, mem[second + 2], test, end, bodyMark, false) { jump(&mem, &output, codegen, test); }
+            if emitStatements(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, mem[second + 2], test, end, bodyMark, false) { jump(&mem, &output, codegen, test); }
             (*codegen).bindingEnd = bindingBase;
             if !trueFlag || hasBreak(&mem, &syntax, mem[second + 2]) { emitLabel(&mem, &output, codegen, end); }
             else { falls = 0; }
@@ -2087,7 +2062,6 @@ let emitFunction = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>,
-        expressionInfo: &Buffer<ExpressionInfo>,
         tokens: &GrowBuffer<Token>,
         bindings: &Buffer<Binding>, node: Integer32, base: Integer32): Integer32 {
     (*codegen).visibleDeclaration = node;
@@ -2181,7 +2155,7 @@ let emitFunction = function(mem: &Buffer,
         parameter = mem[parameter + 5];
     }
     let body = mem[node + 4];
-    if emitStatements(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, mem[body + 2], 0, 0, 0, false) { reject(tokens[mem[node + 1]].byteOffset, 8); }
+    if emitStatements(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, mem[body + 2], 0, 0, 0, false) { reject(tokens[mem[node + 1]].byteOffset, 8); }
     appendBytes(&output, b"}\n");
     return 0;
 };
@@ -2370,7 +2344,6 @@ let emitProgram = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>,
-        expressionInfo: &Buffer<ExpressionInfo>,
         tokens: &GrowBuffer<Token>,
         bindings: &Buffer<Binding>, head: Integer32, nodeEnd: Integer32): Integer32 {
     (*codegen).programHead = head;
@@ -2423,14 +2396,14 @@ let emitProgram = function(mem: &Buffer,
             mem[node + 3] = width + 1;
             mem[node + 4] = count;
         }
-        if (mem[node] == 260) { emitFunction(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, node, base); }
+        if (mem[node] == 260) { emitFunction(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, node, base); }
         base = node + 6;
         node = mem[node + 5];
     }
     appendBytes(&output, b"define i32 @main() {\n");
     emitEntry(&mem, &source, &output, codegen, &syntax, &tokens, 131104, nodeEnd, true);
     (*codegen).returnType = 0;
-    if emitStatements(&mem, &source, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, head, 0, 0, 0, true) {
+    if emitStatements(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, head, 0, 0, 0, true) {
         appendBytes(&output, b"  ret i32 0\n");
     }
     appendBytes(&output, b"}\n");
@@ -2458,9 +2431,8 @@ let tokens = growBuffer<Token>();
 let output = growBuffer<Integer32>();
 let bindings = buffer<Binding>(8193);
 let syntax = buffer<SyntaxNode>(38150, EmptyNode { reserved: 0 });
-let expressionInfo = buffer<ExpressionInfo>(38150);
 loadSource(&source);
 tokenize(&source, &tokens);
 let program = parseSource(&arena, &parserState, &syntax, &tokens);
-emitProgram(&arena, &source, &output, &codegenState, &syntax, &expressionInfo, &tokens, &bindings, program, parserState.nodeEnd);
+emitProgram(&arena, &source, &output, &codegenState, &syntax, &tokens, &bindings, program, parserState.nodeEnd);
 flushOutput(&output);

@@ -1,5 +1,11 @@
 # 변경 이력
 
+## Core 0.14
+
+- 함수가 이름 있는 레코드, 레코드 합집합, `Bytes`를 값으로 반환할 수 있게 했다. 합집합 반환은 구성 레코드를 받아 종류와 필드를 보존한다. [함수의 값 반환](docs/core/README.md#함수의-값-반환)
+- `schc.sch`의 `emitExpression`은 타입 코드와 LLVM 레지스터 번호를 `EmittedValue`로 함께 반환한다. 공유 `ExpressionInfo` 테이블을 제거했고, LLVM 호출을 만들 때는 그 호출의 인수만 지역 버퍼에 담는다.
+- [반환 예제](examples/core0_14.sch)와 타입 및 반환 경로 오류 테스트를 추가했다. `selfhost.sh`로 검증한 LLVM IR을 `bootstrap/schc.ll`에 반영했다.
+
 ## Core 0.13
 
 - 불변 `Bytes` 값, 바이트 단위 `.length`와 인덱싱, 값 매개변수 전달을 추가했다. `appendBytes`는 리터럴과 `Bytes` 변수 모두 받는다. [Bytes 명세](docs/core/README.md#바이트열-값)
