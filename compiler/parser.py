@@ -9,8 +9,9 @@ from dataclasses import dataclass
 LEXEME = re.compile(
     r"(?P<skip>\s+|//[^\n]*)|(?P<number>[0-9]+)"
     r"|(?P<name>[A-Za-z_][A-Za-z_0-9]*)"
-    r"|(?P<symbol>&&|\|\||<=|>=|[(){}+*!\-<>=:;,])"
+    r"|(?P<symbol>&&|\|\||<=|>=|[(){}\[\]+*!\-<>=:;,])"
 )
+BUILTINS = {"print", "buffer"}
 KEYWORDS = {"let", "function", "return", "if", "else", "while", "break", "continue", "true", "false"}
 PRECEDENCE = {
     "=": 1, "||": 2, "&&": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
@@ -135,8 +136,8 @@ class Parser:
 
     def binding_name(self) -> Token:
         name = self.expect("name")
-        if name.text == "print":
-            raise CompileError(name, "print is a reserved Core built-in")
+        if name.text in BUILTINS:
+            raise CompileError(name, f"{name.text} is a reserved Core built-in")
         return name
 
     def statement(
@@ -224,6 +225,14 @@ class Parser:
     def prefix(self) -> Expression:
         if token := self.accept("!") or self.accept("-"):
             return Expression(token, (self.prefix(),))
+        base = self.primary()
+        while bracket := self.accept("["):
+            index = self.expression()
+            self.expect("]")
+            base = Expression(bracket, (base, index))
+        return base
+
+    def primary(self) -> Expression:
         if self.accept("("):
             inner = self.expression()
             self.expect(")")

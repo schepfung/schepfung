@@ -11,6 +11,8 @@ from .parser import (
 
 
 CORE_TYPES = {"Integer32", "Boolean"}
+BUFFER_TYPE = "Buffer"
+MAX_BUFFER_CAPACITY = 1_048_576
 INTEGER_OPERATORS = {"+", "-", "*"}
 COMPARISON_OPERATORS = {"<", "<=", ">", ">="}
 
@@ -22,6 +24,7 @@ class TypedExpression:
     operands: tuple[TypedExpression, ...] = ()
     constant: int | bool | None = None
     callee: str | None = None
+    capacity: int | None = None
 
 
 @dataclass(frozen=True)
@@ -146,7 +149,15 @@ class TypeChecker:
             expected = self.type_name(statement.annotation)
             if statement.mutable and expected != "Integer32":
                 raise CompileError(statement.annotation, "only Integer32 bindings can be mutable")
-        value = self.expression(statement.expression, expected)
+        expression = statement.expression
+        allocates_buffer = (statement.kind == "let" and statement.annotation is None
+                            and expression.is_call and expression.token.text == "buffer")
+        if allocates_buffer:
+            value = self.buffer_allocation(expression)
+        else:
+            value = self.expression(expression, expected)
+            if value.type_name == BUFFER_TYPE:
+                raise CompileError(value.token, "buffers can only be indexed or borrowed in a call")
         if expected:
             value = self.require(value, expected)
         if value.type_name == "LiteralNumber":
@@ -188,7 +199,9 @@ class TypeChecker:
                 if name in parameter_names:
                     raise CompileError(parameter.name, f"duplicate parameter {name!r}")
                 parameter_names.add(name)
-                self.names[name] = Variable(self.type_name(parameter.annotation))
+                annotation = parameter.annotation
+                parameter_type = BUFFER_TYPE if annotation.text == BUFFER_TYPE else self.type_name(annotation)
+                self.names[name] = Variable(parameter_type)
 
             body = self.block(declaration.body, result)
             if body.falls_through:
@@ -197,10 +210,30 @@ class TypeChecker:
         finally:
             self.names = outer
 
+    def buffer_allocation(self, expression: Expression) -> TypedExpression:
+        if len(expression.operands) != 1 or expression.operands[0].token.kind != "number":
+            raise CompileError(expression.token, "buffer expects one positive integer literal capacity")
+        size = expression.operands[0].token
+        digits = size.text.lstrip("0")
+        if len(digits) > len(str(MAX_BUFFER_CAPACITY)):
+            raise CompileError(size, f"buffer capacity must be between 1 and {MAX_BUFFER_CAPACITY}")
+        capacity = int(digits or "0")
+        if not 1 <= capacity <= MAX_BUFFER_CAPACITY:
+            raise CompileError(size, f"buffer capacity must be between 1 and {MAX_BUFFER_CAPACITY}")
+        return TypedExpression(expression.token, BUFFER_TYPE, capacity=capacity)
+
+    def index(self, expression: Expression) -> TypedExpression:
+        base, index = expression.operands
+        buffer = self.require(self.expression(base), BUFFER_TYPE)
+        offset = self.require(self.expression(index, "Integer32"), "Integer32")
+        return TypedExpression(expression.token, "Integer32", (buffer, offset))
+
     def call(self, expression: Expression) -> TypedExpression:
         token = expression.token
         if token.text == "print":
             raise CompileError(token, "print can only be used as a statement")
+        if token.text == "buffer":
+            raise CompileError(token, "buffer allocation requires an unannotated let binding")
         if token.text not in self.names:
             raise CompileError(token, f"undefined function {token.text!r}")
         signature = self.names[token.text]
@@ -227,6 +260,10 @@ class TypeChecker:
 
     def assignment(self, expression: Expression) -> TypedExpression:
         target, source = expression.operands
+        if target.token.kind == "[":
+            destination = self.index(target)
+            value = self.require(self.expression(source, "Integer32"), "Integer32")
+            return TypedExpression(expression.token, "Integer32", (destination, value))
         name = target.token.text
         if target.token.kind != "name" or target.is_call:
             raise CompileError(target.token, "assignment requires a mutable binding")
@@ -244,6 +281,8 @@ class TypeChecker:
         kind = token.kind
         if expression.is_call:
             return self.call(expression)
+        if kind == "[":
+            return self.index(expression)
         if kind == "=":
             return self.assignment(expression)
         if kind == "number":

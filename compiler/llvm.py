@@ -7,12 +7,12 @@ from dataclasses import dataclass
 
 from .parser import LoopControl
 from .typecheck import (
-    CheckedBlock, CheckedFunction, CheckedIf, CheckedNode, CheckedWhile, TypedExpression,
+    BUFFER_TYPE, CheckedBlock, CheckedFunction, CheckedIf, CheckedNode, CheckedWhile, TypedExpression,
     falls_through,
 )
 
 
-LLVM_TYPES = {"Integer32": "i32", "Boolean": "i1"}
+LLVM_TYPES = {"Integer32": "i32", "Boolean": "i1", BUFFER_TYPE: "ptr"}
 INTEGER_OPS = {"+": "add", "-": "sub", "*": "mul"}
 COMPARISONS = {"<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}
 
@@ -71,7 +71,18 @@ class LLVMEmitter:
             f"phi i1 [ {short_value}, %{left_block} ], [ {right_value}, %{right_exit} ]"
         )
 
+    def buffer_address(self, expression: TypedExpression) -> str:
+        buffer, index = (self.expression(operand) for operand in expression.operands)
+        return self.instruction(f"call ptr @sch.buffer.address(ptr {buffer}, i32 {index})")
+
     def expression(self, expression: TypedExpression) -> str:
+        if expression.capacity is not None:
+            storage_type = f"[{expression.capacity + 1} x i32]"
+            pointer = "%" + self.unique("buffer")
+            self.allocations.append(f"  {pointer} = alloca {storage_type}")
+            self.lines.append(f"  store {storage_type} zeroinitializer, ptr {pointer}")
+            self.lines.append(f"  store i32 {expression.capacity}, ptr {pointer}")
+            return pointer
         if expression.constant is not None:
             if expression.type_name == "Boolean":
                 return "true" if expression.constant else "false"
@@ -86,12 +97,19 @@ class LLVMEmitter:
             return self.instruction(f"call {result} @{expression.callee}({', '.join(arguments)})")
 
         kind = expression.token.kind
+        if kind == "[":
+            pointer = self.buffer_address(expression)
+            return self.instruction(f"load i32, ptr {pointer}")
         if kind == "=":
             target, source = expression.operands
-            slot = self.names[target.token.text]
-            assert isinstance(slot, StackSlot)
+            if target.token.kind == "[":
+                pointer = self.buffer_address(target)
+            else:
+                slot = self.names[target.token.text]
+                assert isinstance(slot, StackSlot)
+                pointer = slot.pointer
             value = self.expression(source)
-            self.lines.append(f"  store i32 {value}, ptr {slot.pointer}")
+            self.lines.append(f"  store i32 {value}, ptr {pointer}")
             return value
         if kind == "name":
             binding = self.names[expression.token.text]
@@ -225,6 +243,21 @@ def emit_module(
         '',
         'declare i32 @printf(ptr, ...)',
         'declare i32 @puts(ptr)',
+        'declare void @exit(i32) noreturn',
+        '',
+        'define internal ptr @sch.buffer.address(ptr %buffer, i32 %index) {',
+        'entry:',
+        '  %capacity = load i32, ptr %buffer',
+        '  %valid = icmp ult i32 %index, %capacity',
+        '  br i1 %valid, label %access, label %failure',
+        'access:',
+        '  %offset = add i32 %index, 1',
+        '  %address = getelementptr inbounds i32, ptr %buffer, i32 %offset',
+        '  ret ptr %address',
+        'failure:',
+        '  call void @exit(i32 1)',
+        '  unreachable',
+        '}',
         '',
     ]
     for function in functions:

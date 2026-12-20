@@ -69,10 +69,61 @@ class CompilerTests(unittest.TestCase):
             "core0_2": "42\n",
             "core0_3": "55\n",
             "core0_4": "52\n",
+            "core0_5": "42\n",
         }
         for name, expected in examples.items():
             with self.subTest(example=name):
                 self.assert_output(ROOT / "examples" / f"{name}.sch", expected)
+
+    def test_buffers_are_shared_through_calls_and_reset_at_each_declaration(self):
+        source = self.source_file("""
+            let fill = function(cells: Buffer, index: Integer32): Integer32 {
+                return cells[index] = 42;
+            };
+            let forward = function(cells: Buffer): Integer32 {
+                return fill(cells, 1);
+            };
+            let iteration: *Integer32 = 0;
+            while iteration < 2 {
+                let cells = buffer(2);
+                print(cells[1]);
+                print(forward(cells));
+                print(cells[1]);
+                iteration = iteration + 1;
+            }
+        """)
+        self.assert_output(source, "0\n42\n42\n0\n42\n42\n", "-O2")
+
+    def test_buffer_bounds_failure(self):
+        for access in ("print(cells[-1]);", "cells[2] = 99;"):
+            with self.subTest(access=access):
+                source = self.source_file(
+                    f"let cells = buffer(2); {access} let marker: Integer32 = 42; print(marker);"
+                )
+                result, ir = self.compile(source)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                executable = self.directory / "test_program"
+                build = self.run_command("clang", "-O2", "-Wno-override-module", str(ir), "-o", str(executable))
+                self.assertEqual(build.returncode, 0, build.stderr)
+                run = self.run_command(str(executable))
+                self.assertEqual(run.returncode, 1, run.stderr)
+                self.assertEqual(run.stdout, "")
+
+    def test_buffer_type_and_allocation_errors(self):
+        cases = (
+            ("let cells = buffer(0);", "buffer capacity"),
+            ("let cells = buffer(1048577);", "buffer capacity"),
+            ("let cells = buffer(1 + 1);", "positive integer literal"),
+            ("let cells = buffer(2); let alias = cells;", "buffers can only be indexed or borrowed"),
+            ("let f = function(cells: Buffer): Buffer { return cells; };", "unsupported type"),
+            ("let cells = buffer(2); print(cells[true]);", "expected Integer32"),
+            ("let cells = buffer(2); cells[1] = true;", "expected Integer32"),
+            ("let number: Integer32 = 5; print(number[0]);", "expected Buffer"),
+            ("let f = function(cells: Buffer): Integer32 { return 0; }; f(42);", "expected Buffer"),
+        )
+        for source, diagnostic in cases:
+            with self.subTest(source=source):
+                self.assert_compilation_fails(source, diagnostic)
 
     def test_short_circuit_skips_observable_calls(self):
         source = self.source_file("""
