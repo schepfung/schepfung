@@ -7,7 +7,7 @@
 ## 빌드와 셀프호스팅 재현
 
 저장소 루트와 64비트 POSIX 환경에서 실행한다. Git 저장소에 `core-0.6-bootstrap` 태그와
-Core 0.7 비교 연산자의 첫 구현 커밋이 있어야 한다. Python 3.10 이상과 Clang을 사용한다.
+Core 0.7 비교 연산자와 Core 0.8 바이트 처리 기능의 첫 구현 커밋이 있어야 한다. Python 3.10 이상과 Clang을 사용한다.
 
 ```sh
 build=$(mktemp -d)
@@ -15,21 +15,19 @@ build=$(mktemp -d)
 ```
 
 스크립트는 Core 0.6 컴파일러를 기존 Python 구현으로 빌드한다. 이어서 Core 0.6 문법으로
-작성한 비교 연산자 구현을 Core 0.6 컴파일러로 빌드하고, 그 실행 파일로 현재
-`schc.sch`를 컴파일한다. 현재 컴파일러를 두 번 더 자기 소스로 빌드해 LLVM IR이
-바이트 단위로 일치하는지 확인한다. 최종 컴파일러의 경로는 `"$build/schc"`다.
+작성한 비교 연산자 구현과 Core 0.7 문법으로 작성한 바이트 처리 구현을 차례로 빌드한다.
+그 실행 파일로 현재 `schc.sch`를 컴파일한다. 현재 컴파일러를 두 번 더 자기 소스로 빌드해
+LLVM IR이 바이트 단위로 일치하는지 확인한다. 최종 컴파일러의 경로는 `"$build/schc"`다.
 
 ```sh
-"$build/schc" < examples/core0_7.sch > "$build/example.ll" &&
+"$build/schc" < examples/core0_8.sch > "$build/example.ll" &&
 clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
 "$build/example"
 ```
 
-예제는 `7`을 출력한다.
-
 ## 첫 구현의 범위
 
-- Core 0부터 0.7까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
+- Core 0부터 0.8까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
   렉서는 ASCII 토큰과 공백을 인식하고 줄 주석의 바이트는 LF까지 건너뛴다.
 - 입력은 최대 128 KiB이며, 토큰·구문 트리·심벌·LLVM 출력에도 각각 고정 용량이 있다.
   파서는 구문 중첩에 제한을 둔다. 컴파일러를 실행하려면 4 MiB 버퍼 및 호출 프레임을 담을
@@ -55,4 +53,4 @@ clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
 한 바이트로 저장하고, 이후 영역은 토큰, 노드, 심벌, LLVM 출력에 차례로 사용한다.
 토큰은 종류·바이트 오프셋·길이를 저장한다. 노드는 종류·토큰 참조·종류별 데이터 세 칸·
 다음 노드를 저장한다. 참조는 버퍼 인덱스이며, `0`은 비어 있는 참조다.
-`emitText` 호출은 고정 LLVM 문구의 ASCII 바이트를 최대 세 개씩 출력 버퍼에 추가한다.
+`copyBytes` 호출은 고정 LLVM 문구를 출력 버퍼에 추가하고 다음 쓰기 위치를 반환한다.

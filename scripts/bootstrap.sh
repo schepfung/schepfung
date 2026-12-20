@@ -13,17 +13,23 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
 # This first implementation of equality is itself written in Core 0.6.
-bridge_revision=1b4e22e939a3ecf2479701c2c0ec67ce9b72f26b
+equality_revision=1b4e22e939a3ecf2479701c2c0ec67ce9b72f26b
+# This implementation of arithmetic and byte literals is written in Core 0.7.
+byte_revision=597fef851481dcd3d38dbf3467f78233aeed895f
 
 git show core-0.6-bootstrap:bootstrap/schc.sch > "$build/seed.sch"
 "${PYTHON:-python3}" -B -m compiler "$build/seed.sch" -o "$build/seed.ll"
 clang -O0 -Wno-override-module "$build/seed.ll" -o "$build/schc-seed"
 
-git show "$bridge_revision:bootstrap/schc.sch" > "$build/bridge.sch"
+git show "$equality_revision:bootstrap/schc.sch" > "$build/bridge.sch"
 "$build/schc-seed" < "$build/bridge.sch" > "$build/bridge.ll"
 clang -O0 -Wno-override-module "$build/bridge.ll" -o "$build/schc-bridge"
 
-"$build/schc-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
+git show "$byte_revision:bootstrap/schc.sch" > "$build/byte-bridge.sch"
+"$build/schc-bridge" < "$build/byte-bridge.sch" > "$build/byte-bridge.ll"
+clang -O0 -Wno-override-module "$build/byte-bridge.ll" -o "$build/schc-byte-bridge"
+
+"$build/schc-byte-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
 clang -O0 -Wno-override-module "$build/schc1.ll" -o "$build/schc1"
 "$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll"
 cmp "$build/schc1.ll" "$build/schc2.ll"

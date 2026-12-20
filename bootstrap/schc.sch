@@ -1,29 +1,24 @@
 // Schepfung bootstrap compiler. See README.md for the arena layout.
 let errorNumber = function(value: Integer32): Integer32 {
-    let digit: *Integer32 = value;
-    let quotient: *Integer32 = 0;
-    while digit >= 10 {
-        digit = digit - 10;
-        quotient = quotient + 1;
-    }
+    let quotient = value / 10;
     if quotient > 0 { errorNumber(quotient); }
-    return writeErrorByte(48 + digit);
+    return writeErrorByte(b'0' + value % 10);
 };
 
 let reject = function(offset: Integer32, code: Integer32): Integer32 {
     errorNumber(offset);
-    writeErrorByte(58);
+    writeErrorByte(b':');
     errorNumber(code);
-    writeErrorByte(10);
+    writeErrorByte(b'\n');
     fail();
 };
 
 let isDigit = function(byte: Integer32): Boolean {
-    return 48 <= byte && byte <= 57;
+    return b'0' <= byte && byte <= b'9';
 };
 
 let isNameStart = function(byte: Integer32): Boolean {
-    return (65 <= byte && byte <= 90) || (97 <= byte && byte <= 122) || (byte == 95);
+    return (b'A' <= byte && byte <= b'Z') || (b'a' <= byte && byte <= b'z') || (byte == b'_');
 };
 
 let byteAt = function(mem: Buffer, offset: Integer32): Integer32 {
@@ -46,248 +41,248 @@ let loadSource = function(mem: Buffer): Integer32 {
 let classifyName = function(mem: Buffer, start: Integer32, size: Integer32): Integer32 {
     // let
     if (size == 3)
-        && (byteAt(mem, start + 0) == 108)
-        && (byteAt(mem, start + 1) == 101)
-        && (byteAt(mem, start + 2) == 116) {
+        && (byteAt(mem, start + 0) == b'l')
+        && (byteAt(mem, start + 1) == b'e')
+        && (byteAt(mem, start + 2) == b't') {
         return 259;
     }
     // function
     if (size == 8)
-        && (byteAt(mem, start + 0) == 102)
-        && (byteAt(mem, start + 1) == 117)
-        && (byteAt(mem, start + 2) == 110)
-        && (byteAt(mem, start + 3) == 99)
-        && (byteAt(mem, start + 4) == 116)
-        && (byteAt(mem, start + 5) == 105)
-        && (byteAt(mem, start + 6) == 111)
-        && (byteAt(mem, start + 7) == 110) {
+        && (byteAt(mem, start + 0) == b'f')
+        && (byteAt(mem, start + 1) == b'u')
+        && (byteAt(mem, start + 2) == b'n')
+        && (byteAt(mem, start + 3) == b'c')
+        && (byteAt(mem, start + 4) == b't')
+        && (byteAt(mem, start + 5) == b'i')
+        && (byteAt(mem, start + 6) == b'o')
+        && (byteAt(mem, start + 7) == b'n') {
         return 260;
     }
     // return
     if (size == 6)
-        && (byteAt(mem, start + 0) == 114)
-        && (byteAt(mem, start + 1) == 101)
-        && (byteAt(mem, start + 2) == 116)
-        && (byteAt(mem, start + 3) == 117)
-        && (byteAt(mem, start + 4) == 114)
-        && (byteAt(mem, start + 5) == 110) {
+        && (byteAt(mem, start + 0) == b'r')
+        && (byteAt(mem, start + 1) == b'e')
+        && (byteAt(mem, start + 2) == b't')
+        && (byteAt(mem, start + 3) == b'u')
+        && (byteAt(mem, start + 4) == b'r')
+        && (byteAt(mem, start + 5) == b'n') {
         return 261;
     }
     // if
     if (size == 2)
-        && (byteAt(mem, start + 0) == 105)
-        && (byteAt(mem, start + 1) == 102) {
+        && (byteAt(mem, start + 0) == b'i')
+        && (byteAt(mem, start + 1) == b'f') {
         return 262;
     }
     // else
     if (size == 4)
-        && (byteAt(mem, start + 0) == 101)
-        && (byteAt(mem, start + 1) == 108)
-        && (byteAt(mem, start + 2) == 115)
-        && (byteAt(mem, start + 3) == 101) {
+        && (byteAt(mem, start + 0) == b'e')
+        && (byteAt(mem, start + 1) == b'l')
+        && (byteAt(mem, start + 2) == b's')
+        && (byteAt(mem, start + 3) == b'e') {
         return 263;
     }
     // while
     if (size == 5)
-        && (byteAt(mem, start + 0) == 119)
-        && (byteAt(mem, start + 1) == 104)
-        && (byteAt(mem, start + 2) == 105)
-        && (byteAt(mem, start + 3) == 108)
-        && (byteAt(mem, start + 4) == 101) {
+        && (byteAt(mem, start + 0) == b'w')
+        && (byteAt(mem, start + 1) == b'h')
+        && (byteAt(mem, start + 2) == b'i')
+        && (byteAt(mem, start + 3) == b'l')
+        && (byteAt(mem, start + 4) == b'e') {
         return 264;
     }
     // break
     if (size == 5)
-        && (byteAt(mem, start + 0) == 98)
-        && (byteAt(mem, start + 1) == 114)
-        && (byteAt(mem, start + 2) == 101)
-        && (byteAt(mem, start + 3) == 97)
-        && (byteAt(mem, start + 4) == 107) {
+        && (byteAt(mem, start + 0) == b'b')
+        && (byteAt(mem, start + 1) == b'r')
+        && (byteAt(mem, start + 2) == b'e')
+        && (byteAt(mem, start + 3) == b'a')
+        && (byteAt(mem, start + 4) == b'k') {
         return 265;
     }
     // continue
     if (size == 8)
-        && (byteAt(mem, start + 0) == 99)
-        && (byteAt(mem, start + 1) == 111)
-        && (byteAt(mem, start + 2) == 110)
-        && (byteAt(mem, start + 3) == 116)
-        && (byteAt(mem, start + 4) == 105)
-        && (byteAt(mem, start + 5) == 110)
-        && (byteAt(mem, start + 6) == 117)
-        && (byteAt(mem, start + 7) == 101) {
+        && (byteAt(mem, start + 0) == b'c')
+        && (byteAt(mem, start + 1) == b'o')
+        && (byteAt(mem, start + 2) == b'n')
+        && (byteAt(mem, start + 3) == b't')
+        && (byteAt(mem, start + 4) == b'i')
+        && (byteAt(mem, start + 5) == b'n')
+        && (byteAt(mem, start + 6) == b'u')
+        && (byteAt(mem, start + 7) == b'e') {
         return 266;
     }
     // true
     if (size == 4)
-        && (byteAt(mem, start + 0) == 116)
-        && (byteAt(mem, start + 1) == 114)
-        && (byteAt(mem, start + 2) == 117)
-        && (byteAt(mem, start + 3) == 101) {
+        && (byteAt(mem, start + 0) == b't')
+        && (byteAt(mem, start + 1) == b'r')
+        && (byteAt(mem, start + 2) == b'u')
+        && (byteAt(mem, start + 3) == b'e') {
         return 267;
     }
     // false
     if (size == 5)
-        && (byteAt(mem, start + 0) == 102)
-        && (byteAt(mem, start + 1) == 97)
-        && (byteAt(mem, start + 2) == 108)
-        && (byteAt(mem, start + 3) == 115)
-        && (byteAt(mem, start + 4) == 101) {
+        && (byteAt(mem, start + 0) == b'f')
+        && (byteAt(mem, start + 1) == b'a')
+        && (byteAt(mem, start + 2) == b'l')
+        && (byteAt(mem, start + 3) == b's')
+        && (byteAt(mem, start + 4) == b'e') {
         return 268;
     }
     // Integer32
     if (size == 9)
-        && (byteAt(mem, start + 0) == 73)
-        && (byteAt(mem, start + 1) == 110)
-        && (byteAt(mem, start + 2) == 116)
-        && (byteAt(mem, start + 3) == 101)
-        && (byteAt(mem, start + 4) == 103)
-        && (byteAt(mem, start + 5) == 101)
-        && (byteAt(mem, start + 6) == 114)
-        && (byteAt(mem, start + 7) == 51)
-        && (byteAt(mem, start + 8) == 50) {
+        && (byteAt(mem, start + 0) == b'I')
+        && (byteAt(mem, start + 1) == b'n')
+        && (byteAt(mem, start + 2) == b't')
+        && (byteAt(mem, start + 3) == b'e')
+        && (byteAt(mem, start + 4) == b'g')
+        && (byteAt(mem, start + 5) == b'e')
+        && (byteAt(mem, start + 6) == b'r')
+        && (byteAt(mem, start + 7) == b'3')
+        && (byteAt(mem, start + 8) == b'2') {
         return 269;
     }
     // Boolean
     if (size == 7)
-        && (byteAt(mem, start + 0) == 66)
-        && (byteAt(mem, start + 1) == 111)
-        && (byteAt(mem, start + 2) == 111)
-        && (byteAt(mem, start + 3) == 108)
-        && (byteAt(mem, start + 4) == 101)
-        && (byteAt(mem, start + 5) == 97)
-        && (byteAt(mem, start + 6) == 110) {
+        && (byteAt(mem, start + 0) == b'B')
+        && (byteAt(mem, start + 1) == b'o')
+        && (byteAt(mem, start + 2) == b'o')
+        && (byteAt(mem, start + 3) == b'l')
+        && (byteAt(mem, start + 4) == b'e')
+        && (byteAt(mem, start + 5) == b'a')
+        && (byteAt(mem, start + 6) == b'n') {
         return 270;
     }
     // print
     if (size == 5)
-        && (byteAt(mem, start + 0) == 112)
-        && (byteAt(mem, start + 1) == 114)
-        && (byteAt(mem, start + 2) == 105)
-        && (byteAt(mem, start + 3) == 110)
-        && (byteAt(mem, start + 4) == 116) {
+        && (byteAt(mem, start + 0) == b'p')
+        && (byteAt(mem, start + 1) == b'r')
+        && (byteAt(mem, start + 2) == b'i')
+        && (byteAt(mem, start + 3) == b'n')
+        && (byteAt(mem, start + 4) == b't') {
         return 271;
     }
     // buffer
     if (size == 6)
-        && (byteAt(mem, start + 0) == 98)
-        && (byteAt(mem, start + 1) == 117)
-        && (byteAt(mem, start + 2) == 102)
-        && (byteAt(mem, start + 3) == 102)
-        && (byteAt(mem, start + 4) == 101)
-        && (byteAt(mem, start + 5) == 114) {
+        && (byteAt(mem, start + 0) == b'b')
+        && (byteAt(mem, start + 1) == b'u')
+        && (byteAt(mem, start + 2) == b'f')
+        && (byteAt(mem, start + 3) == b'f')
+        && (byteAt(mem, start + 4) == b'e')
+        && (byteAt(mem, start + 5) == b'r') {
         return 272;
     }
     // readByte
     if (size == 8)
-        && (byteAt(mem, start + 0) == 114)
-        && (byteAt(mem, start + 1) == 101)
-        && (byteAt(mem, start + 2) == 97)
-        && (byteAt(mem, start + 3) == 100)
-        && (byteAt(mem, start + 4) == 66)
-        && (byteAt(mem, start + 5) == 121)
-        && (byteAt(mem, start + 6) == 116)
-        && (byteAt(mem, start + 7) == 101) {
+        && (byteAt(mem, start + 0) == b'r')
+        && (byteAt(mem, start + 1) == b'e')
+        && (byteAt(mem, start + 2) == b'a')
+        && (byteAt(mem, start + 3) == b'd')
+        && (byteAt(mem, start + 4) == b'B')
+        && (byteAt(mem, start + 5) == b'y')
+        && (byteAt(mem, start + 6) == b't')
+        && (byteAt(mem, start + 7) == b'e') {
         return 273;
     }
     // writeByte
     if (size == 9)
-        && (byteAt(mem, start + 0) == 119)
-        && (byteAt(mem, start + 1) == 114)
-        && (byteAt(mem, start + 2) == 105)
-        && (byteAt(mem, start + 3) == 116)
-        && (byteAt(mem, start + 4) == 101)
-        && (byteAt(mem, start + 5) == 66)
-        && (byteAt(mem, start + 6) == 121)
-        && (byteAt(mem, start + 7) == 116)
-        && (byteAt(mem, start + 8) == 101) {
+        && (byteAt(mem, start + 0) == b'w')
+        && (byteAt(mem, start + 1) == b'r')
+        && (byteAt(mem, start + 2) == b'i')
+        && (byteAt(mem, start + 3) == b't')
+        && (byteAt(mem, start + 4) == b'e')
+        && (byteAt(mem, start + 5) == b'B')
+        && (byteAt(mem, start + 6) == b'y')
+        && (byteAt(mem, start + 7) == b't')
+        && (byteAt(mem, start + 8) == b'e') {
         return 274;
     }
     // Buffer
     if (size == 6)
-        && (byteAt(mem, start + 0) == 66)
-        && (byteAt(mem, start + 1) == 117)
-        && (byteAt(mem, start + 2) == 102)
-        && (byteAt(mem, start + 3) == 102)
-        && (byteAt(mem, start + 4) == 101)
-        && (byteAt(mem, start + 5) == 114) {
+        && (byteAt(mem, start + 0) == b'B')
+        && (byteAt(mem, start + 1) == b'u')
+        && (byteAt(mem, start + 2) == b'f')
+        && (byteAt(mem, start + 3) == b'f')
+        && (byteAt(mem, start + 4) == b'e')
+        && (byteAt(mem, start + 5) == b'r') {
         return 279;
     }
     // writeErrorByte
     if (size == 14)
-        && (byteAt(mem, start + 0) == 119)
-        && (byteAt(mem, start + 1) == 114)
-        && (byteAt(mem, start + 2) == 105)
-        && (byteAt(mem, start + 3) == 116)
-        && (byteAt(mem, start + 4) == 101)
-        && (byteAt(mem, start + 5) == 69)
-        && (byteAt(mem, start + 6) == 114)
-        && (byteAt(mem, start + 7) == 114)
-        && (byteAt(mem, start + 8) == 111)
-        && (byteAt(mem, start + 9) == 114)
-        && (byteAt(mem, start + 10) == 66)
-        && (byteAt(mem, start + 11) == 121)
-        && (byteAt(mem, start + 12) == 116)
-        && (byteAt(mem, start + 13) == 101) {
+        && (byteAt(mem, start + 0) == b'w')
+        && (byteAt(mem, start + 1) == b'r')
+        && (byteAt(mem, start + 2) == b'i')
+        && (byteAt(mem, start + 3) == b't')
+        && (byteAt(mem, start + 4) == b'e')
+        && (byteAt(mem, start + 5) == b'E')
+        && (byteAt(mem, start + 6) == b'r')
+        && (byteAt(mem, start + 7) == b'r')
+        && (byteAt(mem, start + 8) == b'o')
+        && (byteAt(mem, start + 9) == b'r')
+        && (byteAt(mem, start + 10) == b'B')
+        && (byteAt(mem, start + 11) == b'y')
+        && (byteAt(mem, start + 12) == b't')
+        && (byteAt(mem, start + 13) == b'e') {
         return 280;
     }
     // fail
     if (size == 4)
-        && (byteAt(mem, start + 0) == 102)
-        && (byteAt(mem, start + 1) == 97)
-        && (byteAt(mem, start + 2) == 105)
-        && (byteAt(mem, start + 3) == 108) {
+        && (byteAt(mem, start + 0) == b'f')
+        && (byteAt(mem, start + 1) == b'a')
+        && (byteAt(mem, start + 2) == b'i')
+        && (byteAt(mem, start + 3) == b'l') {
         return 281;
     }
     // copyBytes
     if (size == 9)
-        && (byteAt(mem, start + 0) == 99)
-        && (byteAt(mem, start + 1) == 111)
-        && (byteAt(mem, start + 2) == 112)
-        && (byteAt(mem, start + 3) == 121)
-        && (byteAt(mem, start + 4) == 66)
-        && (byteAt(mem, start + 5) == 121)
-        && (byteAt(mem, start + 6) == 116)
-        && (byteAt(mem, start + 7) == 101)
-        && (byteAt(mem, start + 8) == 115) {
+        && (byteAt(mem, start + 0) == b'c')
+        && (byteAt(mem, start + 1) == b'o')
+        && (byteAt(mem, start + 2) == b'p')
+        && (byteAt(mem, start + 3) == b'y')
+        && (byteAt(mem, start + 4) == b'B')
+        && (byteAt(mem, start + 5) == b'y')
+        && (byteAt(mem, start + 6) == b't')
+        && (byteAt(mem, start + 7) == b'e')
+        && (byteAt(mem, start + 8) == b's') {
         return 286;
     }
     return 257;
 };
 
 let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
-    if (byte == 38) && (next == 38) { return 275; }
-    if (byte == 124) && (next == 124) { return 276; }
-    if (byte == 60) && (next == 61) { return 277; }
-    if (byte == 62) && (next == 61) { return 278; }
-    if (byte == 61) && (next == 61) { return 282; }
-    if (byte == 33) && (next == 61) { return 283; }
-    if (byte == 37) || (byte == 47) { return byte; }
-    if (40 <= byte && byte <= 45)
-        || (58 <= byte && byte <= 62) || (byte == 33)
-        || (byte == 91) || (byte == 93) || (byte == 123) || (byte == 125) {
+    if (byte == b'&') && (next == b'&') { return 275; }
+    if (byte == b'|') && (next == b'|') { return 276; }
+    if (byte == b'<') && (next == b'=') { return 277; }
+    if (byte == b'>') && (next == b'=') { return 278; }
+    if (byte == b'=') && (next == b'=') { return 282; }
+    if (byte == b'!') && (next == b'=') { return 283; }
+    if (byte == b'%') || (byte == b'/') { return byte; }
+    if (b'(' <= byte && byte <= b'-')
+        || (b':' <= byte && byte <= b'>') || (byte == b'!')
+        || (byte == b'[') || (byte == b']') || (byte == b'{') || (byte == b'}') {
         return byte;
     }
     return 0;
 };
 
 let hexDigit = function(byte: Integer32): Integer32 {
-    if isDigit(byte) { return byte - 48; }
-    if 65 <= byte && byte <= 70 { return byte - 65 + 10; }
-    if 97 <= byte && byte <= 102 { return byte - 97 + 10; }
+    if isDigit(byte) { return byte - b'0'; }
+    if b'A' <= byte && byte <= b'F' { return byte - b'A' + 10; }
+    if b'a' <= byte && byte <= b'f' { return byte - b'a' + 10; }
     return -1;
 };
 
 let literalByte = function(mem: Buffer, offset: Integer32): Integer32 {
     let byte = byteAt(mem, offset);
-    if byte < 32 || byte > 126 { reject(offset, 3); }
-    if (byte != 92) { return byte; }
+    if byte < 32 || byte > b'~' { reject(offset, 3); }
+    if (byte != b'\\') { return byte; }
     let escape = byteAt(mem, offset + 1);
-    if (escape == 110) { return 10; }
-    if (escape == 114) { return 13; }
-    if (escape == 116) { return 9; }
-    if (escape == 48) { return 0; }
-    if (escape == 92) || (escape == 39) || (escape == 34) { return escape; }
-    if (escape == 120) {
+    if (escape == b'n') { return b'\n'; }
+    if (escape == b'r') { return b'\r'; }
+    if (escape == b't') { return b'\t'; }
+    if (escape == b'0') { return 0; }
+    if (escape == b'\\') || (escape == b'\'') || (escape == b'"') { return escape; }
+    if (escape == b'x') {
         let high = hexDigit(byteAt(mem, offset + 2));
         let low = hexDigit(byteAt(mem, offset + 3));
         if high >= 0 && low >= 0 { return high * 16 + low; }
@@ -297,8 +292,8 @@ let literalByte = function(mem: Buffer, offset: Integer32): Integer32 {
 };
 
 let literalWidth = function(mem: Buffer, offset: Integer32): Integer32 {
-    if (byteAt(mem, offset) != 92) { return 1; }
-    if (byteAt(mem, offset + 1) == 120) { return 4; }
+    if (byteAt(mem, offset) != b'\\') { return 1; }
+    if (byteAt(mem, offset + 1) == b'x') { return 4; }
     return 2;
 };
 
@@ -308,20 +303,20 @@ let tokenize = function(mem: Buffer): Integer32 {
     while true {
         let byte = byteAt(mem, offset);
         let next = byteAt(mem, offset + 1);
-        if (byte == 32) || (9 <= byte && byte <= 13) {
+        if (byte == b' ') || (b'\t' <= byte && byte <= b'\r') {
             offset = offset + 1;
             continue;
         }
-        if (byte == 47) && (next == 47) {
+        if (byte == b'/') && (next == b'/') {
             offset = offset + 2;
-            while offset < mem[0] && (byteAt(mem, offset) != 10) {
+            while offset < mem[0] && (byteAt(mem, offset) != b'\n') {
                 offset = offset + 1;
             }
             continue;
         }
         let start = offset;
         let kind: *Integer32 = 256;
-        if (byte == 98) && ((next == 39) || (next == 34)) {
+        if (byte == b'b') && ((next == b'\'') || (next == b'"')) {
             offset = offset + 2;
             let size: *Integer32 = 0;
             while (byteAt(mem, offset) != next) {
@@ -331,7 +326,7 @@ let tokenize = function(mem: Buffer): Integer32 {
             }
             offset = offset + 1;
             kind = 285;
-            if (next == 39) {
+            if (next == b'\'') {
                 if (size != 1) { reject(start, 3); }
                 kind = 284;
             }
@@ -587,43 +582,19 @@ let emitByte = function(mem: Buffer, byte: Integer32): Integer32 {
     return 0;
 };
 
-let emitText = function(mem: Buffer, first: Integer32, second: Integer32, third: Integer32): Integer32 {
-    emitByte(mem, first);
-    if second >= 0 { emitByte(mem, second); }
-    if third >= 0 { emitByte(mem, third); }
-    return 0;
+let emitDigits = function(mem: Buffer, negative: Integer32): Integer32 {
+    let quotient = negative / 10;
+    if quotient != 0 { emitDigits(mem, quotient); }
+    return emitByte(mem, b'0' - (negative % 10));
 };
 
 let emitNumber = function(mem: Buffer, value: Integer32): Integer32 {
-    // Work in the negative range so that the signed minimum fits.
-    let rest: *Integer32 = value;
-    if value < 0 { emitByte(mem, 45); }
-    else { rest = 0 - value; }
-    let power: *Integer32 = 1000000000;
-    let started: *Integer32 = 0;
-    while power > 0 {
-        let digit: *Integer32 = 0;
-        while rest <= 0 - power {
-            rest = rest + power;
-            digit = digit + 1;
-        }
-        if digit > 0 || started > 0 || (power == 1) {
-            emitByte(mem, digit + 48);
-            started = 1;
-        }
-        // Advance through the decimal powers without a division primitive.
-        if (power == 1000000000) { power = 100000000; continue; }
-        if (power == 100000000) { power = 10000000; continue; }
-        if (power == 10000000) { power = 1000000; continue; }
-        if (power == 1000000) { power = 100000; continue; }
-        if (power == 100000) { power = 10000; continue; }
-        if (power == 10000) { power = 1000; continue; }
-        if (power == 1000) { power = 100; continue; }
-        if (power == 100) { power = 10; continue; }
-        if (power == 10) { power = 1; continue; }
-        power = 0;
+    // The negative range holds the signed minimum without overflow.
+    if value < 0 {
+        emitByte(mem, b'-');
+        return emitDigits(mem, value);
     }
-    return 0;
+    return emitDigits(mem, 0 - value);
 };
 
 let freshId = function(mem: Buffer): Integer32 {
@@ -632,71 +603,48 @@ let freshId = function(mem: Buffer): Integer32 {
 };
 
 let emitRegister = function(mem: Buffer, id: Integer32): Integer32 {
-    // LLVM: '%r'
-    emitText(mem, 37, 114, -1);
+    mem[3] = copyBytes(mem, mem[3], b"%r");
     return emitNumber(mem, id);
 };
 
 let startInstruction = function(mem: Buffer): Integer32 {
     let id = freshId(mem);
-    // LLVM: '  '
-    emitText(mem, 32, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b"  ");
     emitRegister(mem, id);
-    // LLVM: ' = '
-    emitText(mem, 32, 61, 32);
+    mem[3] = copyBytes(mem, mem[3], b" = ");
     return id;
 };
 
 let emitLabel = function(mem: Buffer, id: Integer32): Integer32 {
-    emitByte(mem, 76);
+    emitByte(mem, b'L');
     emitNumber(mem, id);
-    // LLVM: ':\n'
-    emitText(mem, 58, 10, -1);
+    mem[3] = copyBytes(mem, mem[3], b":\n");
     mem[5] = id;
     return 0;
 };
 
 let emitLabelRef = function(mem: Buffer, id: Integer32): Integer32 {
-    // LLVM: '%L'
-    emitText(mem, 37, 76, -1);
+    mem[3] = copyBytes(mem, mem[3], b"%L");
     return emitNumber(mem, id);
 };
 
 let jump = function(mem: Buffer, id: Integer32): Integer32 {
-    // LLVM: '  br label '
-    emitText(mem, 32, 32, 98);
-    emitText(mem, 114, 32, 108);
-    emitText(mem, 97, 98, 101);
-    emitText(mem, 108, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b"  br label ");
     emitLabelRef(mem, id);
-    return emitByte(mem, 10);
+    return emitByte(mem, b'\n');
 };
 
 let jumpIf = function(mem: Buffer, condition: Integer32, yes: Integer32, no: Integer32): Integer32 {
     let bit = startInstruction(mem);
-    // LLVM: 'icmp ne i32 '
-    emitText(mem, 105, 99, 109);
-    emitText(mem, 112, 32, 110);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 51, 50, 32);
+    mem[3] = copyBytes(mem, mem[3], b"icmp ne i32 ");
     emitRegister(mem, condition);
-    // LLVM: ', 0\n  br i1 '
-    emitText(mem, 44, 32, 48);
-    emitText(mem, 10, 32, 32);
-    emitText(mem, 98, 114, 32);
-    emitText(mem, 105, 49, 32);
+    mem[3] = copyBytes(mem, mem[3], b", 0\n  br i1 ");
     emitRegister(mem, bit);
-    // LLVM: ', label '
-    emitText(mem, 44, 32, 108);
-    emitText(mem, 97, 98, 101);
-    emitText(mem, 108, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b", label ");
     emitLabelRef(mem, yes);
-    // LLVM: ', label '
-    emitText(mem, 44, 32, 108);
-    emitText(mem, 97, 98, 101);
-    emitText(mem, 108, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b", label ");
     emitLabelRef(mem, no);
-    return emitByte(mem, 10);
+    return emitByte(mem, b'\n');
 };
 
 let integerLiteral = function(mem: Buffer, token: Integer32, negativeFlag: Boolean): Integer32 {
@@ -707,7 +655,7 @@ let integerLiteral = function(mem: Buffer, token: Integer32, negativeFlag: Boole
     let last: *Integer32 = 7;
     if negativeFlag { last = 8; }
     while position < end {
-        let digit = byteAt(mem, position) - 48;
+        let digit = byteAt(mem, position) - b'0';
         if result < -214748364 || ((result == -214748364) && digit > last) {
             reject(start, 5);
         }
@@ -720,13 +668,9 @@ let integerLiteral = function(mem: Buffer, token: Integer32, negativeFlag: Boole
 
 let emitConstant = function(mem: Buffer, value: Integer32): Integer32 {
     let id = startInstruction(mem);
-    // LLVM: 'add i32 0, '
-    emitText(mem, 97, 100, 100);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 48);
-    emitText(mem, 44, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b"add i32 0, ");
     emitNumber(mem, value);
-    emitByte(mem, 10);
+    emitByte(mem, b'\n');
     return id;
 };
 
@@ -782,74 +726,38 @@ let requireType = function(mem: Buffer, node: Integer32, expected: Integer32): I
 };
 
 let emitStore = function(mem: Buffer, value: Integer32, pointer: Integer32): Integer32 {
-    // LLVM: '  store i32 '
-    emitText(mem, 32, 32, 115);
-    emitText(mem, 116, 111, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 51, 50, 32);
+    mem[3] = copyBytes(mem, mem[3], b"  store i32 ");
     emitRegister(mem, value);
-    // LLVM: ', ptr '
-    emitText(mem, 44, 32, 112);
-    emitText(mem, 116, 114, 32);
+    mem[3] = copyBytes(mem, mem[3], b", ptr ");
     emitRegister(mem, pointer);
-    return emitByte(mem, 10);
+    return emitByte(mem, b'\n');
 };
 
 let emitSlot = function(mem: Buffer, index: Integer32): Integer32 {
     let pointer = startInstruction(mem);
-    // LLVM: 'getelementptr i32, ptr %slots, i32 '
-    emitText(mem, 103, 101, 116);
-    emitText(mem, 101, 108, 101);
-    emitText(mem, 109, 101, 110);
-    emitText(mem, 116, 112, 116);
-    emitText(mem, 114, 32, 105);
-    emitText(mem, 51, 50, 44);
-    emitText(mem, 32, 112, 116);
-    emitText(mem, 114, 32, 37);
-    emitText(mem, 115, 108, 111);
-    emitText(mem, 116, 115, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b"getelementptr i32, ptr %slots, i32 ");
     emitNumber(mem, index - mem[13]);
-    emitByte(mem, 10);
+    emitByte(mem, b'\n');
     return pointer;
 };
 
 
 let emitValueType = function(mem: Buffer, code: Integer32): Integer32 {
     if (code == 279) {
-        // LLVM: 'ptr '
-        emitText(mem, 112, 116, 114);
-        emitText(mem, 32, -1, -1);
+        mem[3] = copyBytes(mem, mem[3], b"ptr ");
     } else {
-        // LLVM: 'i32 '
-        emitText(mem, 105, 51, 50);
-        emitText(mem, 32, -1, -1);
+        mem[3] = copyBytes(mem, mem[3], b"i32 ");
     }
     return 0;
 };
 
 let emitBufferAddress = function(mem: Buffer, bufferId: Integer32, index: Integer32): Integer32 {
     let address = startInstruction(mem);
-    // LLVM: 'call ptr @sch.buffer.address(ptr '
-    emitText(mem, 99, 97, 108);
-    emitText(mem, 108, 32, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 64, 115, 99);
-    emitText(mem, 104, 46, 98);
-    emitText(mem, 117, 102, 102);
-    emitText(mem, 101, 114, 46);
-    emitText(mem, 97, 100, 100);
-    emitText(mem, 114, 101, 115);
-    emitText(mem, 115, 40, 112);
-    emitText(mem, 116, 114, 32);
+    mem[3] = copyBytes(mem, mem[3], b"call ptr @sch.buffer.address(ptr ");
     emitRegister(mem, bufferId);
-    // LLVM: ', i32 '
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 51, 50, 32);
+    mem[3] = copyBytes(mem, mem[3], b", i32 ");
     emitRegister(mem, index);
-    // LLVM: ')\n'
-    emitText(mem, 41, 10, -1);
+    mem[3] = copyBytes(mem, mem[3], b")\n");
     return address;
 };
 
@@ -879,68 +787,36 @@ let emitByteCopy = function(mem: Buffer, bufferId: Integer32, index: Integer32,
         offset = offset + literalWidth(mem, offset);
     }
     let address = startInstruction(mem);
-    // LLVM: 'call ptr @sch.buffer.range(ptr '
-    emitText(mem, 99, 97, 108);
-    emitText(mem, 108, 32, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 64, 115, 99);
-    emitText(mem, 104, 46, 98);
-    emitText(mem, 117, 102, 102);
-    emitText(mem, 101, 114, 46);
-    emitText(mem, 114, 97, 110);
-    emitText(mem, 103, 101, 40);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 32, -1, -1);
+    mem[3] = copyBytes(mem, mem[3], b"call ptr @sch.buffer.range(ptr ");
     emitRegister(mem, bufferId);
-    // LLVM: ', i32 '
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 51, 50, 32);
+    mem[3] = copyBytes(mem, mem[3], b", i32 ");
     emitRegister(mem, index);
-    // LLVM: ', i32 '
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 51, 50, 32);
+    mem[3] = copyBytes(mem, mem[3], b", i32 ");
     emitNumber(mem, size);
-    // LLVM: ')\n'
-    emitText(mem, 41, 10, -1);
+    mem[3] = copyBytes(mem, mem[3], b")\n");
     if size > 0 {
-        // LLVM: '  store ['
-        emitText(mem, 32, 32, 115);
-        emitText(mem, 116, 111, 114);
-        emitText(mem, 101, 32, 91);
+        mem[3] = copyBytes(mem, mem[3], b"  store [");
         emitNumber(mem, size);
-        // LLVM: ' x i32] ['
-        emitText(mem, 32, 120, 32);
-        emitText(mem, 105, 51, 50);
-        emitText(mem, 93, 32, 91);
+        mem[3] = copyBytes(mem, mem[3], b" x i32] [");
         offset = start;
         while offset < end {
             if offset > start {
-            // LLVM: ', '
-            emitText(mem, 44, 32, -1);
+            mem[3] = copyBytes(mem, mem[3], b", ");
             }
-            // LLVM: 'i32 '
-            emitText(mem, 105, 51, 50);
-            emitText(mem, 32, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"i32 ");
             emitNumber(mem, literalByte(mem, offset));
             offset = offset + literalWidth(mem, offset);
         }
-        // LLVM: '], ptr '
-        emitText(mem, 93, 44, 32);
-        emitText(mem, 112, 116, 114);
-        emitText(mem, 32, -1, -1);
+        mem[3] = copyBytes(mem, mem[3], b"], ptr ");
         emitRegister(mem, address);
-        emitByte(mem, 10);
+        emitByte(mem, b'\n');
     }
     let result = startInstruction(mem);
-    // LLVM: 'add i32 '
-    emitText(mem, 97, 100, 100);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b"add i32 ");
     emitRegister(mem, index);
-    // LLVM: ', '
-    emitText(mem, 44, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b", ");
     emitNumber(mem, size);
-    emitByte(mem, 10);
+    emitByte(mem, b'\n');
     return result;
 };
 
@@ -966,14 +842,9 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         mem[node + 4] = mem[binding + 1];
         if (mem[node + 4] == 279) { return mem[binding + 2]; }
         let id = startInstruction(mem);
-        // LLVM: 'load i32, ptr '
-        emitText(mem, 108, 111, 97);
-        emitText(mem, 100, 32, 105);
-        emitText(mem, 51, 50, 44);
-        emitText(mem, 32, 112, 116);
-        emitText(mem, 114, 32, -1);
+        mem[3] = copyBytes(mem, mem[3], b"load i32, ptr ");
         emitRegister(mem, mem[binding + 2]);
-        emitByte(mem, 10);
+        emitByte(mem, b'\n');
         return id;
     }
     if (category == 1005) {
@@ -983,14 +854,9 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         requireType(mem, second, 269);
         let address = emitBufferAddress(mem, bufferId, index);
         let value = startInstruction(mem);
-        // LLVM: 'load i32, ptr '
-        emitText(mem, 108, 111, 97);
-        emitText(mem, 100, 32, 105);
-        emitText(mem, 51, 50, 44);
-        emitText(mem, 32, 112, 116);
-        emitText(mem, 114, 32, -1);
+        mem[3] = copyBytes(mem, mem[3], b"load i32, ptr ");
         emitRegister(mem, address);
-        emitByte(mem, 10);
+        emitByte(mem, b'\n');
         return value;
     }
     if (category == 1004) {
@@ -1013,17 +879,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         if (kind == 273) {
             if first > 0 { reject(mem[token + 1], 6); }
             let id = startInstruction(mem);
-            // LLVM: 'call i32 @sch.io.readByte()\n'
-            emitText(mem, 99, 97, 108);
-            emitText(mem, 108, 32, 105);
-            emitText(mem, 51, 50, 32);
-            emitText(mem, 64, 115, 99);
-            emitText(mem, 104, 46, 105);
-            emitText(mem, 111, 46, 114);
-            emitText(mem, 101, 97, 100);
-            emitText(mem, 66, 121, 116);
-            emitText(mem, 101, 40, 41);
-            emitText(mem, 10, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"call i32 @sch.io.readByte()\n");
             return id;
         }
         if (kind == 274) || (kind == 280) {
@@ -1031,24 +887,12 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             let value = emitExpression(mem, first, depth + 1);
             requireType(mem, first, 269);
             let id = startInstruction(mem);
-            // LLVM: 'call i32 @sch.io.write(i32 '
-            emitText(mem, 99, 97, 108);
-            emitText(mem, 108, 32, 105);
-            emitText(mem, 51, 50, 32);
-            emitText(mem, 64, 115, 99);
-            emitText(mem, 104, 46, 105);
-            emitText(mem, 111, 46, 119);
-            emitText(mem, 114, 105, 116);
-            emitText(mem, 101, 40, 105);
-            emitText(mem, 51, 50, 32);
-            if (kind == 274) { emitByte(mem, 49); }
-            else { emitByte(mem, 50); }
-            // LLVM: ', i32 '
-            emitText(mem, 44, 32, 105);
-            emitText(mem, 51, 50, 32);
+            mem[3] = copyBytes(mem, mem[3], b"call i32 @sch.io.write(i32 ");
+            if (kind == 274) { emitByte(mem, b'1'); }
+            else { emitByte(mem, b'2'); }
+            mem[3] = copyBytes(mem, mem[3], b", i32 ");
             emitRegister(mem, value);
-            // LLVM: ')\n'
-            emitText(mem, 41, 10, -1);
+            mem[3] = copyBytes(mem, mem[3], b")\n");
             return id;
         }
         if (kind == 271) {
@@ -1059,62 +903,19 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             }
             if (mem[first + 4] == 270) {
                 let bit = startInstruction(mem);
-                // LLVM: 'icmp ne i32 '
-                emitText(mem, 105, 99, 109);
-                emitText(mem, 112, 32, 110);
-                emitText(mem, 101, 32, 105);
-                emitText(mem, 51, 50, 32);
+                mem[3] = copyBytes(mem, mem[3], b"icmp ne i32 ");
                 emitRegister(mem, value);
-                // LLVM: ', 0\n'
-                emitText(mem, 44, 32, 48);
-                emitText(mem, 10, -1, -1);
+                mem[3] = copyBytes(mem, mem[3], b", 0\n");
                 let stringId = startInstruction(mem);
-                // LLVM: 'select i1 '
-                emitText(mem, 115, 101, 108);
-                emitText(mem, 101, 99, 116);
-                emitText(mem, 32, 105, 49);
-                emitText(mem, 32, -1, -1);
+                mem[3] = copyBytes(mem, mem[3], b"select i1 ");
                 emitRegister(mem, bit);
-                // LLVM: ', ptr @.true, ptr @.false\n  call i32 @puts(ptr '
-                emitText(mem, 44, 32, 112);
-                emitText(mem, 116, 114, 32);
-                emitText(mem, 64, 46, 116);
-                emitText(mem, 114, 117, 101);
-                emitText(mem, 44, 32, 112);
-                emitText(mem, 116, 114, 32);
-                emitText(mem, 64, 46, 102);
-                emitText(mem, 97, 108, 115);
-                emitText(mem, 101, 10, 32);
-                emitText(mem, 32, 99, 97);
-                emitText(mem, 108, 108, 32);
-                emitText(mem, 105, 51, 50);
-                emitText(mem, 32, 64, 112);
-                emitText(mem, 117, 116, 115);
-                emitText(mem, 40, 112, 116);
-                emitText(mem, 114, 32, -1);
+                mem[3] = copyBytes(mem, mem[3], b", ptr @.true, ptr @.false\n  call i32 @puts(ptr ");
                 emitRegister(mem, stringId);
-                // LLVM: ')\n'
-                emitText(mem, 41, 10, -1);
+                mem[3] = copyBytes(mem, mem[3], b")\n");
             } else {
-                // LLVM: '  call i32 (ptr, ...) @printf(ptr @.fmt, i32 '
-                emitText(mem, 32, 32, 99);
-                emitText(mem, 97, 108, 108);
-                emitText(mem, 32, 105, 51);
-                emitText(mem, 50, 32, 40);
-                emitText(mem, 112, 116, 114);
-                emitText(mem, 44, 32, 46);
-                emitText(mem, 46, 46, 41);
-                emitText(mem, 32, 64, 112);
-                emitText(mem, 114, 105, 110);
-                emitText(mem, 116, 102, 40);
-                emitText(mem, 112, 116, 114);
-                emitText(mem, 32, 64, 46);
-                emitText(mem, 102, 109, 116);
-                emitText(mem, 44, 32, 105);
-                emitText(mem, 51, 50, 32);
+                mem[3] = copyBytes(mem, mem[3], b"  call i32 (ptr, ...) @printf(ptr @.fmt, i32 ");
                 emitRegister(mem, value);
-                // LLVM: ')\n'
-                emitText(mem, 41, 10, -1);
+                mem[3] = copyBytes(mem, mem[3], b")\n");
             }
             mem[node + 4] = 0;
             return 0;
@@ -1134,25 +935,19 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         }
         if argument > 0 || parameter > 0 { reject(mem[token + 1], 6); }
         let id = startInstruction(mem);
-        // LLVM: 'call i32 @f'
-        emitText(mem, 99, 97, 108);
-        emitText(mem, 108, 32, 105);
-        emitText(mem, 51, 50, 32);
-        emitText(mem, 64, 102, -1);
+        mem[3] = copyBytes(mem, mem[3], b"call i32 @f");
         emitNumber(mem, functionNode);
-        emitByte(mem, 40);
+        emitByte(mem, b'(');
         argument = first;
         while argument > 0 {
             if (argument != first) {
-                // LLVM: ', '
-                emitText(mem, 44, 32, -1);
+                mem[3] = copyBytes(mem, mem[3], b", ");
             }
             emitValueType(mem, mem[argument + 4]);
             emitRegister(mem, mem[argument + 3]);
             argument = mem[argument + 5];
         }
-        // LLVM: ')\n'
-        emitText(mem, 41, 10, -1);
+        mem[3] = copyBytes(mem, mem[3], b")\n");
         mem[node + 4] = mem[functionNode + 3];
         return id;
     }
@@ -1166,21 +961,13 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         if (kind == 33) {
             requireType(mem, first, 270);
             mem[node + 4] = 270;
-            // LLVM: 'xor i32 1, '
-            emitText(mem, 120, 111, 114);
-            emitText(mem, 32, 105, 51);
-            emitText(mem, 50, 32, 49);
-            emitText(mem, 44, 32, -1);
+            mem[3] = copyBytes(mem, mem[3], b"xor i32 1, ");
         } else {
             requireType(mem, first, 269);
-            // LLVM: 'sub i32 0, '
-            emitText(mem, 115, 117, 98);
-            emitText(mem, 32, 105, 51);
-            emitText(mem, 50, 32, 48);
-            emitText(mem, 44, 32, -1);
+            mem[3] = copyBytes(mem, mem[3], b"sub i32 0, ");
         }
         emitRegister(mem, value);
-        emitByte(mem, 10);
+        emitByte(mem, b'\n');
         return id;
     }
     if (kind == 61) {
@@ -1222,24 +1009,15 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         jump(mem, end);
         emitLabel(mem, end);
         let id = startInstruction(mem);
-        // LLVM: 'phi i32 [ '
-        emitText(mem, 112, 104, 105);
-        emitText(mem, 32, 105, 51);
-        emitText(mem, 50, 32, 91);
-        emitText(mem, 32, -1, -1);
+        mem[3] = copyBytes(mem, mem[3], b"phi i32 [ ");
         emitNumber(mem, shortcut);
-        // LLVM: ', '
-        emitText(mem, 44, 32, -1);
+        mem[3] = copyBytes(mem, mem[3], b", ");
         emitLabelRef(mem, lhsLabel);
-        // LLVM: ' ], [ '
-        emitText(mem, 32, 93, 44);
-        emitText(mem, 32, 91, 32);
+        mem[3] = copyBytes(mem, mem[3], b" ], [ ");
         emitRegister(mem, right);
-        // LLVM: ', '
-        emitText(mem, 44, 32, -1);
+        mem[3] = copyBytes(mem, mem[3], b", ");
         emitLabelRef(mem, rhsLabel);
-        // LLVM: ' ]\n'
-        emitText(mem, 32, 93, 10);
+        mem[3] = copyBytes(mem, mem[3], b" ]\n");
         mem[node + 4] = 270;
         return id;
     }
@@ -1248,120 +1026,57 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
     requireType(mem, second, 269);
     let id = startInstruction(mem);
     if (kind == 47) || (kind == 37) {
-        // LLVM: 'call i32 @sch.int.divide(i32 '
-        emitText(mem, 99, 97, 108);
-        emitText(mem, 108, 32, 105);
-        emitText(mem, 51, 50, 32);
-        emitText(mem, 64, 115, 99);
-        emitText(mem, 104, 46, 105);
-        emitText(mem, 110, 116, 46);
-        emitText(mem, 100, 105, 118);
-        emitText(mem, 105, 100, 101);
-        emitText(mem, 40, 105, 51);
-        emitText(mem, 50, 32, -1);
+        mem[3] = copyBytes(mem, mem[3], b"call i32 @sch.int.divide(i32 ");
         emitRegister(mem, left);
-        // LLVM: ', i32 '
-        emitText(mem, 44, 32, 105);
-        emitText(mem, 51, 50, 32);
+        mem[3] = copyBytes(mem, mem[3], b", i32 ");
         emitRegister(mem, right);
-        // LLVM: ', i1 '
-        emitText(mem, 44, 32, 105);
-        emitText(mem, 49, 32, -1);
+        mem[3] = copyBytes(mem, mem[3], b", i1 ");
         if (kind == 37) {
-            // LLVM: 'true)\n'
-            emitText(mem, 116, 114, 117);
-            emitText(mem, 101, 41, 10);
+            mem[3] = copyBytes(mem, mem[3], b"true)\n");
         } else {
-            // LLVM: 'false)\n'
-            emitText(mem, 102, 97, 108);
-            emitText(mem, 115, 101, 41);
-            emitText(mem, 10, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"false)\n");
         }
         return id;
     }
     if (precedence(kind) == 4) {
         if (kind == 282) {
-            // LLVM: 'icmp eq i32 '
-            emitText(mem, 105, 99, 109);
-            emitText(mem, 112, 32, 101);
-            emitText(mem, 113, 32, 105);
-            emitText(mem, 51, 50, 32);
+            mem[3] = copyBytes(mem, mem[3], b"icmp eq i32 ");
         }
         if (kind == 283) {
-            // LLVM: 'icmp ne i32 '
-            emitText(mem, 105, 99, 109);
-            emitText(mem, 112, 32, 110);
-            emitText(mem, 101, 32, 105);
-            emitText(mem, 51, 50, 32);
+            mem[3] = copyBytes(mem, mem[3], b"icmp ne i32 ");
         }
         if (kind == 60) {
-            // LLVM: 'icmp slt i32 '
-            emitText(mem, 105, 99, 109);
-            emitText(mem, 112, 32, 115);
-            emitText(mem, 108, 116, 32);
-            emitText(mem, 105, 51, 50);
-            emitText(mem, 32, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"icmp slt i32 ");
         }
         if (kind == 62) {
-            // LLVM: 'icmp sgt i32 '
-            emitText(mem, 105, 99, 109);
-            emitText(mem, 112, 32, 115);
-            emitText(mem, 103, 116, 32);
-            emitText(mem, 105, 51, 50);
-            emitText(mem, 32, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"icmp sgt i32 ");
         }
         if (kind == 277) {
-            // LLVM: 'icmp sle i32 '
-            emitText(mem, 105, 99, 109);
-            emitText(mem, 112, 32, 115);
-            emitText(mem, 108, 101, 32);
-            emitText(mem, 105, 51, 50);
-            emitText(mem, 32, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"icmp sle i32 ");
         }
         if (kind == 278) {
-            // LLVM: 'icmp sge i32 '
-            emitText(mem, 105, 99, 109);
-            emitText(mem, 112, 32, 115);
-            emitText(mem, 103, 101, 32);
-            emitText(mem, 105, 51, 50);
-            emitText(mem, 32, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"icmp sge i32 ");
         }
     } else {
         if (kind == 43) {
-            // LLVM: 'add i32 '
-            emitText(mem, 97, 100, 100);
-            emitText(mem, 32, 105, 51);
-            emitText(mem, 50, 32, -1);
+            mem[3] = copyBytes(mem, mem[3], b"add i32 ");
         }
         if (kind == 45) {
-            // LLVM: 'sub i32 '
-            emitText(mem, 115, 117, 98);
-            emitText(mem, 32, 105, 51);
-            emitText(mem, 50, 32, -1);
+            mem[3] = copyBytes(mem, mem[3], b"sub i32 ");
         }
         if (kind == 42) {
-            // LLVM: 'mul i32 '
-            emitText(mem, 109, 117, 108);
-            emitText(mem, 32, 105, 51);
-            emitText(mem, 50, 32, -1);
+            mem[3] = copyBytes(mem, mem[3], b"mul i32 ");
         }
     }
     emitRegister(mem, left);
-    // LLVM: ', '
-    emitText(mem, 44, 32, -1);
+    mem[3] = copyBytes(mem, mem[3], b", ");
     emitRegister(mem, right);
-    emitByte(mem, 10);
+    emitByte(mem, b'\n');
     if (precedence(kind) == 4) {
         let value = startInstruction(mem);
-        // LLVM: 'zext i1 '
-        emitText(mem, 122, 101, 120);
-        emitText(mem, 116, 32, 105);
-        emitText(mem, 49, 32, -1);
+        mem[3] = copyBytes(mem, mem[3], b"zext i1 ");
         emitRegister(mem, id);
-        // LLVM: ' to i32\n'
-        emitText(mem, 32, 116, 111);
-        emitText(mem, 32, 105, 51);
-        emitText(mem, 50, 10, -1);
+        mem[3] = copyBytes(mem, mem[3], b" to i32\n");
         mem[node + 4] = 270;
         return value;
     }
@@ -1403,27 +1118,11 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
             let capacity = bufferCapacity(mem, node);
             if capacity > 0 {
                 let pointer = mem[node + 4];
-                // LLVM: '  call void @sch.buffer.initialize(ptr '
-                emitText(mem, 32, 32, 99);
-                emitText(mem, 97, 108, 108);
-                emitText(mem, 32, 118, 111);
-                emitText(mem, 105, 100, 32);
-                emitText(mem, 64, 115, 99);
-                emitText(mem, 104, 46, 98);
-                emitText(mem, 117, 102, 102);
-                emitText(mem, 101, 114, 46);
-                emitText(mem, 105, 110, 105);
-                emitText(mem, 116, 105, 97);
-                emitText(mem, 108, 105, 122);
-                emitText(mem, 101, 40, 112);
-                emitText(mem, 116, 114, 32);
+                mem[3] = copyBytes(mem, mem[3], b"  call void @sch.buffer.initialize(ptr ");
                 emitRegister(mem, pointer);
-                // LLVM: ', i32 '
-                emitText(mem, 44, 32, 105);
-                emitText(mem, 51, 50, 32);
+                mem[3] = copyBytes(mem, mem[3], b", i32 ");
                 emitNumber(mem, capacity);
-                // LLVM: ')\n'
-                emitText(mem, 41, 10, -1);
+                mem[3] = copyBytes(mem, mem[3], b")\n");
                 bind(mem, token, 279, pointer, 0);
                 node = mem[node + 5];
                 continue;
@@ -1445,20 +1144,7 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
         if (kind == 1013) {
             if (mem[first] == 1004) && (mem[mem[first + 1]] == 281) {
                 if mem[first + 2] > 0 { reject(mem[token + 1], 6); }
-                // LLVM: '  call void @exit(i32 1)\n  unreachable\n'
-                emitText(mem, 32, 32, 99);
-                emitText(mem, 97, 108, 108);
-                emitText(mem, 32, 118, 111);
-                emitText(mem, 105, 100, 32);
-                emitText(mem, 64, 101, 120);
-                emitText(mem, 105, 116, 40);
-                emitText(mem, 105, 51, 50);
-                emitText(mem, 32, 49, 41);
-                emitText(mem, 10, 32, 32);
-                emitText(mem, 117, 110, 114);
-                emitText(mem, 101, 97, 99);
-                emitText(mem, 104, 97, 98);
-                emitText(mem, 108, 101, 10);
+                mem[3] = copyBytes(mem, mem[3], b"  call void @exit(i32 1)\n  unreachable\n");
                 falls = 0;
             } else {
                 emitExpression(mem, first, 0);
@@ -1468,13 +1154,9 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
             if (mem[9] == 0) { reject(mem[token + 1], 8); }
             let result = emitExpression(mem, first, 0);
             requireType(mem, first, mem[9]);
-            // LLVM: '  ret i32 '
-            emitText(mem, 32, 32, 114);
-            emitText(mem, 101, 116, 32);
-            emitText(mem, 105, 51, 50);
-            emitText(mem, 32, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"  ret i32 ");
             emitRegister(mem, result);
-            emitByte(mem, 10);
+            emitByte(mem, b'\n');
             falls = 0;
         }
         if (kind == 265) || (kind == 266) {
@@ -1533,18 +1215,9 @@ let emitEntry = function(mem: Buffer, base: Integer32, end: Integer32, mainFlag:
     mem[6] = 524288;
     mem[13] = base;
     emitLabel(mem, 0);
-    // LLVM: '  %slots = alloca i32, i32 '
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 108, 111);
-    emitText(mem, 116, 115, 32);
-    emitText(mem, 61, 32, 97);
-    emitText(mem, 108, 108, 111);
-    emitText(mem, 99, 97, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 51, 50, 32);
+    mem[3] = copyBytes(mem, mem[3], b"  %slots = alloca i32, i32 ");
     emitNumber(mem, end - base);
-    emitByte(mem, 10);
+    emitByte(mem, b'\n');
     let slot: *Integer32 = base;
     let top: *Integer32 = mem[7];
     while slot < end {
@@ -1560,15 +1233,9 @@ let emitEntry = function(mem: Buffer, base: Integer32, end: Integer32, mainFlag:
             let capacity = bufferCapacity(mem, slot);
             if capacity > 0 {
                 mem[slot + 4] = startInstruction(mem);
-                // LLVM: 'alloca i32, i32 '
-                emitText(mem, 97, 108, 108);
-                emitText(mem, 111, 99, 97);
-                emitText(mem, 32, 105, 51);
-                emitText(mem, 50, 44, 32);
-                emitText(mem, 105, 51, 50);
-                emitText(mem, 32, -1, -1);
+                mem[3] = copyBytes(mem, mem[3], b"alloca i32, i32 ");
                 emitNumber(mem, capacity + 1);
-                emitByte(mem, 10);
+                emitByte(mem, b'\n');
             }
         }
         slot = slot + 6;
@@ -1579,34 +1246,22 @@ let emitEntry = function(mem: Buffer, base: Integer32, end: Integer32, mainFlag:
 let emitFunction = function(mem: Buffer, node: Integer32, base: Integer32): Integer32 {
     mem[8] = node;
     mem[9] = mem[node + 3];
-    // LLVM: 'define internal i32 @f'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 64);
-    emitText(mem, 102, -1, -1);
+    mem[3] = copyBytes(mem, mem[3], b"define internal i32 @f");
     emitNumber(mem, node);
-    emitByte(mem, 40);
+    emitByte(mem, b'(');
     let parameter: *Integer32 = mem[node + 2];
     let index: *Integer32 = 0;
     while parameter > 0 {
         if index > 0 {
-            // LLVM: ', '
-            emitText(mem, 44, 32, -1);
+            mem[3] = copyBytes(mem, mem[3], b", ");
         }
         emitValueType(mem, mem[parameter + 2]);
-        // LLVM: '%a'
-        emitText(mem, 37, 97, -1);
+        mem[3] = copyBytes(mem, mem[3], b"%a");
         emitNumber(mem, index);
         index = index + 1;
         parameter = mem[parameter + 5];
     }
-    // LLVM: ') {\n'
-    emitText(mem, 41, 32, 123);
-    emitText(mem, 10, -1, -1);
+    mem[3] = copyBytes(mem, mem[3], b") {\n");
     emitEntry(mem, base, node + 6, false);
     parameter = mem[node + 2];
     index = 0;
@@ -1617,35 +1272,16 @@ let emitFunction = function(mem: Buffer, node: Integer32, base: Integer32): Inte
         let address: *Integer32 = 0;
         if (code == 279) {
             address = startInstruction(mem);
-            // LLVM: 'getelementptr i32, ptr %a'
-            emitText(mem, 103, 101, 116);
-            emitText(mem, 101, 108, 101);
-            emitText(mem, 109, 101, 110);
-            emitText(mem, 116, 112, 116);
-            emitText(mem, 114, 32, 105);
-            emitText(mem, 51, 50, 44);
-            emitText(mem, 32, 112, 116);
-            emitText(mem, 114, 32, 37);
-            emitText(mem, 97, -1, -1);
+            mem[3] = copyBytes(mem, mem[3], b"getelementptr i32, ptr %a");
             emitNumber(mem, index);
-            // LLVM: ', i32 0\n'
-            emitText(mem, 44, 32, 105);
-            emitText(mem, 51, 50, 32);
-            emitText(mem, 48, 10, -1);
+            mem[3] = copyBytes(mem, mem[3], b", i32 0\n");
         } else {
             address = emitSlot(mem, parameter);
-            // LLVM: '  store i32 %a'
-            emitText(mem, 32, 32, 115);
-            emitText(mem, 116, 111, 114);
-            emitText(mem, 101, 32, 105);
-            emitText(mem, 51, 50, 32);
-            emitText(mem, 37, 97, -1);
+            mem[3] = copyBytes(mem, mem[3], b"  store i32 %a");
             emitNumber(mem, index);
-            // LLVM: ', ptr '
-            emitText(mem, 44, 32, 112);
-            emitText(mem, 116, 114, 32);
+            mem[3] = copyBytes(mem, mem[3], b", ptr ");
             emitRegister(mem, address);
-            emitByte(mem, 10);
+            emitByte(mem, b'\n');
         }
         bind(mem, token, code, address, 0);
         index = index + 1;
@@ -1653,1164 +1289,118 @@ let emitFunction = function(mem: Buffer, node: Integer32, base: Integer32): Inte
     }
     let body = mem[node + 4];
     if emitStatements(mem, mem[body + 2], 0, 0, false) { reject(mem[mem[node + 1] + 1], 8); }
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
     return 0;
 };
 
 let emitRuntime = function(mem: Buffer): Integer32 {
-    // LLVM: 'define internal i32 @sch.int.divide(i32 %left, i32 %right, i1 %remainder) {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 64);
-    emitText(mem, 115, 99, 104);
-    emitText(mem, 46, 105, 110);
-    emitText(mem, 116, 46, 100);
-    emitText(mem, 105, 118, 105);
-    emitText(mem, 100, 101, 40);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 108);
-    emitText(mem, 101, 102, 116);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 114, 105);
-    emitText(mem, 103, 104, 116);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 49, 32, 37);
-    emitText(mem, 114, 101, 109);
-    emitText(mem, 97, 105, 110);
-    emitText(mem, 100, 101, 114);
-    emitText(mem, 41, 32, 123);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %zero = icmp eq i32 %right, 0\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 122, 101, 114);
-    emitText(mem, 111, 32, 61);
-    emitText(mem, 32, 105, 99);
-    emitText(mem, 109, 112, 32);
-    emitText(mem, 101, 113, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 114);
-    emitText(mem, 105, 103, 104);
-    emitText(mem, 116, 44, 32);
-    emitText(mem, 48, 10, -1);
-    // LLVM: '  br i1 %zero, label %failure, label %calculate\n'
-    emitText(mem, 32, 32, 98);
-    emitText(mem, 114, 32, 105);
-    emitText(mem, 49, 32, 37);
-    emitText(mem, 122, 101, 114);
-    emitText(mem, 111, 44, 32);
-    emitText(mem, 108, 97, 98);
-    emitText(mem, 101, 108, 32);
-    emitText(mem, 37, 102, 97);
-    emitText(mem, 105, 108, 117);
-    emitText(mem, 114, 101, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 99);
-    emitText(mem, 97, 108, 99);
-    emitText(mem, 117, 108, 97);
-    emitText(mem, 116, 101, 10);
-    // LLVM: 'failure:\n'
-    emitText(mem, 102, 97, 105);
-    emitText(mem, 108, 117, 114);
-    emitText(mem, 101, 58, 10);
-    // LLVM: '  call void @exit(i32 1)\n'
-    emitText(mem, 32, 32, 99);
-    emitText(mem, 97, 108, 108);
-    emitText(mem, 32, 118, 111);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 64, 101, 120);
-    emitText(mem, 105, 116, 40);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 49, 41);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  unreachable\n'
-    emitText(mem, 32, 32, 117);
-    emitText(mem, 110, 114, 101);
-    emitText(mem, 97, 99, 104);
-    emitText(mem, 97, 98, 108);
-    emitText(mem, 101, 10, -1);
-    // LLVM: 'calculate:\n'
-    emitText(mem, 99, 97, 108);
-    emitText(mem, 99, 117, 108);
-    emitText(mem, 97, 116, 101);
-    emitText(mem, 58, 10, -1);
-    // LLVM: '  %lhs = sext i32 %left to i64\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 108, 104, 115);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 115, 101, 120);
-    emitText(mem, 116, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 108, 101);
-    emitText(mem, 102, 116, 32);
-    emitText(mem, 116, 111, 32);
-    emitText(mem, 105, 54, 52);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %rhs = sext i32 %right to i64\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 114, 104, 115);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 115, 101, 120);
-    emitText(mem, 116, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 114, 105);
-    emitText(mem, 103, 104, 116);
-    emitText(mem, 32, 116, 111);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 10, -1);
-    // LLVM: '  %quotient = sdiv i64 %lhs, %rhs\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 113, 117, 111);
-    emitText(mem, 116, 105, 101);
-    emitText(mem, 110, 116, 32);
-    emitText(mem, 61, 32, 115);
-    emitText(mem, 100, 105, 118);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 32, 37);
-    emitText(mem, 108, 104, 115);
-    emitText(mem, 44, 32, 37);
-    emitText(mem, 114, 104, 115);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %rest = srem i64 %lhs, %rhs\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 114, 101, 115);
-    emitText(mem, 116, 32, 61);
-    emitText(mem, 32, 115, 114);
-    emitText(mem, 101, 109, 32);
-    emitText(mem, 105, 54, 52);
-    emitText(mem, 32, 37, 108);
-    emitText(mem, 104, 115, 44);
-    emitText(mem, 32, 37, 114);
-    emitText(mem, 104, 115, 10);
-    // LLVM: '  %result = select i1 %remainder, i64 %rest, i64 %quotient\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 114, 101, 115);
-    emitText(mem, 117, 108, 116);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 115, 101, 108);
-    emitText(mem, 101, 99, 116);
-    emitText(mem, 32, 105, 49);
-    emitText(mem, 32, 37, 114);
-    emitText(mem, 101, 109, 97);
-    emitText(mem, 105, 110, 100);
-    emitText(mem, 101, 114, 44);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 32, 37);
-    emitText(mem, 114, 101, 115);
-    emitText(mem, 116, 44, 32);
-    emitText(mem, 105, 54, 52);
-    emitText(mem, 32, 37, 113);
-    emitText(mem, 117, 111, 116);
-    emitText(mem, 105, 101, 110);
-    emitText(mem, 116, 10, -1);
-    // LLVM: '  %value = trunc i64 %result to i32\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 117, 101, 32);
-    emitText(mem, 61, 32, 116);
-    emitText(mem, 114, 117, 110);
-    emitText(mem, 99, 32, 105);
-    emitText(mem, 54, 52, 32);
-    emitText(mem, 37, 114, 101);
-    emitText(mem, 115, 117, 108);
-    emitText(mem, 116, 32, 116);
-    emitText(mem, 111, 32, 105);
-    emitText(mem, 51, 50, 10);
-    // LLVM: '  ret i32 %value\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 118);
-    emitText(mem, 97, 108, 117);
-    emitText(mem, 101, 10, -1);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
-    // LLVM: 'define internal ptr @sch.buffer.range(ptr %base, i32 %index, i32 %length) {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 112, 116);
-    emitText(mem, 114, 32, 64);
-    emitText(mem, 115, 99, 104);
-    emitText(mem, 46, 98, 117);
-    emitText(mem, 102, 102, 101);
-    emitText(mem, 114, 46, 114);
-    emitText(mem, 97, 110, 103);
-    emitText(mem, 101, 40, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 98, 97);
-    emitText(mem, 115, 101, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 105, 110, 100);
-    emitText(mem, 101, 120, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 108, 101, 110);
-    emitText(mem, 103, 116, 104);
-    emitText(mem, 41, 32, 123);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %size = load i32, ptr %base\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 105, 122);
-    emitText(mem, 101, 32, 61);
-    emitText(mem, 32, 108, 111);
-    emitText(mem, 97, 100, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 44, 32, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 98, 97);
-    emitText(mem, 115, 101, 10);
-    // LLVM: '  %start_ok = icmp ule i32 %index, %size\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 116, 97);
-    emitText(mem, 114, 116, 95);
-    emitText(mem, 111, 107, 32);
-    emitText(mem, 61, 32, 105);
-    emitText(mem, 99, 109, 112);
-    emitText(mem, 32, 117, 108);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 105, 110);
-    emitText(mem, 100, 101, 120);
-    emitText(mem, 44, 32, 37);
-    emitText(mem, 115, 105, 122);
-    emitText(mem, 101, 10, -1);
-    // LLVM: '  %available = sub i32 %size, %index\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 97, 118, 97);
-    emitText(mem, 105, 108, 97);
-    emitText(mem, 98, 108, 101);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 115, 117, 98);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 115, 105, 122);
-    emitText(mem, 101, 44, 32);
-    emitText(mem, 37, 105, 110);
-    emitText(mem, 100, 101, 120);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %length_ok = icmp ule i32 %length, %available\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 108, 101, 110);
-    emitText(mem, 103, 116, 104);
-    emitText(mem, 95, 111, 107);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 105, 99, 109);
-    emitText(mem, 112, 32, 117);
-    emitText(mem, 108, 101, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 108);
-    emitText(mem, 101, 110, 103);
-    emitText(mem, 116, 104, 44);
-    emitText(mem, 32, 37, 97);
-    emitText(mem, 118, 97, 105);
-    emitText(mem, 108, 97, 98);
-    emitText(mem, 108, 101, 10);
-    // LLVM: '  %valid = and i1 %start_ok, %length_ok\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 61, 32, 97);
-    emitText(mem, 110, 100, 32);
-    emitText(mem, 105, 49, 32);
-    emitText(mem, 37, 115, 116);
-    emitText(mem, 97, 114, 116);
-    emitText(mem, 95, 111, 107);
-    emitText(mem, 44, 32, 37);
-    emitText(mem, 108, 101, 110);
-    emitText(mem, 103, 116, 104);
-    emitText(mem, 95, 111, 107);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  br i1 %valid, label %access, label %failure\n'
-    emitText(mem, 32, 32, 98);
-    emitText(mem, 114, 32, 105);
-    emitText(mem, 49, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 105, 100, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 97);
-    emitText(mem, 99, 99, 101);
-    emitText(mem, 115, 115, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 102);
-    emitText(mem, 97, 105, 108);
-    emitText(mem, 117, 114, 101);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'access:\n'
-    emitText(mem, 97, 99, 99);
-    emitText(mem, 101, 115, 115);
-    emitText(mem, 58, 10, -1);
-    // LLVM: '  %offset = add i32 %index, 1\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 111, 102, 102);
-    emitText(mem, 115, 101, 116);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 97, 100, 100);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 105, 110, 100);
-    emitText(mem, 101, 120, 44);
-    emitText(mem, 32, 49, 10);
-    // LLVM: '  %address = getelementptr inbounds i32, ptr %base, i32 %offset\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 97, 100, 100);
-    emitText(mem, 114, 101, 115);
-    emitText(mem, 115, 32, 61);
-    emitText(mem, 32, 103, 101);
-    emitText(mem, 116, 101, 108);
-    emitText(mem, 101, 109, 101);
-    emitText(mem, 110, 116, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 105, 110, 98);
-    emitText(mem, 111, 117, 110);
-    emitText(mem, 100, 115, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 44, 32, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 98, 97);
-    emitText(mem, 115, 101, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 111, 102, 102);
-    emitText(mem, 115, 101, 116);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  ret ptr %address\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 32, 37, 97);
-    emitText(mem, 100, 100, 114);
-    emitText(mem, 101, 115, 115);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'failure:\n'
-    emitText(mem, 102, 97, 105);
-    emitText(mem, 108, 117, 114);
-    emitText(mem, 101, 58, 10);
-    // LLVM: '  call void @exit(i32 1)\n'
-    emitText(mem, 32, 32, 99);
-    emitText(mem, 97, 108, 108);
-    emitText(mem, 32, 118, 111);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 64, 101, 120);
-    emitText(mem, 105, 116, 40);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 49, 41);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  unreachable\n'
-    emitText(mem, 32, 32, 117);
-    emitText(mem, 110, 114, 101);
-    emitText(mem, 97, 99, 104);
-    emitText(mem, 97, 98, 108);
-    emitText(mem, 101, 10, -1);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
-    // LLVM: 'declare void @exit(i32) noreturn\n'
-    emitText(mem, 100, 101, 99);
-    emitText(mem, 108, 97, 114);
-    emitText(mem, 101, 32, 118);
-    emitText(mem, 111, 105, 100);
-    emitText(mem, 32, 64, 101);
-    emitText(mem, 120, 105, 116);
-    emitText(mem, 40, 105, 51);
-    emitText(mem, 50, 41, 32);
-    emitText(mem, 110, 111, 114);
-    emitText(mem, 101, 116, 117);
-    emitText(mem, 114, 110, 10);
-    // LLVM: 'declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)\n'
-    emitText(mem, 100, 101, 99);
-    emitText(mem, 108, 97, 114);
-    emitText(mem, 101, 32, 118);
-    emitText(mem, 111, 105, 100);
-    emitText(mem, 32, 64, 108);
-    emitText(mem, 108, 118, 109);
-    emitText(mem, 46, 109, 101);
-    emitText(mem, 109, 115, 101);
-    emitText(mem, 116, 46, 112);
-    emitText(mem, 48, 46, 105);
-    emitText(mem, 54, 52, 40);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 56, 44, 32);
-    emitText(mem, 105, 54, 52);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 49, 41, 10);
-    // LLVM: 'define internal ptr @sch.buffer.address(ptr %base, i32 %index) {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 112, 116);
-    emitText(mem, 114, 32, 64);
-    emitText(mem, 115, 99, 104);
-    emitText(mem, 46, 98, 117);
-    emitText(mem, 102, 102, 101);
-    emitText(mem, 114, 46, 97);
-    emitText(mem, 100, 100, 114);
-    emitText(mem, 101, 115, 115);
-    emitText(mem, 40, 112, 116);
-    emitText(mem, 114, 32, 37);
-    emitText(mem, 98, 97, 115);
-    emitText(mem, 101, 44, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 105);
-    emitText(mem, 110, 100, 101);
-    emitText(mem, 120, 41, 32);
-    emitText(mem, 123, 10, -1);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %size = load i32, ptr %base\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 105, 122);
-    emitText(mem, 101, 32, 61);
-    emitText(mem, 32, 108, 111);
-    emitText(mem, 97, 100, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 44, 32, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 98, 97);
-    emitText(mem, 115, 101, 10);
-    // LLVM: '  %valid = icmp ult i32 %index, %size\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 61, 32, 105);
-    emitText(mem, 99, 109, 112);
-    emitText(mem, 32, 117, 108);
-    emitText(mem, 116, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 105, 110);
-    emitText(mem, 100, 101, 120);
-    emitText(mem, 44, 32, 37);
-    emitText(mem, 115, 105, 122);
-    emitText(mem, 101, 10, -1);
-    // LLVM: '  br i1 %valid, label %success, label %failure\n'
-    emitText(mem, 32, 32, 98);
-    emitText(mem, 114, 32, 105);
-    emitText(mem, 49, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 105, 100, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 117, 99, 99);
-    emitText(mem, 101, 115, 115);
-    emitText(mem, 44, 32, 108);
-    emitText(mem, 97, 98, 101);
-    emitText(mem, 108, 32, 37);
-    emitText(mem, 102, 97, 105);
-    emitText(mem, 108, 117, 114);
-    emitText(mem, 101, 10, -1);
-    // LLVM: 'success:\n'
-    emitText(mem, 115, 117, 99);
-    emitText(mem, 99, 101, 115);
-    emitText(mem, 115, 58, 10);
-    // LLVM: '  %offset = add i32 %index, 1\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 111, 102, 102);
-    emitText(mem, 115, 101, 116);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 97, 100, 100);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 105, 110, 100);
-    emitText(mem, 101, 120, 44);
-    emitText(mem, 32, 49, 10);
-    // LLVM: '  %address = getelementptr inbounds i32, ptr %base, i32 %offset\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 97, 100, 100);
-    emitText(mem, 114, 101, 115);
-    emitText(mem, 115, 32, 61);
-    emitText(mem, 32, 103, 101);
-    emitText(mem, 116, 101, 108);
-    emitText(mem, 101, 109, 101);
-    emitText(mem, 110, 116, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 105, 110, 98);
-    emitText(mem, 111, 117, 110);
-    emitText(mem, 100, 115, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 44, 32, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 98, 97);
-    emitText(mem, 115, 101, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 111, 102, 102);
-    emitText(mem, 115, 101, 116);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  ret ptr %address\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 32, 37, 97);
-    emitText(mem, 100, 100, 114);
-    emitText(mem, 101, 115, 115);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'failure:\n'
-    emitText(mem, 102, 97, 105);
-    emitText(mem, 108, 117, 114);
-    emitText(mem, 101, 58, 10);
-    // LLVM: '  call void @exit(i32 1)\n'
-    emitText(mem, 32, 32, 99);
-    emitText(mem, 97, 108, 108);
-    emitText(mem, 32, 118, 111);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 64, 101, 120);
-    emitText(mem, 105, 116, 40);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 49, 41);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  unreachable\n'
-    emitText(mem, 32, 32, 117);
-    emitText(mem, 110, 114, 101);
-    emitText(mem, 97, 99, 104);
-    emitText(mem, 97, 98, 108);
-    emitText(mem, 101, 10, -1);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
-    // LLVM: 'define internal void @sch.buffer.initialize(ptr %base, i32 %size) {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 118, 111);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 64, 115, 99);
-    emitText(mem, 104, 46, 98);
-    emitText(mem, 117, 102, 102);
-    emitText(mem, 101, 114, 46);
-    emitText(mem, 105, 110, 105);
-    emitText(mem, 116, 105, 97);
-    emitText(mem, 108, 105, 122);
-    emitText(mem, 101, 40, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 98, 97);
-    emitText(mem, 115, 101, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 115, 105, 122);
-    emitText(mem, 101, 41, 32);
-    emitText(mem, 123, 10, -1);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  store i32 %size, ptr %base\n'
-    emitText(mem, 32, 32, 115);
-    emitText(mem, 116, 111, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 115, 105);
-    emitText(mem, 122, 101, 44);
-    emitText(mem, 32, 112, 116);
-    emitText(mem, 114, 32, 37);
-    emitText(mem, 98, 97, 115);
-    emitText(mem, 101, 10, -1);
-    // LLVM: '  %data = getelementptr inbounds i32, ptr %base, i32 1\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 100, 97, 116);
-    emitText(mem, 97, 32, 61);
-    emitText(mem, 32, 103, 101);
-    emitText(mem, 116, 101, 108);
-    emitText(mem, 101, 109, 101);
-    emitText(mem, 110, 116, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 105, 110, 98);
-    emitText(mem, 111, 117, 110);
-    emitText(mem, 100, 115, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 44, 32, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 98, 97);
-    emitText(mem, 115, 101, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 49);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %bytes = mul i32 %size, 4\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 98, 121, 116);
-    emitText(mem, 101, 115, 32);
-    emitText(mem, 61, 32, 109);
-    emitText(mem, 117, 108, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 105, 122, 101);
-    emitText(mem, 44, 32, 52);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %length = zext i32 %bytes to i64\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 108, 101, 110);
-    emitText(mem, 103, 116, 104);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 122, 101, 120);
-    emitText(mem, 116, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 98, 121);
-    emitText(mem, 116, 101, 115);
-    emitText(mem, 32, 116, 111);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 10, -1);
-    // LLVM: '  call void @llvm.memset.p0.i64(ptr %data, i8 0, i64 %length, i1 false)\n'
-    emitText(mem, 32, 32, 99);
-    emitText(mem, 97, 108, 108);
-    emitText(mem, 32, 118, 111);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 64, 108, 108);
-    emitText(mem, 118, 109, 46);
-    emitText(mem, 109, 101, 109);
-    emitText(mem, 115, 101, 116);
-    emitText(mem, 46, 112, 48);
-    emitText(mem, 46, 105, 54);
-    emitText(mem, 52, 40, 112);
-    emitText(mem, 116, 114, 32);
-    emitText(mem, 37, 100, 97);
-    emitText(mem, 116, 97, 44);
-    emitText(mem, 32, 105, 56);
-    emitText(mem, 32, 48, 44);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 32, 37);
-    emitText(mem, 108, 101, 110);
-    emitText(mem, 103, 116, 104);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 49, 32, 102);
-    emitText(mem, 97, 108, 115);
-    emitText(mem, 101, 41, 10);
-    // LLVM: '  ret void\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 118, 111, 105);
-    emitText(mem, 100, 10, -1);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
-    // LLVM: 'declare i64 @read(i32, ptr, i64)\n'
-    emitText(mem, 100, 101, 99);
-    emitText(mem, 108, 97, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 54, 52, 32);
-    emitText(mem, 64, 114, 101);
-    emitText(mem, 97, 100, 40);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 44, 32, 112);
-    emitText(mem, 116, 114, 44);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 41, 10);
-    // LLVM: 'declare i64 @write(i32, ptr, i64)\n'
-    emitText(mem, 100, 101, 99);
-    emitText(mem, 108, 97, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 54, 52, 32);
-    emitText(mem, 64, 119, 114);
-    emitText(mem, 105, 116, 101);
-    emitText(mem, 40, 105, 51);
-    emitText(mem, 50, 44, 32);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 54, 52, 41);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'declare i32 @fflush(ptr)\n'
-    emitText(mem, 100, 101, 99);
-    emitText(mem, 108, 97, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 64, 102, 102);
-    emitText(mem, 108, 117, 115);
-    emitText(mem, 104, 40, 112);
-    emitText(mem, 116, 114, 41);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '\n'
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'define internal i32 @sch.io.readByte() {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 64);
-    emitText(mem, 115, 99, 104);
-    emitText(mem, 46, 105, 111);
-    emitText(mem, 46, 114, 101);
-    emitText(mem, 97, 100, 66);
-    emitText(mem, 121, 116, 101);
-    emitText(mem, 40, 41, 32);
-    emitText(mem, 123, 10, -1);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %storage = alloca i8\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 116, 111);
-    emitText(mem, 114, 97, 103);
-    emitText(mem, 101, 32, 61);
-    emitText(mem, 32, 97, 108);
-    emitText(mem, 108, 111, 99);
-    emitText(mem, 97, 32, 105);
-    emitText(mem, 56, 10, -1);
-    // LLVM: '  %count = call i64 @read(i32 0, ptr %storage, i64 1)\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 99, 111, 117);
-    emitText(mem, 110, 116, 32);
-    emitText(mem, 61, 32, 99);
-    emitText(mem, 97, 108, 108);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 32, 64);
-    emitText(mem, 114, 101, 97);
-    emitText(mem, 100, 40, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 48, 44, 32);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 116, 111, 114);
-    emitText(mem, 97, 103, 101);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 54, 52, 32);
-    emitText(mem, 49, 41, 10);
-    // LLVM: '  %read = icmp eq i64 %count, 1\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 114, 101, 97);
-    emitText(mem, 100, 32, 61);
-    emitText(mem, 32, 105, 99);
-    emitText(mem, 109, 112, 32);
-    emitText(mem, 101, 113, 32);
-    emitText(mem, 105, 54, 52);
-    emitText(mem, 32, 37, 99);
-    emitText(mem, 111, 117, 110);
-    emitText(mem, 116, 44, 32);
-    emitText(mem, 49, 10, -1);
-    // LLVM: '  br i1 %read, label %success, label %no_byte\n'
-    emitText(mem, 32, 32, 98);
-    emitText(mem, 114, 32, 105);
-    emitText(mem, 49, 32, 37);
-    emitText(mem, 114, 101, 97);
-    emitText(mem, 100, 44, 32);
-    emitText(mem, 108, 97, 98);
-    emitText(mem, 101, 108, 32);
-    emitText(mem, 37, 115, 117);
-    emitText(mem, 99, 99, 101);
-    emitText(mem, 115, 115, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 110);
-    emitText(mem, 111, 95, 98);
-    emitText(mem, 121, 116, 101);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'success:\n'
-    emitText(mem, 115, 117, 99);
-    emitText(mem, 99, 101, 115);
-    emitText(mem, 115, 58, 10);
-    // LLVM: '  %byte = load i8, ptr %storage\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 98, 121, 116);
-    emitText(mem, 101, 32, 61);
-    emitText(mem, 32, 108, 111);
-    emitText(mem, 97, 100, 32);
-    emitText(mem, 105, 56, 44);
-    emitText(mem, 32, 112, 116);
-    emitText(mem, 114, 32, 37);
-    emitText(mem, 115, 116, 111);
-    emitText(mem, 114, 97, 103);
-    emitText(mem, 101, 10, -1);
-    // LLVM: '  %value = zext i8 %byte to i32\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 117, 101, 32);
-    emitText(mem, 61, 32, 122);
-    emitText(mem, 101, 120, 116);
-    emitText(mem, 32, 105, 56);
-    emitText(mem, 32, 37, 98);
-    emitText(mem, 121, 116, 101);
-    emitText(mem, 32, 116, 111);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 10, -1);
-    // LLVM: '  ret i32 %value\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 118);
-    emitText(mem, 97, 108, 117);
-    emitText(mem, 101, 10, -1);
-    // LLVM: 'no_byte:\n'
-    emitText(mem, 110, 111, 95);
-    emitText(mem, 98, 121, 116);
-    emitText(mem, 101, 58, 10);
-    // LLVM: '  %eof = icmp eq i64 %count, 0\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 101, 111, 102);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 105, 99, 109);
-    emitText(mem, 112, 32, 101);
-    emitText(mem, 113, 32, 105);
-    emitText(mem, 54, 52, 32);
-    emitText(mem, 37, 99, 111);
-    emitText(mem, 117, 110, 116);
-    emitText(mem, 44, 32, 48);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %status = select i1 %eof, i32 -1, i32 -2\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 116, 97);
-    emitText(mem, 116, 117, 115);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 115, 101, 108);
-    emitText(mem, 101, 99, 116);
-    emitText(mem, 32, 105, 49);
-    emitText(mem, 32, 37, 101);
-    emitText(mem, 111, 102, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 45);
-    emitText(mem, 49, 44, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 45, 50);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  ret i32 %status\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 116, 97, 116);
-    emitText(mem, 117, 115, 10);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
-    // LLVM: '\n'
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'define internal i32 @sch.io.write(i32 %fd, i32 %value) {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 64);
-    emitText(mem, 115, 99, 104);
-    emitText(mem, 46, 105, 111);
-    emitText(mem, 46, 119, 114);
-    emitText(mem, 105, 116, 101);
-    emitText(mem, 40, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 102, 100, 44);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 117, 101, 41);
-    emitText(mem, 32, 123, 10);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %valid = icmp ult i32 %value, 256\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 105, 100, 32);
-    emitText(mem, 61, 32, 105);
-    emitText(mem, 99, 109, 112);
-    emitText(mem, 32, 117, 108);
-    emitText(mem, 116, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 118, 97);
-    emitText(mem, 108, 117, 101);
-    emitText(mem, 44, 32, 50);
-    emitText(mem, 53, 54, 10);
-    // LLVM: '  br i1 %valid, label %flush, label %failure\n'
-    emitText(mem, 32, 32, 98);
-    emitText(mem, 114, 32, 105);
-    emitText(mem, 49, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 105, 100, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 102);
-    emitText(mem, 108, 117, 115);
-    emitText(mem, 104, 44, 32);
-    emitText(mem, 108, 97, 98);
-    emitText(mem, 101, 108, 32);
-    emitText(mem, 37, 102, 97);
-    emitText(mem, 105, 108, 117);
-    emitText(mem, 114, 101, 10);
-    // LLVM: 'flush:\n'
-    emitText(mem, 102, 108, 117);
-    emitText(mem, 115, 104, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %flushed = call i32 @fflush(ptr null)\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 102, 108, 117);
-    emitText(mem, 115, 104, 101);
-    emitText(mem, 100, 32, 61);
-    emitText(mem, 32, 99, 97);
-    emitText(mem, 108, 108, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 64, 102);
-    emitText(mem, 102, 108, 117);
-    emitText(mem, 115, 104, 40);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 32, 110, 117);
-    emitText(mem, 108, 108, 41);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %ready = icmp eq i32 %flushed, 0\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 114, 101, 97);
-    emitText(mem, 100, 121, 32);
-    emitText(mem, 61, 32, 105);
-    emitText(mem, 99, 109, 112);
-    emitText(mem, 32, 101, 113);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 102, 108, 117);
-    emitText(mem, 115, 104, 101);
-    emitText(mem, 100, 44, 32);
-    emitText(mem, 48, 10, -1);
-    // LLVM: '  br i1 %ready, label %output, label %failure\n'
-    emitText(mem, 32, 32, 98);
-    emitText(mem, 114, 32, 105);
-    emitText(mem, 49, 32, 37);
-    emitText(mem, 114, 101, 97);
-    emitText(mem, 100, 121, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 111);
-    emitText(mem, 117, 116, 112);
-    emitText(mem, 117, 116, 44);
-    emitText(mem, 32, 108, 97);
-    emitText(mem, 98, 101, 108);
-    emitText(mem, 32, 37, 102);
-    emitText(mem, 97, 105, 108);
-    emitText(mem, 117, 114, 101);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'output:\n'
-    emitText(mem, 111, 117, 116);
-    emitText(mem, 112, 117, 116);
-    emitText(mem, 58, 10, -1);
-    // LLVM: '  %storage = alloca i8\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 116, 111);
-    emitText(mem, 114, 97, 103);
-    emitText(mem, 101, 32, 61);
-    emitText(mem, 32, 97, 108);
-    emitText(mem, 108, 111, 99);
-    emitText(mem, 97, 32, 105);
-    emitText(mem, 56, 10, -1);
-    // LLVM: '  %byte = trunc i32 %value to i8\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 98, 121, 116);
-    emitText(mem, 101, 32, 61);
-    emitText(mem, 32, 116, 114);
-    emitText(mem, 117, 110, 99);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 117, 101, 32);
-    emitText(mem, 116, 111, 32);
-    emitText(mem, 105, 56, 10);
-    // LLVM: '  store i8 %byte, ptr %storage\n'
-    emitText(mem, 32, 32, 115);
-    emitText(mem, 116, 111, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 56, 32, 37);
-    emitText(mem, 98, 121, 116);
-    emitText(mem, 101, 44, 32);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 116, 111, 114);
-    emitText(mem, 97, 103, 101);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %count = call i64 @write(i32 %fd, ptr %storage, i64 1)\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 99, 111, 117);
-    emitText(mem, 110, 116, 32);
-    emitText(mem, 61, 32, 99);
-    emitText(mem, 97, 108, 108);
-    emitText(mem, 32, 105, 54);
-    emitText(mem, 52, 32, 64);
-    emitText(mem, 119, 114, 105);
-    emitText(mem, 116, 101, 40);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 102);
-    emitText(mem, 100, 44, 32);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 116, 111, 114);
-    emitText(mem, 97, 103, 101);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 54, 52, 32);
-    emitText(mem, 49, 41, 10);
-    // LLVM: '  %written = icmp eq i64 %count, 1\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 119, 114, 105);
-    emitText(mem, 116, 116, 101);
-    emitText(mem, 110, 32, 61);
-    emitText(mem, 32, 105, 99);
-    emitText(mem, 109, 112, 32);
-    emitText(mem, 101, 113, 32);
-    emitText(mem, 105, 54, 52);
-    emitText(mem, 32, 37, 99);
-    emitText(mem, 111, 117, 110);
-    emitText(mem, 116, 44, 32);
-    emitText(mem, 49, 10, -1);
-    // LLVM: '  %status = select i1 %written, i32 0, i32 -2\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 116, 97);
-    emitText(mem, 116, 117, 115);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 115, 101, 108);
-    emitText(mem, 101, 99, 116);
-    emitText(mem, 32, 105, 49);
-    emitText(mem, 32, 37, 119);
-    emitText(mem, 114, 105, 116);
-    emitText(mem, 116, 101, 110);
-    emitText(mem, 44, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 48, 44, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 45, 50);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  ret i32 %status\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 116, 97, 116);
-    emitText(mem, 117, 115, 10);
-    // LLVM: 'failure:\n'
-    emitText(mem, 102, 97, 105);
-    emitText(mem, 108, 117, 114);
-    emitText(mem, 101, 58, 10);
-    // LLVM: '  ret i32 -2\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 45, 50);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
-    // LLVM: '\n'
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'define internal i32 @sch.io.writeByte(i32 %value) {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 64);
-    emitText(mem, 115, 99, 104);
-    emitText(mem, 46, 105, 111);
-    emitText(mem, 46, 119, 114);
-    emitText(mem, 105, 116, 101);
-    emitText(mem, 66, 121, 116);
-    emitText(mem, 101, 40, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 37, 118, 97);
-    emitText(mem, 108, 117, 101);
-    emitText(mem, 41, 32, 123);
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %status = call i32 @sch.io.write(i32 1, i32 %value)\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 116, 97);
-    emitText(mem, 116, 117, 115);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 99, 97, 108);
-    emitText(mem, 108, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 64, 115, 99);
-    emitText(mem, 104, 46, 105);
-    emitText(mem, 111, 46, 119);
-    emitText(mem, 114, 105, 116);
-    emitText(mem, 101, 40, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 49, 44, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 118);
-    emitText(mem, 97, 108, 117);
-    emitText(mem, 101, 41, 10);
-    // LLVM: '  ret i32 %status\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 116, 97, 116);
-    emitText(mem, 117, 115, 10);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
-    // LLVM: '\n'
-    emitText(mem, 10, -1, -1);
-    // LLVM: 'define internal i32 @sch.io.writeErrorByte(i32 %value) {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 110);
-    emitText(mem, 116, 101, 114);
-    emitText(mem, 110, 97, 108);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 64);
-    emitText(mem, 115, 99, 104);
-    emitText(mem, 46, 105, 111);
-    emitText(mem, 46, 119, 114);
-    emitText(mem, 105, 116, 101);
-    emitText(mem, 69, 114, 114);
-    emitText(mem, 111, 114, 66);
-    emitText(mem, 121, 116, 101);
-    emitText(mem, 40, 105, 51);
-    emitText(mem, 50, 32, 37);
-    emitText(mem, 118, 97, 108);
-    emitText(mem, 117, 101, 41);
-    emitText(mem, 32, 123, 10);
-    // LLVM: 'entry:\n'
-    emitText(mem, 101, 110, 116);
-    emitText(mem, 114, 121, 58);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '  %status = call i32 @sch.io.write(i32 2, i32 %value)\n'
-    emitText(mem, 32, 32, 37);
-    emitText(mem, 115, 116, 97);
-    emitText(mem, 116, 117, 115);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 99, 97, 108);
-    emitText(mem, 108, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 64, 115, 99);
-    emitText(mem, 104, 46, 105);
-    emitText(mem, 111, 46, 119);
-    emitText(mem, 114, 105, 116);
-    emitText(mem, 101, 40, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 50, 44, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 118);
-    emitText(mem, 97, 108, 117);
-    emitText(mem, 101, 41, 10);
-    // LLVM: '  ret i32 %status\n'
-    emitText(mem, 32, 32, 114);
-    emitText(mem, 101, 116, 32);
-    emitText(mem, 105, 51, 50);
-    emitText(mem, 32, 37, 115);
-    emitText(mem, 116, 97, 116);
-    emitText(mem, 117, 115, 10);
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
+    mem[3] = copyBytes(mem, mem[3], b"define internal i32 @sch.int.divide(i32 %left, i32 %right, i1 %remainder) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %zero = icmp eq i32 %right, 0\n");
+    mem[3] = copyBytes(mem, mem[3], b"  br i1 %zero, label %failure, label %calculate\n");
+    mem[3] = copyBytes(mem, mem[3], b"failure:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  call void @exit(i32 1)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  unreachable\n");
+    mem[3] = copyBytes(mem, mem[3], b"calculate:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %lhs = sext i32 %left to i64\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %rhs = sext i32 %right to i64\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %quotient = sdiv i64 %lhs, %rhs\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %rest = srem i64 %lhs, %rhs\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %result = select i1 %remainder, i64 %rest, i64 %quotient\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %value = trunc i64 %result to i32\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret i32 %value\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
+    mem[3] = copyBytes(mem, mem[3], b"define internal ptr @sch.buffer.range(ptr %base, i32 %index, i32 %length) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %size = load i32, ptr %base\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %start_ok = icmp ule i32 %index, %size\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %available = sub i32 %size, %index\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %length_ok = icmp ule i32 %length, %available\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %valid = and i1 %start_ok, %length_ok\n");
+    mem[3] = copyBytes(mem, mem[3], b"  br i1 %valid, label %access, label %failure\n");
+    mem[3] = copyBytes(mem, mem[3], b"access:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %offset = add i32 %index, 1\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %address = getelementptr inbounds i32, ptr %base, i32 %offset\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret ptr %address\n");
+    mem[3] = copyBytes(mem, mem[3], b"failure:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  call void @exit(i32 1)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  unreachable\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
+    mem[3] = copyBytes(mem, mem[3], b"declare void @exit(i32) noreturn\n");
+    mem[3] = copyBytes(mem, mem[3], b"declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)\n");
+    mem[3] = copyBytes(mem, mem[3], b"define internal ptr @sch.buffer.address(ptr %base, i32 %index) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %size = load i32, ptr %base\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %valid = icmp ult i32 %index, %size\n");
+    mem[3] = copyBytes(mem, mem[3], b"  br i1 %valid, label %success, label %failure\n");
+    mem[3] = copyBytes(mem, mem[3], b"success:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %offset = add i32 %index, 1\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %address = getelementptr inbounds i32, ptr %base, i32 %offset\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret ptr %address\n");
+    mem[3] = copyBytes(mem, mem[3], b"failure:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  call void @exit(i32 1)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  unreachable\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
+    mem[3] = copyBytes(mem, mem[3], b"define internal void @sch.buffer.initialize(ptr %base, i32 %size) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  store i32 %size, ptr %base\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %data = getelementptr inbounds i32, ptr %base, i32 1\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %bytes = mul i32 %size, 4\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %length = zext i32 %bytes to i64\n");
+    mem[3] = copyBytes(mem, mem[3], b"  call void @llvm.memset.p0.i64(ptr %data, i8 0, i64 %length, i1 false)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret void\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
+    mem[3] = copyBytes(mem, mem[3], b"declare i64 @read(i32, ptr, i64)\n");
+    mem[3] = copyBytes(mem, mem[3], b"declare i64 @write(i32, ptr, i64)\n");
+    mem[3] = copyBytes(mem, mem[3], b"declare i32 @fflush(ptr)\n");
+    mem[3] = copyBytes(mem, mem[3], b"\n");
+    mem[3] = copyBytes(mem, mem[3], b"define internal i32 @sch.io.readByte() {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %storage = alloca i8\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %count = call i64 @read(i32 0, ptr %storage, i64 1)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %read = icmp eq i64 %count, 1\n");
+    mem[3] = copyBytes(mem, mem[3], b"  br i1 %read, label %success, label %no_byte\n");
+    mem[3] = copyBytes(mem, mem[3], b"success:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %byte = load i8, ptr %storage\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %value = zext i8 %byte to i32\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret i32 %value\n");
+    mem[3] = copyBytes(mem, mem[3], b"no_byte:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %eof = icmp eq i64 %count, 0\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %status = select i1 %eof, i32 -1, i32 -2\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret i32 %status\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
+    mem[3] = copyBytes(mem, mem[3], b"\n");
+    mem[3] = copyBytes(mem, mem[3], b"define internal i32 @sch.io.write(i32 %fd, i32 %value) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %valid = icmp ult i32 %value, 256\n");
+    mem[3] = copyBytes(mem, mem[3], b"  br i1 %valid, label %flush, label %failure\n");
+    mem[3] = copyBytes(mem, mem[3], b"flush:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %flushed = call i32 @fflush(ptr null)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %ready = icmp eq i32 %flushed, 0\n");
+    mem[3] = copyBytes(mem, mem[3], b"  br i1 %ready, label %output, label %failure\n");
+    mem[3] = copyBytes(mem, mem[3], b"output:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %storage = alloca i8\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %byte = trunc i32 %value to i8\n");
+    mem[3] = copyBytes(mem, mem[3], b"  store i8 %byte, ptr %storage\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %count = call i64 @write(i32 %fd, ptr %storage, i64 1)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %written = icmp eq i64 %count, 1\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %status = select i1 %written, i32 0, i32 -2\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret i32 %status\n");
+    mem[3] = copyBytes(mem, mem[3], b"failure:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret i32 -2\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
+    mem[3] = copyBytes(mem, mem[3], b"\n");
+    mem[3] = copyBytes(mem, mem[3], b"define internal i32 @sch.io.writeByte(i32 %value) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %status = call i32 @sch.io.write(i32 1, i32 %value)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret i32 %status\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
+    mem[3] = copyBytes(mem, mem[3], b"\n");
+    mem[3] = copyBytes(mem, mem[3], b"define internal i32 @sch.io.writeErrorByte(i32 %value) {\n");
+    mem[3] = copyBytes(mem, mem[3], b"entry:\n");
+    mem[3] = copyBytes(mem, mem[3], b"  %status = call i32 @sch.io.write(i32 2, i32 %value)\n");
+    mem[3] = copyBytes(mem, mem[3], b"  ret i32 %status\n");
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
     return 0;
 };
 
@@ -2818,76 +1408,10 @@ let emitProgram = function(mem: Buffer, head: Integer32): Integer32 {
     mem[3] = 557056;
     mem[7] = head;
     emitRuntime(mem);
-    // LLVM: '@.fmt = private constant [4 x i8] c"%d\\0A\\00"\n'
-    emitText(mem, 64, 46, 102);
-    emitText(mem, 109, 116, 32);
-    emitText(mem, 61, 32, 112);
-    emitText(mem, 114, 105, 118);
-    emitText(mem, 97, 116, 101);
-    emitText(mem, 32, 99, 111);
-    emitText(mem, 110, 115, 116);
-    emitText(mem, 97, 110, 116);
-    emitText(mem, 32, 91, 52);
-    emitText(mem, 32, 120, 32);
-    emitText(mem, 105, 56, 93);
-    emitText(mem, 32, 99, 34);
-    emitText(mem, 37, 100, 92);
-    emitText(mem, 48, 65, 92);
-    emitText(mem, 48, 48, 34);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '@.true = private constant [5 x i8] c"true\\00"\n'
-    emitText(mem, 64, 46, 116);
-    emitText(mem, 114, 117, 101);
-    emitText(mem, 32, 61, 32);
-    emitText(mem, 112, 114, 105);
-    emitText(mem, 118, 97, 116);
-    emitText(mem, 101, 32, 99);
-    emitText(mem, 111, 110, 115);
-    emitText(mem, 116, 97, 110);
-    emitText(mem, 116, 32, 91);
-    emitText(mem, 53, 32, 120);
-    emitText(mem, 32, 105, 56);
-    emitText(mem, 93, 32, 99);
-    emitText(mem, 34, 116, 114);
-    emitText(mem, 117, 101, 92);
-    emitText(mem, 48, 48, 34);
-    emitText(mem, 10, -1, -1);
-    // LLVM: '@.false = private constant [6 x i8] c"false\\00"\n'
-    emitText(mem, 64, 46, 102);
-    emitText(mem, 97, 108, 115);
-    emitText(mem, 101, 32, 61);
-    emitText(mem, 32, 112, 114);
-    emitText(mem, 105, 118, 97);
-    emitText(mem, 116, 101, 32);
-    emitText(mem, 99, 111, 110);
-    emitText(mem, 115, 116, 97);
-    emitText(mem, 110, 116, 32);
-    emitText(mem, 91, 54, 32);
-    emitText(mem, 120, 32, 105);
-    emitText(mem, 56, 93, 32);
-    emitText(mem, 99, 34, 102);
-    emitText(mem, 97, 108, 115);
-    emitText(mem, 101, 92, 48);
-    emitText(mem, 48, 34, 10);
-    // LLVM: 'declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n'
-    emitText(mem, 100, 101, 99);
-    emitText(mem, 108, 97, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 64, 112, 114);
-    emitText(mem, 105, 110, 116);
-    emitText(mem, 102, 40, 112);
-    emitText(mem, 116, 114, 44);
-    emitText(mem, 32, 46, 46);
-    emitText(mem, 46, 41, 10);
-    emitText(mem, 100, 101, 99);
-    emitText(mem, 108, 97, 114);
-    emitText(mem, 101, 32, 105);
-    emitText(mem, 51, 50, 32);
-    emitText(mem, 64, 112, 117);
-    emitText(mem, 116, 115, 40);
-    emitText(mem, 112, 116, 114);
-    emitText(mem, 41, 10, -1);
+    mem[3] = copyBytes(mem, mem[3], b"@.fmt = private constant [4 x i8] c\"%d\\0A\\00\"\n");
+    mem[3] = copyBytes(mem, mem[3], b"@.true = private constant [5 x i8] c\"true\\00\"\n");
+    mem[3] = copyBytes(mem, mem[3], b"@.false = private constant [6 x i8] c\"false\\00\"\n");
+    mem[3] = copyBytes(mem, mem[3], b"declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n");
     let node: *Integer32 = head;
     let base: *Integer32 = 262144;
     while node > 0 {
@@ -2895,25 +1419,13 @@ let emitProgram = function(mem: Buffer, head: Integer32): Integer32 {
         base = node + 6;
         node = mem[node + 5];
     }
-    // LLVM: 'define i32 @main() {\n'
-    emitText(mem, 100, 101, 102);
-    emitText(mem, 105, 110, 101);
-    emitText(mem, 32, 105, 51);
-    emitText(mem, 50, 32, 64);
-    emitText(mem, 109, 97, 105);
-    emitText(mem, 110, 40, 41);
-    emitText(mem, 32, 123, 10);
+    mem[3] = copyBytes(mem, mem[3], b"define i32 @main() {\n");
     emitEntry(mem, 262144, mem[2], true);
     mem[9] = 0;
     if emitStatements(mem, head, 0, 0, true) {
-        // LLVM: '  ret i32 0\n'
-        emitText(mem, 32, 32, 114);
-        emitText(mem, 101, 116, 32);
-        emitText(mem, 105, 51, 50);
-        emitText(mem, 32, 48, 10);
+        mem[3] = copyBytes(mem, mem[3], b"  ret i32 0\n");
     }
-    // LLVM: '}\n'
-    emitText(mem, 125, 10, -1);
+    mem[3] = copyBytes(mem, mem[3], b"}\n");
     return 0;
 };
 

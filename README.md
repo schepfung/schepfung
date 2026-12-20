@@ -18,19 +18,27 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.7
+## Schepfung Core 0.8
 
-`Integer32`의 `==`와 `!=`가 추가됐다. [비교 예제](examples/core0_7.sch)는
-3을 건너뛰어 1부터 4까지 더하고 `7`을 출력한다.
+`Integer32`의 `/`와 `%`, 단일 바이트 리터럴 `b'A'`, 고정 바이트열을 버퍼에 복사하는
+`copyBytes(buffer, start, b"...")`를 지원한다. [바이트 처리 예제](examples/core0_8.sch)를
+실행하면 복사한 문구와 음수의 몫·나머지, 단일 바이트 값을 확인할 수 있다.
 
-64비트 POSIX 환경에서 Python 3.10 이상, Git, Clang을 사용해 현재 컴파일러와 예제를 빌드한다.
+64비트 POSIX 환경에서 Python 3.10 이상, Git, Clang을 사용한다.
 
 ```sh
 build=$(mktemp -d)
 ./scripts/bootstrap.sh "$build" &&
-"$build/schc" < examples/core0_7.sch > "$build/example.ll" &&
+"$build/schc" < examples/core0_8.sch > "$build/example.ll" &&
 clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
 "$build/example"
+```
+
+```text
+27 / 10 = 2, rest 7
+-2
+-7
+65
 ```
 
 컴파일러는 [Schepfung 소스](bootstrap/schc.sch)에서 개발한다. 빌드 스크립트는 Core 0.6의
