@@ -173,9 +173,38 @@ let recovered = Integer.from(input()) handle {
 
 `keep else 식;`은 현재 결점을 제거한 뒤 성공값과 다른 결점이 모두 없는 경우에만
 식을 평가해 대체값으로 사용한다. 성공값이 있거나 다른 결점이 남으면 대체식을 평가하지
-않는다. `yield 식;`은 핸들러가 그 경로에 도달할 때 대체값을 만든다.
+않는다. 핸들러가 `yield 식;`에 도달하면 기존 성공값의 유무와 관계없이 식을 평가한
+값을 성공값으로 삼는다. 처리 대상 외의 결점은 그대로 남는다.
 [결정 근거](source-review.md#기존-결과를-유지하는-핸들러)
 
+`result`의 타입이 `Integer32 ! ScopeExit<CloseError>, ReadError`이고, 읽기와 닫기가
+모두 실패해 성공값 없이 두 결점이 있다고 가정한다.
+
+```schepfung
+let afterClose = result handle (_: ScopeExit<CloseError>) {
+    keep else 7;
+};
+
+let number = afterClose handle (_: ReadError) {
+    keep else 0;
+};
+
+print(number);
+```
+
+첫 핸들러가 닫기 결점을 제거한 뒤에도 `ReadError`가 남아 있으므로 `7`은 평가되지
+않는다. 두 번째 핸들러가 `ReadError`를 제거하면 성공값과 결점이 모두 없으므로
+`0`을 평가해 출력한다.
+
+같은 입력에서 첫 핸들러만 아래처럼 바꾸면 `afterClose`에는 대체값 `7`과 `ReadError`가
+함께 남는다. 두 번째 핸들러는 `7`을 보존하므로 출력은 `7`이다. 첫 핸들러에 진입할 때 이미
+성공값 `5`가 있었다면 `yield 7;`은 그 값도 `7`로 대체한다.
+
+```schepfung
+let afterClose = result handle (_: ScopeExit<CloseError>) {
+    yield 7;
+};
+```
 
 ### Fault 처리
 
