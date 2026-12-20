@@ -76,12 +76,13 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_16", b"", b"a = 2\nb = 2\na = null\n"),
                 ("core0_17", b"", b"3\n6\n9\n6\n"),
                 ("core0_19", b"", b"3\n22\n6\n12\n"),
+                ("core0_20", b"", b"65\n64\nfalse\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19"} else "sch"
+                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
                     if example in {"core0_5", "core0_8", "core0_9"}:
@@ -492,6 +493,57 @@ class BootstrapTests(unittest.TestCase):
             self.link(constants_ir, constants_program)
             self.assertEqual(self.run_checked(constants_program), b"8\n3\n5\n")
 
+            compile_time = b"""
+                let Empty = record { reserved: Integer32; };
+                let Item = record { value: Integer32; };
+                let Row = Empty | Item;
+                let sum = compile function(count: Integer32): Integer32 {
+                    if count == 0 { return 0; }
+                    return count + sum(count - 1);
+                };
+                let change = compile function(row: &*Item): Integer32 {
+                    (*row).value = (*row).value + 1;
+                    return (*row).value;
+                };
+                let calculate = compile function(): Row {
+                    hold item = Item { value: sum(5) };
+                    change(&item);
+                    let scratch = growBuffer<Integer32>();
+                    append(&scratch, item.value);
+                    appendBytes(&scratch, b"A");
+                    let cells = buffer(2);
+                    copyBytes(&cells, 0, b"B");
+                    cells[1] = scratch[0];
+                    hold i = 0;
+                    hold total = 0;
+                    while i < 2 {
+                        total = total + cells[i];
+                        i = i + 1;
+                    }
+                    return Item { value: total + scratch[1] };
+                };
+                let computed: Row = compile calculate();
+                print(match getType(computed) {
+                    Empty { yield computed.reserved; },
+                    Item { yield computed.value; },
+                });
+                print(compile match getType(computed) {
+                    Empty { yield readByte(); },
+                    Item { yield computed.value + 1; },
+                });
+                let payload = compile scope { yield b"xyz"; };
+                print(payload[1]);
+                let local = compile 4;
+                print(compile local * 2);
+                print(compile scope {});
+            """
+            compile_ir = directory / "compile_time.ll"
+            compile_ir.write_bytes(self.run_checked(compiler_two, input=compile_time))
+            self.assertNotRegex(compile_ir.read_bytes(), rb"@f[0-9]+\(")
+            compile_program = directory / "compile_time"
+            self.link(compile_ir, compile_program)
+            self.assertEqual(self.run_checked(compile_program), b"147\n148\n121\n8\nnull\n")
+
             assignment_paths = union + b"""
                 let choose = function(flag: Boolean): Integer32 {
                     let result: *Integer32;
@@ -686,6 +738,16 @@ class BootstrapTests(unittest.TestCase):
                 (b"let value: Integer32 = scope {};", rb"type mismatch or invalid operation"),
                 (b"let ORDINARY = 3; let read = function(): Integer32 { return ORDINARY; };", rb"unknown name '[^'\n]+'"),
                 (b"let ORDINARY = 3; let values = buffer(ORDINARY);", rb"type mismatch or invalid operation"),
+                (b"let INPUT = compile readByte();", rb"compile expression depends on runtime data or I/O"),
+                (b"let input = readByte(); let CAPACITY = compile input + 1;",
+                 rb"compile expression depends on runtime data or I/O"),
+                (b"let read = compile function(): Integer32 { return readByte(); }; "
+                 b"let VALUE = compile read();", rb"compile expression depends on runtime data or I/O"),
+                (b"let only = compile function(): Integer32 { return 2; }; print(only());",
+                 rb"compile function must be called in a compile expression"),
+                (b"let VALUE = compile 1 / 0;", rb"division by zero during compile-time evaluation"),
+                (b"let VALUE = compile scope { while true {} yield 0; };",
+                 rb"compile-time evaluation limit exceeded"),
                 (b"let SIZE = compile 3; let read = function(SIZE: Integer32): Integer32 { "
                  b"let values = buffer(SIZE); return 0; };", rb"type mismatch or invalid operation"),
                 (b"let uninitialized: Integer32;", rb"(?:syntax error|expected [^\n]+)"),

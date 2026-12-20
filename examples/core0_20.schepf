@@ -1,0 +1,24 @@
+let ROWS = compile 8;
+let COLUMNS = compile 4;
+let CELL_COUNT = compile ROWS * COLUMNS;
+
+let twice = function(value: Integer32): Integer32 {
+    return value * 2;
+};
+
+let adjust = compile function(value: Integer32): Integer32 {
+    return twice(value) + 1;
+};
+
+let select = compile function(smallFlag: Boolean): Integer32 {
+    return if smallFlag adjust(CELL_COUNT) else readByte();
+};
+
+let SELECTED = compile select(CELL_COUNT <= 64);
+let cells = buffer(CELL_COUNT);
+cells[31] = SELECTED;
+print(cells[31]);
+print(compile if true 64 else 1 / 0);
+print(compile false && (readByte() > 0));
+
+// let INVALID = compile select(false);  // The selected branch requires runtime input.
