@@ -49,16 +49,26 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_12", b"", b"40\n41\n40\n1\n40\ngrown\n"),
                 ("core0_13", b"", b"2\n0\n255\n\x00\xff"),
                 ("core0_14", b"", b"7\n42\nfound\n"),
+                ("core0_15", b"", b"7\n42\n0\nfound\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    program = (ROOT / "examples" / f"{example}.sch").read_bytes()
+                    extension = "schepf" if example == "core0_15" else "sch"
+                    program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
                     if example in {"core0_5", "core0_8", "core0_9"}:
                         # The historical examples use the original implicit buffer borrowing rule.
                         compiler = directory / "schc-borrow-bridge"
+                    if example in {"core0_10", "core0_14"}:
+                        rejected = subprocess.run(
+                            [compiler_two], input=program, capture_output=True, timeout=30, check=False,
+                        )
+                        self.assertEqual(rejected.returncode, 1)
+                        self.assertEqual(rejected.stdout, b"")
+                        self.assertTrue(rejected.stderr.endswith(b":4\n"), rejected.stderr)
+                        compiler = directory / "schc-core0_14"
                     example_ir.write_bytes(self.run_checked(compiler, input=program))
                     self.link(example_ir, executable)
                     self.assertEqual(self.run_checked(executable, input=data), expected)
@@ -170,19 +180,19 @@ class BootstrapTests(unittest.TestCase):
                 let rows = buffer<Row>(2, Item { value: create() });
                 let snapshot: Row = rows[0];
                 set(&rows);
-                match rows[0] {
-                    Empty(empty) { print(empty.reserved); }
-                    Item(item) { print(item.value); }
-                }
-                match snapshot {
-                    Item(item) { print(item.value); }
-                    Empty(empty) { print(empty.reserved); }
-                }
+                match getType(let row = rows[0]) {
+                    Empty { print(row.reserved); },
+                    Item { print(row.value); },
+                };
+                match getType(snapshot) {
+                    Item { print(snapshot.value); },
+                    Empty { print(snapshot.reserved); },
+                };
                 rows[1] = snapshot;
-                match rows[1] {
-                    Empty(empty) { print(empty.reserved); }
-                    Item(item) { print(item.value); }
-                }
+                match getType(let row = rows[1]) {
+                    Empty { print(row.reserved); },
+                    Item { print(row.value); },
+                };
             """
             union_ir = directory / "union.ll"
             union_ir.write_bytes(self.run_checked(compiler_two, input=union_behavior))
@@ -340,10 +350,10 @@ class BootstrapTests(unittest.TestCase):
                 let value: *Value = Value { count: 9 };
                 print(snapshot(&value).count);
                 print(value.count);
-                match choose(1) {
-                    Value(item) { print(item.count); }
-                    Empty(empty) { print(empty.reserved); }
-                }
+                match getType(let result = choose(1)) {
+                    Value { print(result.count); },
+                    Empty { print(result.reserved); },
+                };
                 print(bytes().length);
                 print(bytes()[1]);
             """
@@ -352,6 +362,42 @@ class BootstrapTests(unittest.TestCase):
             returns_program = directory / "returns"
             self.link(returns_ir, returns_program)
             self.assertEqual(self.run_checked(returns_program), b"9\n42\n17\n2\n255\n")
+
+            match_values = union + b"""
+                let read = function(row: Row, earlyFlag: Boolean): Integer32 {
+                    let answer = match getType(let selected = row) {
+                        Empty { return selected.reserved; },
+                        Item {
+                            let inner: Row = match getType(let nested = row) {
+                                Empty { yield nested; },
+                                Item { yield Item { value: nested.value + 1 }; },
+                            };
+                            let next = match getType(inner) {
+                                Empty { yield inner.reserved; },
+                                Item { yield inner.value; },
+                            };
+                            if earlyFlag {
+                                let scratch = growBuffer<Integer32>();
+                                append(&scratch, next);
+                                yield scratch[0];
+                            }
+                            yield next + 1;
+                        },
+                    };
+                    return answer;
+                };
+                print(read(Empty { reserved: 7 }, true));
+                print(read(Item { value: 40 }, true));
+                print(read(Item { value: 40 }, false));
+                let row: Row = Item { value: 99 };
+                match getType(row) { Empty { yield row.reserved; }, Item { yield row.value; }, };
+                print(43);
+            """
+            match_ir = directory / "match_values.ll"
+            match_ir.write_bytes(self.run_checked(compiler_two, input=match_values))
+            match_program = directory / "match_values"
+            self.link(match_ir, match_program)
+            self.assertEqual(self.run_checked(match_program), b"7\n41\n42\n43\n")
 
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
@@ -400,14 +446,27 @@ class BootstrapTests(unittest.TestCase):
                 (union + b"let rows = buffer<Row>(1, 42);", b":6\n"),
                 (union + b"let rows = buffer<Row>(1, Item { value: 1 }, Item { value: 2 });", b":6\n"),
                 (union + b"let rows = buffer<Row>(1, Item { value: 1 }); "
-                 b"match rows[0] { Item(item) { print(item.value); } }", b":9\n"),
+                 b"match getType(let row = rows[0]) { Item { print(row.value); }, };", b":9\n"),
                 (union + b"let value: Row = Item { value: 1 }; "
-                 b"match value { Item(a) {} Item(b) {} }", b":6\n"),
+                 b"match getType(value) { Item {}, Item {}, };", b":6\n"),
                 (union + b"let Extra = record { value: Integer32; }; "
                  b"let rows = buffer<Row>(1, Extra { value: 1 });", b":6\n"),
                 (union + b"let item: Row = Item { value: 1 }; print(item.value);", b":6\n"),
                 (union + b"let item: Row = Item { value: 1 }; "
-                 b"match item { Item(a) {} Empty(b) {} } print(a.value);", b":7\n"),
+                 b"match getType(item) { Item {}, Empty {}, } print(item.value);", b":4\n"),
+                (union + b"let row: Row = Item { value: 1 }; "
+                 b"match getType(let inner = row) { Item {} , Empty {} , }; print(inner.value);", b":7\n"),
+                (union + b"let row: Row = Item { value: 1 }; "
+                 b"match getType(row) { Item {} , };", b":9\n"),
+                (union + b"let row: Row = Item { value: 1 }; "
+                 b"let result = match getType(row) { Item { yield row.value; }, Empty {}, };", b":8\n"),
+                (union + b"let row: Row = Item { value: 1 }; "
+                 b"let result = match getType(row) { Item { yield row.value; }, Empty { yield false; }, };", b":6\n"),
+                (b"yield 1;", b":8\n"),
+                (b"let uninitialized: Integer32;", b":4\n"),
+                (b"hold uninitialized: Integer32; print(uninitialized);", b":6\n"),
+                (record + b"hold uninitialized: Entry; print(uninitialized.count);", b":6\n"),
+                (b"hold maybe: Boolean; let flag = false && (maybe = true); print(maybe);", b":6\n"),
                 (union + b"let Bad = Item | Item;", b":6\n"),
                 (union + b"let Bad = Row | Item;", b":6\n"),
                 (b"let Empty = record {};", b":6\n"),

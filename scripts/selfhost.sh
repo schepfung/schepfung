@@ -29,7 +29,7 @@ if [ "$#" -eq 1 ]; then
     clang -O0 -Wno-override-module "$out/intermediate.ll" -o "$compiler"
 fi
 
-source="$root/bootstrap/schc.sch"
+source="$root/bootstrap/schc.schepf"
 "$compiler" < "$source" > "$out/schc1.ll"
 clang -O0 -Wno-override-module "$out/schc1.ll" -o "$out/schc1"
 

@@ -18,11 +18,19 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.14
+## Schepfung Core 0.15
 
-함수에서 레코드, 레코드 합집합, 불변 바이트열 `Bytes`를 값으로 반환할 수 있다.
-[반환 예제](examples/core0_14.sch)는 레코드 필드를 읽고, 합집합 결과를 `match`로
-분기하며, 반환된 바이트열을 출력 버퍼에 추가한다.
+Core 0.15 소스는 `.schepf` 확장자를 사용한다. [예제](examples/core0_15.schepf)는
+`hold`로 가변 변수를 선언하고, `match getType(...)`으로 합집합 반환값의 구성 타입에 따라 분기한다.
+Core 0.10 및 0.14 예제의 비표준 `match` 구문은 Core 0.14 컴파일러로 실행할 수 있다.
+
+64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
+`build/schc`가 있으면 재사용하고, 없으면 저장소의 LLVM IR에서 컴파일러를 임시로 빌드한다.
+프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
+
+```sh
+./scripts/run.sh examples/core0_15.schepf
+```
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
 저장소의 [LLVM IR](bootstrap/schc.ll)을 Clang으로 빌드한다.
@@ -30,7 +38,7 @@
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
-build/schc < examples/core0_14.sch > build/example.ll &&
+build/schc < examples/core0_15.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```
@@ -38,11 +46,12 @@ build/example
 ```text
 7
 42
+0
 found
 ```
 
 부트스트랩의 기본 출력 위치인 `build/`는 Git 추적에서 제외한다. 컴파일러는
-[Schepfung 소스](bootstrap/schc.sch)에서 개발한다. 새 Core 기능은 컴파일러에서
+[Schepfung 소스](bootstrap/schc.schepf)에서 개발한다. 새 Core 기능은 컴파일러에서
 적용할 수 있는 곳을 갱신하고, 기능 명세와 예제를 함께 기록한다.
 현재 소스를 지원하는 `build/schc`가 있으면 [selfhost.sh](scripts/selfhost.sh)로
 다시 빌드하고 검증할 수 있다.
@@ -57,5 +66,5 @@ found
 python3 -B -m unittest discover -s tests -v
 ```
 
-테스트는 이전 버전 예제와 현재 원시 기능의 실행 결과를 검증하고, 잘못된 프로그램이 LLVM IR을
-생성하기 전에 거부되는지 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.
+테스트는 이전 버전 예제와 현재 기능의 실행 결과를 검증한다. Core 0.10 및 0.14의 `match` 예제는
+Core 0.14에서 실행하고 Core 0.15에서 거부되는지도 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.

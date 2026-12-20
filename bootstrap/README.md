@@ -1,12 +1,12 @@
 # Schepfung 부트스트랩 컴파일러
 
-[schc.sch](schc.sch)는 Schepfung으로 작성한 단일 파일 컴파일러다.
+[schc.schepf](schc.schepf)는 Schepfung으로 작성한 단일 파일 컴파일러다.
 표준 입력에서 소스를 읽고 토큰화, 구문 분석, 타입 검사, LLVM IR 생성을 수행한다.
 진단은 표준 오류에 쓰고 종료 상태 1을 반환한다. 컴파일 검사가 끝난 뒤 LLVM IR을 표준 출력에 쓴다.
 
 ## LLVM IR로 빌드
 
-[schc.ll](schc.ll)은 이 버전의 `schc.sch`를 Schepfung 컴파일러 자체로 컴파일해
+[schc.ll](schc.ll)은 이 버전의 `schc.schepf`를 Schepfung 컴파일러 자체로 컴파일해
 얻은 LLVM IR이다. 64비트 POSIX 환경의 저장소 루트에서 Clang으로 빌드한다.
 이 경로로 처음 빌드할 때도 Python은 필요 없다.
 
@@ -15,11 +15,11 @@ mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc
 ```
 
-태그별로 해당 버전의 `schc.sch`와 `schc.ll`을 함께 관리한다. 컴파일러 소스를
+태그별로 해당 버전의 컴파일러 소스와 `schc.ll`을 함께 관리한다. Core 0.14까지의 소스 이름은 `schc.sch`다. 컴파일러 소스를
 갱신할 때는 아래 셀프호스팅 검증을 통과한 실행 디렉터리의 `schc2.ll`을
 `bootstrap/schc.ll`에 복사하고 두 파일을 함께 반영한다.
 
-## Core 0.6부터 부트스트랩 재현
+## 역사적 부트스트랩 재현과 Core 0.15 셀프호스팅
 
 저장소 루트와 64비트 POSIX 환경에서 실행한다. Git 저장소에 `core-0.6-bootstrap`
 태그와 각 버전의 기능을 이전 Core 문법으로 구현한 중간 커밋이 있어야 한다.
@@ -31,15 +31,17 @@ Python 3.10 이상과 Clang을 사용한다.
 
 스크립트는 Core 0.6 컴파일러를 기존 Python 구현으로 빌드한다. 이후 비교 연산자,
 바이트 처리, 레코드, 합집합, 레코드 빌리기, 값 매개변수, 가변 용량 버퍼, `Bytes`, 레코드·합집합·바이트열 반환을 지원하는 컴파일러를 차례로 Schepfung으로 빌드한다.
-마지막 컴파일러로 현재 `schc.sch`를 세 세대에 걸쳐 빌드하고 LLVM IR이 바이트
-단위로 일치하는지 확인한다.
+이 과정을 거쳐 `core-0.14` 태그의 컴파일러를 `build/schc-core0_14`로 빌드한다.
+Core 0.15 컴파일러의 소스는 새 `match` 문법을 사용하므로, 현재 컴파일러는
+저장소의 [LLVM IR](schc.ll)로 만든 시드에서 시작한다. 스크립트는 현재 `schc.schepf`를
+세 세대에 걸쳐 빌드하고 LLVM IR이 바이트 단위로 일치하는지 확인한다.
 
 기본 결과는 Git에서 무시하는 `build/`에 저장되며, 다른 위치가 필요하면
 `./scripts/bootstrap.sh <디렉터리>`처럼 지정한다. 최종 컴파일러의 기본 경로는
 `build/schc`다.
 
 ```sh
-build/schc < examples/core0_14.sch > build/example.ll &&
+build/schc < examples/core0_15.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```
@@ -47,7 +49,7 @@ build/example
 ## 기존 컴파일러로 셀프호스팅 검증
 
 [selfhost.sh](../scripts/selfhost.sh)는 검증된 `build/schc`와 Clang을 사용한다.
-`build/schc`가 현재 [schc.sch](schc.sch)를 컴파일할 수 있으면 저장소 루트에서
+`build/schc`가 현재 [schc.schepf](schc.schepf)를 컴파일할 수 있으면 저장소 루트에서
 인자 없이 실행한다.
 
 ```sh
@@ -56,7 +58,7 @@ build/example
 
 현재 소스에서 새 문법을 사용한다면 중간 컴파일러 소스 경로를 넘긴다.
 중간 소스는 `build/schc`가 지원하는 문법으로 작성해야 하며, 빌드된 중간 컴파일러는
-현재 `schc.sch`를 컴파일할 수 있어야 한다.
+현재 `schc.schepf`를 컴파일할 수 있어야 한다.
 
 ```sh
 ./scripts/selfhost.sh /path/to/intermediate.sch
@@ -73,7 +75,7 @@ build/example
 
 ## 첫 구현의 범위
 
-- Core 0부터 0.14까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
+- Core 0.15의 저장소 예제와 컴파일러 자기 소스를 지원한다. 이전 버전 예제에 필요한 컴파일러는 회귀 테스트에서 빌드한다. 입력은 단일 파일이며,
   렉서는 ASCII 토큰과 공백을 인식하고 줄 주석의 바이트는 LF까지 건너뛴다.
 - 입력, 토큰, LLVM 출력 버퍼는 필요에 따라 힙에서 커진다. 입력 바이트 오프셋에는
   `Integer32`를 사용하며, 구문 트리와 심벌 테이블에는 고정 용량이 있다.

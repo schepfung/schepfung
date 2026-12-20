@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and verify the current compiler from the Core 0.6 seed.
+# Reproduce the historical compiler and verify the current compiler.
 set -eu
 
 if [ "$#" -gt 1 ]; then
@@ -72,10 +72,16 @@ git show "$returns_revision:bootstrap/schc.sch" > "$build/returns-bridge.sch"
 "$build/schc-bytes-bridge" < "$build/returns-bridge.sch" > "$build/returns-bridge.ll"
 clang -O0 -Wno-override-module "$build/returns-bridge.ll" -o "$build/schc-returns-bridge"
 
-"$build/schc-returns-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
+git show core-0.14:bootstrap/schc.sch > "$build/core0_14.sch"
+"$build/schc-returns-bridge" < "$build/core0_14.sch" > "$build/core0_14.ll"
+clang -O0 -Wno-override-module "$build/core0_14.ll" -o "$build/schc-core0_14"
+
+# Core 0.15 uses the new match syntax in its own source.
+clang -O0 -Wno-override-module bootstrap/schc.ll -o "$build/schc-core0_15-seed"
+"$build/schc-core0_15-seed" < bootstrap/schc.schepf > "$build/schc1.ll"
 clang -O0 -Wno-override-module "$build/schc1.ll" -o "$build/schc1"
-"$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll"
+"$build/schc1" < bootstrap/schc.schepf > "$build/schc2.ll"
 cmp "$build/schc1.ll" "$build/schc2.ll"
 clang -O0 -Wno-override-module "$build/schc2.ll" -o "$build/schc"
-"$build/schc" < bootstrap/schc.sch > "$build/schc3.ll"
+"$build/schc" < bootstrap/schc.schepf > "$build/schc3.ll"
 cmp "$build/schc2.ll" "$build/schc3.ll"
