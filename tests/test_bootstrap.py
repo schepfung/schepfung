@@ -69,7 +69,7 @@ class BootstrapTests(unittest.TestCase):
                         )
                         self.assertEqual(rejected.returncode, 1)
                         self.assertEqual(rejected.stdout, b"")
-                        self.assertTrue(rejected.stderr.endswith(b":4\n"), rejected.stderr)
+                        self.assertRegex(rejected.stderr, rb"^\d+:\d+: error: expected 'getType'\n$")
                         compiler = directory / "schc-core0_14"
                     if example in {"core0_15", "core0_16"}:
                         rejected = subprocess.run(
@@ -77,7 +77,7 @@ class BootstrapTests(unittest.TestCase):
                         )
                         self.assertEqual(rejected.returncode, 1)
                         self.assertEqual(rejected.stdout, b"")
-                        self.assertTrue(rejected.stderr.endswith(b":6\n"), rejected.stderr)
+                        self.assertRegex(rejected.stderr, rb"^\d+:\d+: error: hold requires a mutable type annotation")
                         compiler = directory / "schc-core0_16"
                     example_ir.write_bytes(self.run_checked(compiler, input=program))
                     self.link(example_ir, executable)
@@ -110,7 +110,7 @@ class BootstrapTests(unittest.TestCase):
             )
             self.assertEqual(literal_error.returncode, 1)
             self.assertEqual(literal_error.stdout, b"")
-            self.assertTrue(literal_error.stderr.endswith(b":6\n"), literal_error.stderr)
+            self.assertRegex(literal_error.stderr, rb"^\d+:\d+: error: type mismatch or invalid operation\n$")
 
             literals = rb"""
                 let cells = buffer(6);
@@ -519,121 +519,138 @@ class BootstrapTests(unittest.TestCase):
             self.link(assignment_ir, assignment_program)
             self.assertEqual(self.run_checked(assignment_program), b"3\n4\n5\n6\n7\n8\n9\n11\n2\n")
 
+            exact_diagnostics = (
+                (b"print(1)", b"1:9: error: expected ';'\n"),
+                (b"// heading\nprint(1)\nprint(2);\n", b"2:9: error: expected ';'\n"),
+                (b"let value = 1;\r\n\tprint(value)\r\n", b"2:14: error: expected ';'\n"),
+                (b"print((3);\n", b"1:10: error: expected ')'\n"),
+                (b"// heading\nprint(missing);\n", b"2:7: error: unknown name 'missing'\n"),
+                (b"hold count: *Integer32;\nprint(count);\n", b"2:7: error: variable may be uninitialized\n"),
+            )
+            for source, expected in exact_diagnostics:
+                with self.subTest(source=source):
+                    result = subprocess.run(
+                        [compiler_two], input=source, capture_output=True, timeout=30, check=False,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertEqual(result.stderr, expected)
+
             for invalid, diagnostic in (
-                (b"let number: Integer32 = ;", b":4\n"),
-                (b"let number: Integer32 = true;", b":6\n"),
-                (b"print(missing);", b":7\n"),
-                (b"break;", b":8\n"),
+                (b"let number: Integer32 = ;", rb"(?:syntax error|expected [^\n]+)"),
+                (b"let number: Integer32 = true;", rb"type mismatch or invalid operation"),
+                (b"print(missing);", rb"unknown name '[^'\n]+'"),
+                (b"break;", rb"invalid control flow"),
                 (b"let A = record { value: Integer32; }; let B = record { value: Integer32; }; "
-                 b"let get = function(): A { return B { value: 1 }; };", b":6\n"),
+                 b"let get = function(): A { return B { value: 1 }; };", rb"type mismatch or invalid operation"),
                 (b"let A = record { value: Integer32; }; let B = record { value: Integer32; }; "
                  b"let C = record { value: Integer32; }; let AB = A | B; "
-                 b"let get = function(): AB { return C { value: 1 }; };", b":6\n"),
+                 b"let get = function(): AB { return C { value: 1 }; };", rb"type mismatch or invalid operation"),
                 (b"let Value = record { value: Integer32; }; "
-                 b"let get = function(flag: Boolean): Value { if flag { return Value { value: 1 }; } };", b":8\n"),
-                (b"let get = function(): Bytes { return 1; };", b":6\n"),
-                (b'let get = function(): Integer32 { return b"x"; };', b":6\n"),
-                (b"let get = function(): Missing { return 0; };", b":7\n"),
-                (b"let get = function(): Buffer { let values = buffer(1); return values; };", b":4\n"),
-                (b"let values = growBuffer<Integer32>(); append(values, 1);", b":6\n"),
-                (b"let values = growBuffer<Integer32>(); append(&values, true);", b":6\n"),
-                (b"let values = growBuffer<Integer32>(); values.length = 1;", b":6\n"),
-                (b"let values = growBuffer<Integer32>(); print(values.capacity);", b":6\n"),
-                (b"let values = growBuffer<Integer32>(1);", b":6\n"),
+                 b"let get = function(flag: Boolean): Value { if flag { return Value { value: 1 }; } };", rb"invalid control flow"),
+                (b"let get = function(): Bytes { return 1; };", rb"type mismatch or invalid operation"),
+                (b'let get = function(): Integer32 { return b"x"; };', rb"type mismatch or invalid operation"),
+                (b"let get = function(): Missing { return 0; };", rb"unknown name '[^'\n]+'"),
+                (b"let get = function(): Buffer { let values = buffer(1); return values; };", rb"(?:syntax error|expected [^\n]+)"),
+                (b"let values = growBuffer<Integer32>(); append(values, 1);", rb"type mismatch or invalid operation"),
+                (b"let values = growBuffer<Integer32>(); append(&values, true);", rb"type mismatch or invalid operation"),
+                (b"let values = growBuffer<Integer32>(); values.length = 1;", rb"type mismatch or invalid operation"),
+                (b"let values = growBuffer<Integer32>(); print(values.capacity);", rb"type mismatch or invalid operation"),
+                (b"let values = growBuffer<Integer32>(1);", rb"type mismatch or invalid operation"),
                 (b"let Entry = record { count: Integer32; }; let values = growBuffer<Entry>(); "
-                 b'appendBytes(&values, b"abc");', b":6\n"),
+                 b'appendBytes(&values, b"abc");', rb"type mismatch or invalid operation"),
                 (b"let share = function(cells: &Buffer): Integer32 { return cells[0]; }; "
-                 b"let cells = buffer(1); print(share(cells));", b":6\n"),
+                 b"let cells = buffer(1); print(share(cells));", rb"type mismatch or invalid operation"),
                 (b"let copy = function(cells: Buffer): Integer32 { return cells[0]; }; "
-                 b"let cells = buffer(1); print(copy(&cells));", b":6\n"),
-                (b'let cells = buffer(1); copyBytes(cells, 0, b"A");', b":6\n"),
-                (b"let cells = buffer(1); let reference = &cells;", b":6\n"),
-                (borrow + b"let state = State { count: 1, readyFlag: false }; state.count = 2;", b":6\n"),
-                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.count = true;", b":6\n"),
-                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.missing = 2;", b":6\n"),
-                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; let reference = &state;", b":6\n"),
+                 b"let cells = buffer(1); print(copy(&cells));", rb"type mismatch or invalid operation"),
+                (b'let cells = buffer(1); copyBytes(cells, 0, b"A");', rb"type mismatch or invalid operation"),
+                (b"let cells = buffer(1); let reference = &cells;", rb"type mismatch or invalid operation"),
+                (borrow + b"let state = State { count: 1, readyFlag: false }; state.count = 2;", rb"type mismatch or invalid operation"),
+                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.count = true;", rb"type mismatch or invalid operation"),
+                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.missing = 2;", rb"type mismatch or invalid operation"),
+                (borrow + b"let state: *State = State { count: 1, readyFlag: false }; let reference = &state;", rb"type mismatch or invalid operation"),
                 (borrow + b"let read = function(state: &*State): Integer32 { return (*state).count; }; "
-                 b"let state = State { count: 1, readyFlag: false }; print(read(&state));", b":6\n"),
+                 b"let state = State { count: 1, readyFlag: false }; print(read(&state));", rb"type mismatch or invalid operation"),
                 (borrow + b"let read = function(state: &*State): Integer32 { return (*state).count; }; "
-                 b"print(read(&State { count: 1, readyFlag: false }));", b":6\n"),
+                 b"print(read(&State { count: 1, readyFlag: false }));", rb"type mismatch or invalid operation"),
                 (borrow + b"let Other = record { count: Integer32; readyFlag: Boolean; }; "
                  b"let read = function(state: &*State): Integer32 { return (*state).count; }; "
-                 b"let other: *Other = Other { count: 1, readyFlag: false }; print(read(&other));", b":6\n"),
-                (borrow + b"let escape = function(state: &*State): Integer32 { return state; };", b":6\n"),
-                (borrow + b"let value = buffer<State>(1); value[0].count = 2;", b":6\n"),
-                (b"let number: *Integer32 = 0; print(*number);", b":6\n"),
-                (union + b"let rows = buffer<Row>(1);", b":6\n"),
-                (union + b"let rows = buffer<Row>(1, 42);", b":6\n"),
-                (union + b"let rows = buffer<Row>(1, Item { value: 1 }, Item { value: 2 });", b":6\n"),
+                 b"let other: *Other = Other { count: 1, readyFlag: false }; print(read(&other));", rb"type mismatch or invalid operation"),
+                (borrow + b"let escape = function(state: &*State): Integer32 { return state; };", rb"type mismatch or invalid operation"),
+                (borrow + b"let value = buffer<State>(1); value[0].count = 2;", rb"type mismatch or invalid operation"),
+                (b"let number: *Integer32 = 0; print(*number);", rb"type mismatch or invalid operation"),
+                (union + b"let rows = buffer<Row>(1);", rb"type mismatch or invalid operation"),
+                (union + b"let rows = buffer<Row>(1, 42);", rb"type mismatch or invalid operation"),
+                (union + b"let rows = buffer<Row>(1, Item { value: 1 }, Item { value: 2 });", rb"type mismatch or invalid operation"),
                 (union + b"let rows = buffer<Row>(1, Item { value: 1 }); "
-                 b"match getType(let row = rows[0]) { Item { print(row.value); }, };", b":9\n"),
+                 b"match getType(let row = rows[0]) { Item { print(row.value); }, };", rb"missing match branch"),
                 (union + b"let value: Row = Item { value: 1 }; "
-                 b"match getType(value) { Item {}, Item {}, };", b":6\n"),
+                 b"match getType(value) { Item {}, Item {}, };", rb"type mismatch or invalid operation"),
                 (union + b"let Extra = record { value: Integer32; }; "
-                 b"let rows = buffer<Row>(1, Extra { value: 1 });", b":6\n"),
-                (union + b"let item: Row = Item { value: 1 }; print(item.value);", b":6\n"),
+                 b"let rows = buffer<Row>(1, Extra { value: 1 });", rb"type mismatch or invalid operation"),
+                (union + b"let item: Row = Item { value: 1 }; print(item.value);", rb"type mismatch or invalid operation"),
                 (union + b"let item: Row = Item { value: 1 }; "
-                 b"match getType(item) { Item {}, Empty {}, } print(item.value);", b":4\n"),
+                 b"match getType(item) { Item {}, Empty {}, } print(item.value);", rb"(?:syntax error|expected [^\n]+)"),
                 (union + b"let row: Row = Item { value: 1 }; "
-                 b"match getType(let inner = row) { Item {} , Empty {} , }; print(inner.value);", b":7\n"),
+                 b"match getType(let inner = row) { Item {} , Empty {} , }; print(inner.value);", rb"unknown name '[^'\n]+'"),
                 (union + b"let row: Row = Item { value: 1 }; "
-                 b"match getType(row) { Item {} , };", b":9\n"),
+                 b"match getType(row) { Item {} , };", rb"missing match branch"),
                 (union + b"let row: Row = Item { value: 1 }; "
-                 b"let result = match getType(row) { Item { yield row.value; }, Empty {}, };", b":8\n"),
+                 b"let result = match getType(row) { Item { yield row.value; }, Empty {}, };", rb"invalid control flow"),
                 (union + b"let row: Row = Item { value: 1 }; "
-                 b"let result = match getType(row) { Item { yield row.value; }, Empty { yield false; }, };", b":6\n"),
-                (b"yield 1;", b":8\n"),
-                (b"let value = if true { print(1); } else 2;", b":8\n"),
-                (b"let value = if true 1;", b":4\n"),
-                (b"let value: Integer32 = scope {};", b":6\n"),
-                (b"let ORDINARY = 3; let read = function(): Integer32 { return ORDINARY; };", b":7\n"),
-                (b"let ORDINARY = 3; let values = buffer(ORDINARY);", b":6\n"),
+                 b"let result = match getType(row) { Item { yield row.value; }, Empty { yield false; }, };", rb"type mismatch or invalid operation"),
+                (b"yield 1;", rb"invalid control flow"),
+                (b"let value = if true { print(1); } else 2;", rb"invalid control flow"),
+                (b"let value = if true 1;", rb"(?:syntax error|expected [^\n]+)"),
+                (b"let value: Integer32 = scope {};", rb"type mismatch or invalid operation"),
+                (b"let ORDINARY = 3; let read = function(): Integer32 { return ORDINARY; };", rb"unknown name '[^'\n]+'"),
+                (b"let ORDINARY = 3; let values = buffer(ORDINARY);", rb"type mismatch or invalid operation"),
                 (b"let SIZE = compile 3; let read = function(SIZE: Integer32): Integer32 { "
-                 b"let values = buffer(SIZE); return 0; };", b":6\n"),
-                (b"let uninitialized: Integer32;", b":4\n"),
-                (b"hold rejected: Integer32 = 3;", b":6\n"),
-                (b"let fixed = 3; fixed = 4;", b":6\n"),
-                (b"hold uninitialized: *Integer32; print(uninitialized);", b":6\n"),
-                (record + b"hold uninitialized: *Entry; print(uninitialized.count);", b":6\n"),
-                (b"hold maybe: *Boolean; let flag = false && (maybe = true); print(maybe);", b":6\n"),
+                 b"let values = buffer(SIZE); return 0; };", rb"type mismatch or invalid operation"),
+                (b"let uninitialized: Integer32;", rb"(?:syntax error|expected [^\n]+)"),
+                (b"hold rejected: Integer32 = 3;", rb"hold requires a mutable type annotation[^\n]+"),
+                (b"let fixed = 3; fixed = 4;", rb"type mismatch or invalid operation"),
+                (b"hold uninitialized: *Integer32; print(uninitialized);", rb"variable may be uninitialized"),
+                (record + b"hold uninitialized: *Entry; print(uninitialized.count);", rb"variable may be uninitialized"),
+                (b"hold maybe: *Boolean; let flag = false && (maybe = true); print(maybe);", rb"variable may be uninitialized"),
                 (b"let result: *Integer32; let flag = false; "
-                 b"if flag { result = 1; } print(result);", b":6\n"),
+                 b"if flag { result = 1; } print(result);", rb"variable may be uninitialized"),
                 (b"let result: *Integer32; let flag = false; "
-                 b"if flag { hold result = 1; } else { result = 2; } print(result);", b":6\n"),
+                 b"if flag { hold result = 1; } else { result = 2; } print(result);", rb"variable may be uninitialized"),
                 (b"hold result: *Integer32; let flag = false; "
-                 b"while flag { result = 1; } print(result);", b":6\n"),
-                (union + b"let Bad = Item | Item;", b":6\n"),
-                (union + b"let Bad = Row | Item;", b":6\n"),
-                (b"let Empty = record {};", b":6\n"),
-                (b"let Entry = record { count: Integer32; count: Boolean; };", b":6\n"),
-                (record + b"let row = Entry { count: 1 };", b":6\n"),
-                (record + b"let row = Entry { count: 1, count: 2 };", b":6\n"),
-                (record + b"let row = Entry { count: true, readyFlag: false };", b":6\n"),
-                (record + b"let row = Entry { count: 1, readyFlag: false }; print(row.missing);", b":6\n"),
-                (record + b"let rows = buffer<Entry>(524289);", b":5\n"),
-                (record + b"let rows = buffer<Entry>(1); rows[0] = 42;", b":6\n"),
-                (record + b"let rows = buffer<Entry>(1); let alias = rows;", b":6\n"),
+                 b"while flag { result = 1; } print(result);", rb"variable may be uninitialized"),
+                (union + b"let Bad = Item | Item;", rb"type mismatch or invalid operation"),
+                (union + b"let Bad = Row | Item;", rb"type mismatch or invalid operation"),
+                (b"let Empty = record {};", rb"type mismatch or invalid operation"),
+                (b"let Entry = record { count: Integer32; count: Boolean; };", rb"type mismatch or invalid operation"),
+                (record + b"let row = Entry { count: 1 };", rb"type mismatch or invalid operation"),
+                (record + b"let row = Entry { count: 1, count: 2 };", rb"type mismatch or invalid operation"),
+                (record + b"let row = Entry { count: true, readyFlag: false };", rb"type mismatch or invalid operation"),
+                (record + b"let row = Entry { count: 1, readyFlag: false }; print(row.missing);", rb"type mismatch or invalid operation"),
+                (record + b"let rows = buffer<Entry>(524289);", rb"integer or buffer capacity is out of range"),
+                (record + b"let rows = buffer<Entry>(1); rows[0] = 42;", rb"type mismatch or invalid operation"),
+                (record + b"let rows = buffer<Entry>(1); let alias = rows;", rb"type mismatch or invalid operation"),
                 (record + b"let Other = record { count: Integer32; readyFlag: Boolean; }; "
-                 b"let rows = buffer<Entry>(1); let other = buffer<Other>(1); rows[0] = other[0];", b":6\n"),
+                 b"let rows = buffer<Entry>(1); let other = buffer<Other>(1); rows[0] = other[0];", rb"type mismatch or invalid operation"),
                 (record + b"let Other = record { count: Integer32; readyFlag: Boolean; }; "
                  b"let read = function(rows: Buffer<Entry>): Integer32 { return rows[0].count; }; "
-                 b"let other = buffer<Other>(1); print(read(other));", b":6\n"),
-                (b"let rows = buffer<Missing>(1);", b":7\n"),
-                (b"print(true == false);", b":6\n"),
-                (b"print(1 != true);", b":6\n"),
-                (b"print(1 < 2 == 3);", b":6\n"),
-                (b"print(true / 2);", b":6\n"),
-                (b"print(2 % false);", b":6\n"),
-                (b"print(b'');", b":3\n"),
-                (b"print(b'AB');", b":3\n"),
-                (rb"print(b'\xG0');", b":3\n"),
-                (b'let bytes = b"unterminated;', b":3\n"),
-                (b'let bytes = b"standalone"; bytes[0] = 1;', b":6\n"),
-                (b'let bytes = b"abc"; print(bytes.capacity);', b":6\n"),
-                (b'let value: Bytes = 3;', b":6\n"),
-                (b'let get = function(value: Bytes): Integer32 { return value.length; }; print(get(3));', b":6\n"),
-                (b'let cells = growBuffer<Integer32>(); appendBytes(&cells, 3);', b":6\n"),
-                (b'let cells = buffer(2); copyBytes(&cells, true, b"A");', b":6\n"),
+                 b"let other = buffer<Other>(1); print(read(other));", rb"type mismatch or invalid operation"),
+                (b"let rows = buffer<Missing>(1);", rb"unknown name '[^'\n]+'"),
+                (b"print(true == false);", rb"type mismatch or invalid operation"),
+                (b"print(1 != true);", rb"type mismatch or invalid operation"),
+                (b"print(1 < 2 == 3);", rb"type mismatch or invalid operation"),
+                (b"print(true / 2);", rb"type mismatch or invalid operation"),
+                (b"print(2 % false);", rb"type mismatch or invalid operation"),
+                (b"print(b'');", rb"invalid character or byte literal"),
+                (b"print(b'AB');", rb"invalid character or byte literal"),
+                (rb"print(b'\xG0');", rb"invalid character or byte literal"),
+                (b'let bytes = b"unterminated;', rb"invalid character or byte literal"),
+                (b'let bytes = b"standalone"; bytes[0] = 1;', rb"type mismatch or invalid operation"),
+                (b'let bytes = b"abc"; print(bytes.capacity);', rb"type mismatch or invalid operation"),
+                (b'let value: Bytes = 3;', rb"type mismatch or invalid operation"),
+                (b'let get = function(value: Bytes): Integer32 { return value.length; }; print(get(3));', rb"type mismatch or invalid operation"),
+                (b'let cells = growBuffer<Integer32>(); appendBytes(&cells, 3);', rb"type mismatch or invalid operation"),
+                (b'let cells = buffer(2); copyBytes(&cells, true, b"A");', rb"type mismatch or invalid operation"),
             ):
                 with self.subTest(invalid=invalid):
                     result = subprocess.run(
@@ -641,4 +658,4 @@ class BootstrapTests(unittest.TestCase):
                     )
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, b"")
-                    self.assertTrue(result.stderr.endswith(diagnostic), result.stderr)
+                    self.assertRegex(result.stderr, rb"^[1-9]\d*:[1-9]\d*: error: " + diagnostic + rb"\n$")
