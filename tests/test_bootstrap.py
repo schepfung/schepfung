@@ -42,6 +42,7 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_6", bytes(range(256)), bytes(range(256))),
                 ("core0_7", b"", b"7\n"),
                 ("core0_8", b"", b"27 / 10 = 2, rest 7\n-2\n-7\n65\n"),
+                ("core0_9", b"", b"42\ntrue\n41\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
@@ -106,6 +107,30 @@ class BootstrapTests(unittest.TestCase):
                 b"5\n6\nXA\xff\x00\nY-2147483648\n0\n2\n7\n",
             )
 
+            record = b"let Entry = record { count: Integer32; readyFlag: Boolean; }; "
+            record_cases = (
+                (b"let rows = buffer<Entry>(1); print(rows[0].count); print(rows[0].readyFlag);",
+                 b"0\nfalse\n", 0),
+                (b"let rows = buffer<Entry>(1); print(rows[-1].count);", b"", 1),
+                (b"let rows = buffer<Entry>(1); rows[1] = Entry { count: 1, readyFlag: true };",
+                 b"", 1),
+                (b"let rows = buffer<Entry>(1); let index: *Integer32 = 0; "
+                 b"while index < 2 { let local = buffer<Entry>(1); print(local[0].count); "
+                 b"local[0] = Entry { count: 7, readyFlag: false }; index = index + 1; }",
+                 b"0\n0\n", 0),
+            )
+            for body, output, status in record_cases:
+                with self.subTest(record_body=body):
+                    record_ir = directory / "record.ll"
+                    record_ir.write_bytes(self.run_checked(compiler_two, input=record + body))
+                    program = directory / "record"
+                    self.link(record_ir, program)
+                    result = subprocess.run(
+                        [program], capture_output=True, timeout=30, check=False,
+                    )
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(result.stdout, output)
+
             for source in (
                 b"print(1 / 0);",
                 b"print(1 % 0);",
@@ -129,6 +154,21 @@ class BootstrapTests(unittest.TestCase):
                 (b"let number: Integer32 = true;", b":6\n"),
                 (b"print(missing);", b":7\n"),
                 (b"break;", b":8\n"),
+                (b"let Empty = record {};", b":6\n"),
+                (b"let Entry = record { count: Integer32; count: Boolean; };", b":6\n"),
+                (record + b"let row = Entry { count: 1 };", b":6\n"),
+                (record + b"let row = Entry { count: 1, count: 2 };", b":6\n"),
+                (record + b"let row = Entry { count: true, readyFlag: false };", b":6\n"),
+                (record + b"let row = Entry { count: 1, readyFlag: false }; print(row.missing);", b":6\n"),
+                (record + b"let rows = buffer<Entry>(524289);", b":5\n"),
+                (record + b"let rows = buffer<Entry>(1); rows[0] = 42;", b":6\n"),
+                (record + b"let rows = buffer<Entry>(1); let alias = rows;", b":6\n"),
+                (record + b"let Other = record { count: Integer32; readyFlag: Boolean; }; "
+                 b"let rows = buffer<Entry>(1); let other = buffer<Other>(1); rows[0] = other[0];", b":6\n"),
+                (record + b"let Other = record { count: Integer32; readyFlag: Boolean; }; "
+                 b"let read = function(rows: Buffer<Entry>): Integer32 { return rows[0].count; }; "
+                 b"let other = buffer<Other>(1); print(read(other));", b":6\n"),
+                (b"let rows = buffer<Missing>(1);", b":7\n"),
                 (b"print(true == false);", b":6\n"),
                 (b"print(1 != true);", b":6\n"),
                 (b"print(1 < 2 == 3);", b":6\n"),

@@ -16,6 +16,8 @@ cd "$root"
 equality_revision=1b4e22e939a3ecf2479701c2c0ec67ce9b72f26b
 # This implementation of arithmetic and byte literals is written in Core 0.7.
 byte_revision=597fef851481dcd3d38dbf3467f78233aeed895f
+# The record implementation is written in Core 0.8.
+record_revision=bf2e46fa32d441c0b70cbf20acc6e2e268d8f4c3
 
 git show core-0.6-bootstrap:bootstrap/schc.sch > "$build/seed.sch"
 "${PYTHON:-python3}" -B -m compiler "$build/seed.sch" -o "$build/seed.ll"
@@ -29,7 +31,11 @@ git show "$byte_revision:bootstrap/schc.sch" > "$build/byte-bridge.sch"
 "$build/schc-bridge" < "$build/byte-bridge.sch" > "$build/byte-bridge.ll"
 clang -O0 -Wno-override-module "$build/byte-bridge.ll" -o "$build/schc-byte-bridge"
 
-"$build/schc-byte-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
+git show "$record_revision:bootstrap/schc.sch" > "$build/record-bridge.sch"
+"$build/schc-byte-bridge" < "$build/record-bridge.sch" > "$build/record-bridge.ll"
+clang -O0 -Wno-override-module "$build/record-bridge.ll" -o "$build/schc-record-bridge"
+
+"$build/schc-record-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
 clang -O0 -Wno-override-module "$build/schc1.ll" -o "$build/schc1"
 "$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll"
 cmp "$build/schc1.ll" "$build/schc2.ll"

@@ -18,33 +18,32 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.8
+## Schepfung Core 0.9
 
-`Integer32`의 `/`와 `%`, 단일 바이트 리터럴 `b'A'`, 고정 바이트열을 버퍼에 복사하는
-`copyBytes(buffer, start, b"...")`를 지원한다. [바이트 처리 예제](examples/core0_8.sch)를
-실행하면 복사한 문구와 음수의 몫·나머지, 단일 바이트 값을 확인할 수 있다.
+이름 있는 레코드와 고정 용량 레코드 버퍼를 지원한다. [레코드 버퍼 예제](examples/core0_9.sch)는
+함수가 빌린 버퍼를 갱신한 뒤 호출자가 읽은 값과 이전에 복사해 둔 값을 출력한다.
 
 64비트 POSIX 환경에서 Python 3.10 이상, Git, Clang을 사용한다.
 
 ```sh
 build=$(mktemp -d)
 ./scripts/bootstrap.sh "$build" &&
-"$build/schc" < examples/core0_8.sch > "$build/example.ll" &&
+"$build/schc" < examples/core0_9.sch > "$build/example.ll" &&
 clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
 "$build/example"
 ```
 
 ```text
-27 / 10 = 2, rest 7
--2
--7
-65
+42
+true
+41
 ```
 
 컴파일러는 [Schepfung 소스](bootstrap/schc.sch)에서 개발한다. 빌드 스크립트는 Core 0.6의
 첫 실행 파일을 Python으로 만든 뒤, Schepfung 컴파일러로 이후 세대를 빌드한다.
+새 Core 기능을 추가할 때는 컴파일러에서 적용할 수 있는 곳을 갱신하고, 기능 명세와 예제를 함께 기록한다.
 
-[부트스트랩 재현 절차](bootstrap/README.md) · [버전별 변경 이력](CHANGELOG.md)
+[Core 기능 명세](docs/core/README.md) · [부트스트랩 재현 절차](bootstrap/README.md) · [버전별 변경 이력](CHANGELOG.md)
 
 ### 회귀 테스트
 
