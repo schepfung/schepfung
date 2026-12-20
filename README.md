@@ -18,24 +18,31 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.11
+## Schepfung Core 0.12
 
-가변 레코드와 필드 대입, 직접 호출 동안 레코드 저장 공간을 빌리는 매개변수를 지원한다.
-[가변 레코드 예제](examples/core0_11.sch)는 함수에서 갱신한 값과 앞서 복사해 둔 값을 출력한다.
+가변 용량 버퍼는 `.length`, `append`, `appendBytes`를 지원한다. 일반 함수 인수는
+독립 복사하고, `&`를 붙여 빌려주면 저장 공간을 공유한다.
+[가변 용량 버퍼 예제](examples/core0_12.sch)는 버퍼를 여러 번 키우고 복사본과 원본을 비교한다.
 
-64비트 POSIX 환경에서 Python 3.10 이상, Git, Clang을 사용한다.
+64비트 POSIX 환경에서 Clang을 사용한다. 현재 Core 소스를 지원하는 `build/schc`가 있으면
+[selfhost.sh](scripts/selfhost.sh)로 컴파일러를 다시 빌드하고 검증할 수 있다.
+처음 빌드하거나 설치된 컴파일러가 오래되었으면 `./scripts/bootstrap.sh`를 실행한다.
+첫 부트스트랩은 Python 3.10 이상과 Git도 사용한다.
 
 ```sh
-./scripts/bootstrap.sh &&
-build/schc < examples/core0_11.sch > build/example.ll &&
+./scripts/selfhost.sh &&
+build/schc < examples/core0_12.sch > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```
 
 ```text
-42
-true
+40
 41
+40
+1
+40
+grown
 ```
 
 부트스트랩의 기본 출력 위치인 `build/`는 Git 추적에서 제외한다. 컴파일러는

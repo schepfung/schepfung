@@ -15,7 +15,9 @@
 | `&*T` | 가변 레코드 `T`를 호출 동안 빌리는 함수 매개변수 타입. |
 | `Buffer` | 고정 용량의 가변 정수 버퍼. 각 칸의 타입은 `Integer32`다. |
 | `Buffer<T>` | 고정 용량의 가변 버퍼. `T`는 이름 있는 레코드 또는 레코드 합집합이다. |
-| `&Buffer`, `&Buffer<T>` | 호출 동안 정수 버퍼 또는 레코드 버퍼의 저장 공간을 명시적으로 빌리는 매개변수 타입. |
+| `&Buffer`, `&Buffer<T>` | 호출 동안 고정 용량 버퍼의 저장 공간을 명시적으로 빌리는 매개변수 타입. |
+| `GrowBuffer<T>` | 길이가 0에서 시작하고 원소를 추가하면서 커지는 버퍼. |
+| `&GrowBuffer<T>` | 호출 동안 가변 용량 버퍼를 빌린다. 추가된 원소와 길이는 호출자에게 보인다. |
 | `let Name = record { ... };` | `Integer32`와 `Boolean` 필드를 가진 레코드 타입을 선언한다. |
 | `let Name = A \| B;` | 서로 다른 레코드들을 구성 타입으로 갖는 이름 있는 합집합을 선언한다. |
 
@@ -29,6 +31,9 @@
 | `buffer(N)` | 각 칸이 0인 `Buffer`를 만든다. |
 | `buffer<T>(N)` | `T`가 레코드일 때 `Buffer<T>`를 만든다. 각 행의 정수 필드는 0, 불리언 필드는 `false`로 초기화된다. |
 | `buffer<T>(N, initial)` | `T`가 레코드 합집합일 때 `Buffer<T>`를 만든다. 초기값을 한 번 평가하고 모든 행에 복사한다. |
+| `growBuffer<T>()` | 빈 가변 용량 버퍼를 만든다. |
+| `append(&values, value)` | 원소를 하나 추가하고 추가한 위치의 인덱스를 반환한다. |
+| `appendBytes(&values, b"…")` | `GrowBuffer<Integer32>`에 바이트열을 추가하고 시작 인덱스를 반환한다. |
 | `readByte()` | 표준 입력에서 한 바이트를 읽는다. 바이트는 0–255, 입력 끝은 −1, 실패는 −2다. |
 | `writeByte(byte)` | 표준 출력에 한 바이트를 쓴다. 성공하면 0, 실패하거나 값이 범위 밖이면 −2다. |
 | `writeErrorByte(byte)` | 표준 오류에 한 바이트를 쓴다. 반환 규칙은 `writeByte`와 같다. |
@@ -238,7 +243,40 @@ print(snapshot.count);     // 41
 - 같은 버퍼를 사용하려면 매개변수를 `&Buffer` 또는 `&Buffer<T>`로 선언하고
   호출에서 `&name`을 전달한다. 함수가 빌린 버퍼를 다시 빌려줄 때도
   `&name`을 쓴다. 가변 레코드의 `&*T` 빌리기는 기존 방식대로 동작한다.
+- 가변 용량 버퍼에도 같은 복사와 명시적 빌리기 규칙이 적용된다.
 - 참조 카운팅은 사용하지 않는다. 버퍼와 레코드의 빌린 참조는 호출을 벗어나
   저장하거나 반환할 수 없다.
 
 [복사와 명시적 빌리기 예제](../../examples/value_arguments.sch)
+
+
+## 가변 용량 버퍼
+
+```schepfung
+let bytes = growBuffer<Integer32>();
+print(bytes.length);                // 0
+print(appendBytes(&bytes, b"AB"));   // 0
+print(append(&bytes, b'C'));         // 2
+print(bytes.length);                // 3
+print(bytes[2]);                     // 67
+```
+
+- `let values = growBuffer<T>();`는 빈 버퍼를 지역 스코프에 만든다.
+  `T`는 `Integer32`, 이름 있는 레코드 또는 이름 있는 레코드 합집합이다.
+- `values.length`는 현재 원소 수를 나타내는 읽기 전용 `Integer32`다.
+  (0 <= i < values.length)인 `values[i]`는 해당 값을 읽거나 교체한다.
+  범위를 벗어난 접근은 종료 상태 1로 끝난다. 저장 공간을 늘려도 기존 인덱스와
+  값은 유지된다.
+- `append(&values, value)`는 원소 하나를 추가한다. 합집합 버퍼는 구성 레코드
+  값도 받는다. `appendBytes(&values, b"...")`는 `GrowBuffer<Integer32>`에
+  리터럴의 바이트를 순서대로 추가한다. 두 호출 모두 추가 전 길이를 반환한다.
+  빈 바이트열은 길이를 바꾸지 않는다.
+- 일반 `GrowBuffer<T>` 인수는 해당 인수를 평가할 때 원소를 독립 복사한다.
+  `&GrowBuffer<T>` 매개변수에 `&values`를 넘기면 원소 수정과 길이 변경이
+  호출자에게 보인다.
+- 버퍼는 선언된 스코프가 소유한다. 정상 종료, `return`, `break`, `continue`로
+  소유 스코프를 벗어나면 그 저장 공간을 해제한다. 호출을 위해 복사한 버퍼의
+  수명은 호출이 끝날 때까지다. 메모리를 확보할 수 없거나 길이가
+  `Integer32` 범위를 벗어나면 종료 상태 1로 끝난다.
+
+[실행 예제](../../examples/core0_12.sch)

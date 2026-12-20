@@ -46,6 +46,7 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_10", b"", b"0\n42\n"),
                 ("core0_11", b"", b"42\ntrue\n41\n"),
                 ("value_arguments", b"", b"22\n77\n21\n42\n42\n"),
+                ("core0_12", b"", b"40\n41\n40\n1\n40\ngrown\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
@@ -233,11 +234,68 @@ class BootstrapTests(unittest.TestCase):
             self.link(copy_ir, copy_program)
             self.assertEqual(self.run_checked(copy_program), b"7\n42\n")
 
+            grow_behavior = rb"""
+                let expand = function(values: &GrowBuffer<Integer32>): Integer32 {
+                    appendBytes(&values, b"0123456789\xff\0");
+                    return 99;
+                };
+                let read = function(values: GrowBuffer<Integer32>, ignored: Integer32): Integer32 {
+                    return values.length;
+                };
+                let values = growBuffer<Integer32>();
+                print(values.length);
+                print(appendBytes(&values, b""));
+                print(append(&values, 7));
+                print(read(values, expand(&values)));
+                print(values.length);
+                print(values[11]);
+                print(values[12]);
+                values[0] = expand(&values);
+                print(values[0]);
+                print(values.length);
+                let index: *Integer32 = 0;
+                while index < 1000 {
+                    let local = growBuffer<Integer32>();
+                    append(&local, index);
+                    index = index + 1;
+                    if index < 1000 { continue; }
+                    break;
+                }
+                print(index);
+            """
+            grow_ir = directory / "grow.ll"
+            grow_ir.write_bytes(self.run_checked(compiler_two, input=grow_behavior))
+            grow_program = directory / "grow"
+            self.link(grow_ir, grow_program)
+            self.assertEqual(
+                self.run_checked(grow_program), b"0\n0\n0\n1\n13\n255\n0\n99\n25\n1000\n",
+            )
+
+            for access in (b"print(values[-1]);", b"print(values[1]);", b"values[1] = 2;"):
+                with self.subTest(grow_access=access):
+                    growth_ir = directory / "bounds.ll"
+                    source = b"let values = growBuffer<Integer32>(); append(&values, 1); " + access
+                    growth_ir.write_bytes(self.run_checked(compiler_two, input=source))
+                    executable = directory / "bounds"
+                    self.link(growth_ir, executable)
+                    result = subprocess.run(
+                        [executable], capture_output=True, timeout=30, check=False,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, b"")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
                 (b"print(missing);", b":7\n"),
                 (b"break;", b":8\n"),
+                (b"let values = growBuffer<Integer32>(); append(values, 1);", b":6\n"),
+                (b"let values = growBuffer<Integer32>(); append(&values, true);", b":6\n"),
+                (b"let values = growBuffer<Integer32>(); values.length = 1;", b":6\n"),
+                (b"let values = growBuffer<Integer32>(); print(values.capacity);", b":6\n"),
+                (b"let values = growBuffer<Integer32>(1);", b":6\n"),
+                (b"let Entry = record { count: Integer32; }; let values = growBuffer<Entry>(); "
+                 b'appendBytes(&values, b"abc");', b":6\n"),
                 (b"let share = function(cells: &Buffer): Integer32 { return cells[0]; }; "
                  b"let cells = buffer(1); print(share(cells));", b":6\n"),
                 (b"let copy = function(cells: Buffer): Integer32 { return cells[0]; }; "

@@ -25,6 +25,8 @@ union_revision=25e73e5736acd4ec1ea68901d429b8526c340d11
 borrow_revision=1cb9576efa735b34041a7af8238be40bd096f1aa
 # Value arguments and explicit buffer borrows use Core 0.11 to seed the compiler.
 value_revision=291d9351a119c9132b7e437ec2d6f52fa042d94d
+# Growable buffers are first implemented using the fixed-buffer compiler.
+grow_revision=f869508dd9e820381d6ddb3f13473381edaf90a3
 
 git show core-0.6-bootstrap:bootstrap/schc.sch > "$build/seed.sch"
 "${PYTHON:-python3}" -B -m compiler "$build/seed.sch" -o "$build/seed.ll"
@@ -54,7 +56,11 @@ git show "$value_revision:bootstrap/schc.sch" > "$build/value-bridge.sch"
 "$build/schc-borrow-bridge" < "$build/value-bridge.sch" > "$build/value-bridge.ll"
 clang -O0 -Wno-override-module "$build/value-bridge.ll" -o "$build/schc-value-bridge"
 
-"$build/schc-value-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
+git show "$grow_revision:bootstrap/schc.sch" > "$build/grow-bridge.sch"
+"$build/schc-value-bridge" < "$build/grow-bridge.sch" > "$build/grow-bridge.ll"
+clang -O0 -Wno-override-module "$build/grow-bridge.ll" -o "$build/schc-grow-bridge"
+
+"$build/schc-grow-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
 clang -O0 -Wno-override-module "$build/schc1.ll" -o "$build/schc1"
 "$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll"
 cmp "$build/schc1.ll" "$build/schc2.ll"
