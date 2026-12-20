@@ -292,7 +292,7 @@ let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
     if (byte == b'>') && (next == b'=') { return 278; }
     if (byte == b'=') && (next == b'=') { return 282; }
     if (byte == b'!') && (next == b'=') { return 283; }
-    if (byte == b'%') || (byte == b'/') || (byte == b'.') || (byte == b'|') { return byte; }
+    if (byte == b'&') || (byte == b'%') || (byte == b'/') || (byte == b'.') || (byte == b'|') { return byte; }
     if (b'(' <= byte && byte <= b'-')
         || (b':' <= byte && byte <= b'>') || (byte == b'!')
         || (byte == b'[') || (byte == b']') || (byte == b'{') || (byte == b'}') {
@@ -421,6 +421,10 @@ let expect = function(mem: Buffer,
 
 let expectType = function(mem: Buffer,
         tokens: Buffer<Token>, bufferFlag: Boolean): Integer32 {
+    if bufferFlag && accept(mem, tokens, 38) > 0 {
+        expect(mem, tokens, 42);
+        return 2000000 + expect(mem, tokens, 257);
+    }
     let kind = current(mem, tokens);
     if (kind == 269) || (kind == 270) || (bufferFlag && (kind == 279)) {
         advance(mem);
@@ -526,7 +530,7 @@ let parseExpression = function(mem: Buffer,
     let kind = current(mem, tokens);
     if depth >= 128 { reject(tokens[token].byteOffset, 1); }
     let left: *Integer32 = 0;
-    if (kind == 33) || (kind == 45) {
+    if kind == 33 || kind == 45 || kind == 38 || kind == 42 {
         advance(mem);
         left = addNode(mem, syntax, tokens, 1002, token, parseExpression(mem, syntax, tokens, 7, depth + 1), 0, 0);
     } else {
@@ -902,6 +906,15 @@ let findBinding = function(mem: Buffer,
     return 0;
 };
 
+// A type code above one million denotes a borrowed named record.
+let isBorrow = function(code: Integer32): Boolean {
+    return code >= 1000000;
+};
+
+let isAggregate = function(code: Integer32): Boolean {
+    return 262144 <= code && code < 1000000;
+};
+
 let findFunction = function(mem: Buffer,
         tokens: Buffer<Token>, token: Integer32): Integer32 {
     let node: *Integer32 = mem[7];
@@ -945,7 +958,7 @@ let findField = function(mem: Buffer,
 };
 
 let hasMember = function(mem: Buffer, unionType: Integer32, recordType: Integer32): Boolean {
-    if unionType < 262144 || mem[unionType] != 1022 { return false; }
+    if !isAggregate(unionType) || mem[unionType] != 1022 { return false; }
     let member: *Integer32 = mem[unionType + 2];
     while member > 0 {
         if mem[member + 2] == recordType { return true; }
@@ -984,12 +997,12 @@ let emitSlot = function(mem: Buffer, index: Integer32): Integer32 {
 
 
 let emitValueType = function(mem: Buffer, code: Integer32): Integer32 {
-    if code >= 262144 {
+    if isAggregate(code) {
         emitByte(mem, b'[');
         emitNumber(mem, mem[code + 3]);
         mem[3] = copyBytes(mem, mem[3], b" x i32] ");
     } else {
-        if code == 279 || code < 0 {
+        if code == 279 || code < 0 || isBorrow(code) {
             mem[3] = copyBytes(mem, mem[3], b"ptr ");
         } else {
             mem[3] = copyBytes(mem, mem[3], b"i32 ");
@@ -1186,6 +1199,60 @@ let emitByteCopy = function(mem: Buffer,
     return result;
 };
 
+// Return the record binding that owns the storage of a writable expression.
+let recordLocation = function(mem: Buffer, tokens: Buffer<Token>, bindings: Buffer<Binding>,
+        node: Integer32): Integer32 {
+    let target: *Integer32 = node;
+    let dereferenced = mem[node] == 1002 && tokens[mem[node + 1]].kind == 42;
+    if dereferenced { target = mem[node + 2]; }
+    if mem[target] != 1001 || tokens[mem[target + 1]].kind != 257 { return 0; }
+    let binding = findBinding(mem, tokens, bindings, mem[target + 1]);
+    if binding == 0 { return 0; }
+    let code = bindings[binding].typeCode;
+    if dereferenced {
+        if isBorrow(code) { return binding; }
+        return 0;
+    }
+    if isAggregate(code) && bindings[binding].mutableFlag { return binding; }
+    return 0;
+};
+
+let locationType = function(bindings: Buffer<Binding>, binding: Integer32): Integer32 {
+    let code = bindings[binding].typeCode;
+    if isBorrow(code) { return code - 1000000; }
+    return code;
+};
+
+let emitFieldAddress = function(mem: Buffer, pointer: Integer32, field: Integer32): Integer32 {
+    let address = startInstruction(mem);
+    mem[3] = copyBytes(mem, mem[3], b"getelementptr i32, ptr ");
+    emitRegister(mem, pointer);
+    mem[3] = copyBytes(mem, mem[3], b", i32 ");
+    emitNumber(mem, field);
+    emitByte(mem, b'\n');
+    return address;
+};
+
+let emitLoad = function(mem: Buffer, code: Integer32, pointer: Integer32): Integer32 {
+    let id = startInstruction(mem);
+    mem[3] = copyBytes(mem, mem[3], b"load ");
+    emitValueType(mem, code);
+    mem[3] = copyBytes(mem, mem[3], b", ptr ");
+    emitRegister(mem, pointer);
+    emitByte(mem, b'\n');
+    return id;
+};
+
+let emitRecordStore = function(mem: Buffer, code: Integer32,
+        value: Integer32, pointer: Integer32): Integer32 {
+    mem[3] = copyBytes(mem, mem[3], b"  store ");
+    emitValueType(mem, code);
+    emitRegister(mem, value);
+    mem[3] = copyBytes(mem, mem[3], b", ptr ");
+    emitRegister(mem, pointer);
+    return emitByte(mem, b'\n');
+};
+
 let emitExpression = function(mem: Buffer,
         syntax: Buffer<SyntaxNode>,
         expressionInfo: Buffer<ExpressionInfo>,
@@ -1209,15 +1276,13 @@ let emitExpression = function(mem: Buffer,
         }
         let binding = findBinding(mem, tokens, bindings, token);
         if (binding == 0) { reject(tokens[token].byteOffset, 7); }
-        setExpressionType(expressionInfo, node, bindings[binding].typeCode);
-        if expressionInfo[nodeIndex(node)].typeCode == 279 || expressionInfo[nodeIndex(node)].typeCode < 0 || expressionInfo[nodeIndex(node)].typeCode >= 262144 {
+        let code = bindings[binding].typeCode;
+        setExpressionType(expressionInfo, node, code);
+        if code == 279 || code < 0 || isBorrow(code)
+                || (isAggregate(code) && !bindings[binding].mutableFlag) {
             return bindings[binding].registerId;
         }
-        let id = startInstruction(mem);
-        mem[3] = copyBytes(mem, mem[3], b"load i32, ptr ");
-        emitRegister(mem, bindings[binding].registerId);
-        emitByte(mem, b'\n');
-        return id;
+        return emitLoad(mem, code, bindings[binding].registerId);
     }
     if category == 1015 {
         let recordNode = requireRecord(mem, tokens, token, mem[8]);
@@ -1256,9 +1321,17 @@ let emitExpression = function(mem: Buffer,
         return value;
     }
     if category == 1017 {
+        let location = recordLocation(mem, tokens, bindings, first);
+        if location > 0 {
+            let field = findField(mem, tokens, locationType(bindings, location), token);
+            if field == 0 { reject(tokens[token].byteOffset, 6); }
+            let address = emitFieldAddress(mem, bindings[location].registerId, mem[field + 3]);
+            setExpressionType(expressionInfo, node, mem[field + 2]);
+            return emitLoad(mem, mem[field + 2], address);
+        }
         let value = emitExpression(mem, syntax, expressionInfo, tokens, bindings, first, depth + 1);
         let recordNode = expressionInfo[nodeIndex(first)].typeCode;
-        if recordNode < 262144 || mem[recordNode] != 287 { reject(tokens[token].byteOffset, 6); }
+        if !isAggregate(recordNode) || mem[recordNode] != 287 { reject(tokens[token].byteOffset, 6); }
         let field = findField(mem, tokens, recordNode, token);
         if field == 0 { reject(tokens[token].byteOffset, 6); }
         let result = startInstruction(mem);
@@ -1380,6 +1453,20 @@ let emitExpression = function(mem: Buffer,
         return id;
     }
     if (category == 1002) {
+        if kind == 38 {
+            if mem[first] != 1001 { reject(tokens[token].byteOffset, 6); }
+            let binding = recordLocation(mem, tokens, bindings, first);
+            if binding == 0 { reject(tokens[token].byteOffset, 6); }
+            setExpressionType(expressionInfo, node, bindings[binding].typeCode + 1000000);
+            return bindings[binding].registerId;
+        }
+        if kind == 42 {
+            let binding = recordLocation(mem, tokens, bindings, node);
+            if binding == 0 { reject(tokens[token].byteOffset, 6); }
+            let code = locationType(bindings, binding);
+            setExpressionType(expressionInfo, node, code);
+            return emitLoad(mem, code, bindings[binding].registerId);
+        }
         let innerToken = mem[first + 1];
         if (kind == 45) && (mem[first] == 1001) && (tokens[innerToken].kind == 258) {
             return emitConstant(mem, integerLiteral(mem, tokens, innerToken, true));
@@ -1399,6 +1486,29 @@ let emitExpression = function(mem: Buffer,
         return id;
     }
     if (kind == 61) {
+        if mem[first] == 1017 {
+            let location = recordLocation(mem, tokens, bindings, mem[first + 2]);
+            if location == 0 { reject(tokens[token].byteOffset, 6); }
+            let fieldName = mem[first + 1];
+            let field = findField(mem, tokens, locationType(bindings, location), fieldName);
+            if field == 0 { reject(tokens[fieldName].byteOffset, 6); }
+            let value = emitExpression(mem, syntax, expressionInfo, tokens, bindings, second, depth + 1);
+            let code = mem[field + 2];
+            requireType(mem, expressionInfo, tokens, second, code);
+            let address = emitFieldAddress(mem, bindings[location].registerId, mem[field + 3]);
+            emitStore(mem, value, address);
+            setExpressionType(expressionInfo, node, code);
+            return value;
+        }
+        let location = recordLocation(mem, tokens, bindings, first);
+        if location > 0 {
+            let code = locationType(bindings, location);
+            let value = emitExpression(mem, syntax, expressionInfo, tokens, bindings, second, depth + 1);
+            requireType(mem, expressionInfo, tokens, second, code);
+            emitRecordStore(mem, code, value, bindings[location].registerId);
+            setExpressionType(expressionInfo, node, code);
+            return value;
+        }
         if (mem[first] == 1005) {
             let base = mem[first + 2];
             let indexNode = mem[first + 3];
@@ -1607,15 +1717,21 @@ let emitStatements = function(mem: Buffer,
                 value = convertAggregate(mem, tokens, raw, inferred, declared, token);
                 inferred = declared;
             }
-            if inferred <= 0 || inferred == 279 || (first > 0 && first < 100000 && first != inferred) {
+            if inferred <= 0 || inferred == 279 || isBorrow(inferred) || (first > 0 && first < 100000 && first != inferred) {
                 reject(tokens[token].byteOffset, 6);
             }
             let mutableFlag = kind == 1011;
-            if (kind == 1011) {
-                if (inferred != 269) { reject(tokens[token].byteOffset, 6); }
+            if mutableFlag && inferred != 269 && (!isAggregate(inferred) || mem[inferred] != 287) {
+                reject(tokens[token].byteOffset, 6);
             }
-            if inferred >= 262144 {
-                bind(mem, tokens, bindings, token, inferred, value, false);
+            if isAggregate(inferred) {
+                if mutableFlag {
+                    let pointer = mem[node + 4];
+                    emitRecordStore(mem, inferred, value, pointer);
+                    bind(mem, tokens, bindings, token, inferred, pointer, true);
+                } else {
+                    bind(mem, tokens, bindings, token, inferred, value, false);
+                }
             } else {
                 let pointer = emitSlot(mem, node);
                 emitStore(mem, value, pointer);
@@ -1629,6 +1745,7 @@ let emitStatements = function(mem: Buffer,
                 falls = 0;
             } else {
                 emitExpression(mem, syntax, expressionInfo, tokens, bindings, first, 0);
+                if isBorrow(expressionInfo[nodeIndex(first)].typeCode) { reject(tokens[token].byteOffset, 6); }
             }
         }
         if (kind == 261) {
@@ -1764,6 +1881,14 @@ let emitEntry = function(mem: Buffer,
         }
         if (mem[slot] == 259) || (mem[slot] == 1011) {
             let capacity = bufferCapacity(mem, syntax, tokens, slot);
+            if mem[slot] == 1011 && mem[slot + 2] >= 100000 {
+                let code = requireRecord(mem, tokens, mem[slot + 2] - 100000, slot);
+                if mem[code] != 287 { reject(tokens[mem[slot + 1]].byteOffset, 6); }
+                mem[slot + 4] = startInstruction(mem);
+                mem[3] = copyBytes(mem, mem[3], b"alloca i32, i32 ");
+                emitNumber(mem, mem[code + 3]);
+                emitByte(mem, b'\n');
+            }
             if capacity > 0 {
                 mem[slot + 4] = startInstruction(mem);
                 mem[3] = copyBytes(mem, mem[3], b"alloca i32, i32 ");
@@ -1798,6 +1923,12 @@ let emitFunction = function(mem: Buffer,
         if code < 0 {
             mem[parameter + 2] = 0 - requireRecord(mem, tokens, 0 - code, node);
         }
+        if code >= 2000000 {
+            let typeName = code - 2000000;
+            let recordNode = requireRecord(mem, tokens, typeName, node);
+            if mem[recordNode] != 287 { reject(tokens[typeName].byteOffset, 6); }
+            mem[parameter + 2] = 1000000 + recordNode;
+        }
         emitValueType(mem, mem[parameter + 2]);
         mem[3] = copyBytes(mem, mem[3], b"%a");
         emitNumber(mem, index);
@@ -1813,7 +1944,7 @@ let emitFunction = function(mem: Buffer,
         if findBinding(mem, tokens, bindings, token) > 0 { reject(tokens[token].byteOffset, 6); }
         let code = mem[parameter + 2];
         let address: *Integer32 = 0;
-        if code == 279 || code < 0 {
+        if code == 279 || code < 0 || isBorrow(code) {
             address = startInstruction(mem);
             mem[3] = copyBytes(mem, mem[3], b"getelementptr i32, ptr %a");
             emitNumber(mem, index);
