@@ -76,6 +76,10 @@ git show core-0.14:bootstrap/schc.sch > "$build/core0_14.sch"
 "$build/schc-returns-bridge" < "$build/core0_14.sch" > "$build/core0_14.ll"
 clang -O0 -Wno-override-module "$build/core0_14.ll" -o "$build/schc-core0_14"
 
+# Preserve a compiler for the released Core 0.15–0.16 hold spelling.
+git show core-0.16:bootstrap/schc.ll > "$build/core0_16.ll"
+clang -O0 -Wno-override-module "$build/core0_16.ll" -o "$build/schc-core0_16"
+
 # Since Core 0.15 the current source uses the new match syntax.
 clang -O0 -Wno-override-module bootstrap/schc.ll -o "$build/schc-current-seed"
 "$build/schc-current-seed" < bootstrap/schc.schepf > "$build/schc1.ll"

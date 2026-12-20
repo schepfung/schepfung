@@ -51,12 +51,13 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_14", b"", b"7\n42\nfound\n"),
                 ("core0_15", b"", b"7\n42\n0\nfound\n"),
                 ("core0_16", b"", b"a = 2\nb = 2\na = null\n"),
+                ("core0_17", b"", b"3\n6\n9\n6\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    extension = "schepf" if example in {"core0_15", "core0_16"} else "sch"
+                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
                     if example in {"core0_5", "core0_8", "core0_9"}:
@@ -70,6 +71,14 @@ class BootstrapTests(unittest.TestCase):
                         self.assertEqual(rejected.stdout, b"")
                         self.assertTrue(rejected.stderr.endswith(b":4\n"), rejected.stderr)
                         compiler = directory / "schc-core0_14"
+                    if example in {"core0_15", "core0_16"}:
+                        rejected = subprocess.run(
+                            [compiler_two], input=program, capture_output=True, timeout=30, check=False,
+                        )
+                        self.assertEqual(rejected.returncode, 1)
+                        self.assertEqual(rejected.stdout, b"")
+                        self.assertTrue(rejected.stderr.endswith(b":6\n"), rejected.stderr)
+                        compiler = directory / "schc-core0_16"
                     example_ir.write_bytes(self.run_checked(compiler, input=program))
                     self.link(example_ir, executable)
                     self.assertEqual(self.run_checked(executable, input=data), expected)
@@ -459,6 +468,57 @@ class BootstrapTests(unittest.TestCase):
             self.link(constants_ir, constants_program)
             self.assertEqual(self.run_checked(constants_program), b"8\n3\n5\n")
 
+            assignment_paths = union + b"""
+                let choose = function(flag: Boolean): Integer32 {
+                    let result: *Integer32;
+                    if flag { return 3; } else { result = 4; }
+                    return result;
+                };
+                let afterLoop = function(flag: Boolean): Integer32 {
+                    hold result: *Integer32;
+                    while true {
+                        if flag { result = 5; break; }
+                        result = 6;
+                        break;
+                    }
+                    return result;
+                };
+                let afterScope = function(flag: Boolean): Integer32 {
+                    hold result: *Integer32;
+                    scope {
+                        if flag { result = 7; yield 0; }
+                        result = 8;
+                    };
+                    return result;
+                };
+                let afterMatch = function(row: Row): Integer32 {
+                    hold result: *Integer32;
+                    match getType(row) {
+                        Empty { result = row.reserved; },
+                        Item { result = row.value; },
+                    };
+                    return result;
+                };
+                print(choose(true));
+                print(choose(false));
+                print(afterLoop(true));
+                print(afterLoop(false));
+                print(afterScope(true));
+                print(afterScope(false));
+                print(afterMatch(Item { value: 9 }));
+                hold entry = Item { value: 10 };
+                entry = Item { value: 11 };
+                print(entry.value);
+                hold bytes: *Bytes;
+                bytes = b"ok";
+                print(bytes.length);
+            """
+            assignment_ir = directory / "assignment_paths.ll"
+            assignment_ir.write_bytes(self.run_checked(compiler_two, input=assignment_paths))
+            assignment_program = directory / "assignment_paths"
+            self.link(assignment_ir, assignment_program)
+            self.assertEqual(self.run_checked(assignment_program), b"3\n4\n5\n6\n7\n8\n9\n11\n2\n")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
@@ -531,9 +591,17 @@ class BootstrapTests(unittest.TestCase):
                 (b"let SIZE = compile 3; let read = function(SIZE: Integer32): Integer32 { "
                  b"let values = buffer(SIZE); return 0; };", b":6\n"),
                 (b"let uninitialized: Integer32;", b":4\n"),
-                (b"hold uninitialized: Integer32; print(uninitialized);", b":6\n"),
-                (record + b"hold uninitialized: Entry; print(uninitialized.count);", b":6\n"),
-                (b"hold maybe: Boolean; let flag = false && (maybe = true); print(maybe);", b":6\n"),
+                (b"hold rejected: Integer32 = 3;", b":6\n"),
+                (b"let fixed = 3; fixed = 4;", b":6\n"),
+                (b"hold uninitialized: *Integer32; print(uninitialized);", b":6\n"),
+                (record + b"hold uninitialized: *Entry; print(uninitialized.count);", b":6\n"),
+                (b"hold maybe: *Boolean; let flag = false && (maybe = true); print(maybe);", b":6\n"),
+                (b"let result: *Integer32; let flag = false; "
+                 b"if flag { result = 1; } print(result);", b":6\n"),
+                (b"let result: *Integer32; let flag = false; "
+                 b"if flag { hold result = 1; } else { result = 2; } print(result);", b":6\n"),
+                (b"hold result: *Integer32; let flag = false; "
+                 b"while flag { result = 1; } print(result);", b":6\n"),
                 (union + b"let Bad = Item | Item;", b":6\n"),
                 (union + b"let Bad = Row | Item;", b":6\n"),
                 (b"let Empty = record {};", b":6\n"),

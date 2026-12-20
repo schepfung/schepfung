@@ -19,18 +19,20 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.16
+## Schepfung Core 0.17
 
-Core 0.16은 `scope`와 값을 내는 `if`를 지원한다. [예제](examples/core0_16.schepf)는 일반
-`else`와 `else scope`에서 `yield`가 어디까지 실행을 종료하는지 보여 준다.
-Core 0.10 및 0.14 예제의 비표준 `match` 구문은 Core 0.14 컴파일러로 실행할 수 있다.
+Core는 공개 배포 버전과 독립적으로 부트스트랩 컴파일러의 기능 구현 단계를 기록하는 버전이다.
+각 `core-0.x` 태그는 해당 단계에서 구현하고 검증한 기능 범위를 가리킨다.
+
+Core 0.17은 일반 변수의 `let`·`hold` 선언과 확정 대입을 지원한다.
+[예제](examples/core0_17.schepf)는 가변 타입 추론, 명시적 가변 타입 주석, 두 분기의 대입을 보여 준다.
 
 64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
 `build/schc`가 있으면 재사용하고, 없으면 저장소의 LLVM IR에서 컴파일러를 임시로 빌드한다.
 프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
 
 ```sh
-./scripts/run.sh examples/core0_16.schepf
+./scripts/run.sh examples/core0_17.schepf
 ```
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
@@ -39,15 +41,16 @@ Core 0.10 및 0.14 예제의 비표준 `match` 구문은 Core 0.14 컴파일러�
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
-build/schc < examples/core0_16.schepf > build/example.ll &&
+build/schc < examples/core0_17.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```
 
 ```text
-a = 2
-b = 2
-a = null
+3
+6
+9
+6
 ```
 
 부트스트랩의 기본 출력 위치인 `build/`는 Git 추적에서 제외한다. 컴파일러는
@@ -67,4 +70,5 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 테스트는 이전 버전 예제와 현재 기능의 실행 결과를 검증한다. Core 0.10 및 0.14의 `match` 예제는
-Core 0.14에서 실행하고 현재 컴파일러에서 거부되는지도 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.
+Core 0.14로, 이전 `hold` 표기를 쓰는 Core 0.15 및 0.16 예제는 Core 0.16으로 실행한다.
+현재 컴파일러가 해당 이전 구문을 거부하는지도 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.

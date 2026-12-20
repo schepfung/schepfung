@@ -1,0 +1,19 @@
+let base = 3;
+hold inferred = base + 2;
+let explicit: *Integer32 = base;
+hold delayed: *Integer32;
+
+if inferred > 4 {
+    delayed = inferred + 1;
+} else {
+    delayed = 0;
+}
+
+inferred = inferred + 1;
+explicit = explicit + delayed;
+print(base);
+print(inferred);
+print(explicit);
+print(delayed);
+
+// hold invalid: Integer32 = 3;  // hold requires a mutable type when annotated.
