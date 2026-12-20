@@ -4,7 +4,22 @@
 표준 입력에서 소스를 읽고 토큰화, 구문 분석, 타입 검사, LLVM IR 생성을 수행한다.
 진단은 표준 오류에 쓰고 종료 상태 1을 반환한다. 컴파일 검사가 끝난 뒤 LLVM IR을 표준 출력에 쓴다.
 
-## 빌드와 셀프호스팅 재현
+## LLVM IR로 빌드
+
+[schc.ll](schc.ll)은 이 버전의 `schc.sch`를 Schepfung 컴파일러 자체로 컴파일해
+얻은 LLVM IR이다. 64비트 POSIX 환경의 저장소 루트에서 Clang으로 빌드한다.
+이 경로로 처음 빌드할 때도 Python은 필요 없다.
+
+```sh
+mkdir -p build &&
+clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc
+```
+
+태그별로 해당 버전의 `schc.sch`와 `schc.ll`을 함께 관리한다. 컴파일러 소스를
+갱신할 때는 아래 셀프호스팅 검증을 통과한 실행 디렉터리의 `schc2.ll`을
+`bootstrap/schc.ll`에 복사하고 두 파일을 함께 반영한다.
+
+## Core 0.6부터 부트스트랩 재현
 
 저장소 루트와 64비트 POSIX 환경에서 실행한다. Git 저장소에 `core-0.6-bootstrap`
 태그와 각 버전의 기능을 이전 Core 문법으로 구현한 중간 커밋이 있어야 한다.
@@ -54,7 +69,7 @@ build/example
 실행할 때마다 새 `build/selfhost.*` 디렉터리에 결과를 저장한다. IR이 일치하면
 검증된 컴파일러로 `build/schc`를 교체해 다음 실행에 사용한다. 컴파일이나 IR 비교가
 실패하면 기존 `build/schc`를 유지한다.
-기존 `build/schc`가 없으면 위의 전체 부트스트랩으로 만든다.
+기존 `build/schc`가 없으면 위의 LLVM IR 빌드로 만들 수 있다.
 
 ## 첫 구현의 범위
 

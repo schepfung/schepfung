@@ -24,13 +24,12 @@
 독립 복사하고, `&`를 붙여 빌려주면 저장 공간을 공유한다.
 [가변 용량 버퍼 예제](examples/core0_12.sch)는 버퍼를 여러 번 키우고 복사본과 원본을 비교한다.
 
-64비트 POSIX 환경에서 Clang을 사용한다. 현재 Core 소스를 지원하는 `build/schc`가 있으면
-[selfhost.sh](scripts/selfhost.sh)로 컴파일러를 다시 빌드하고 검증할 수 있다.
-처음 빌드하거나 설치된 컴파일러가 오래되었으면 `./scripts/bootstrap.sh`를 실행한다.
-첫 부트스트랩은 Python 3.10 이상과 Git도 사용한다.
+64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
+저장소의 [LLVM IR](bootstrap/schc.ll)을 Clang으로 빌드한다.
 
 ```sh
-./scripts/selfhost.sh &&
+mkdir -p build &&
+clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
 build/schc < examples/core0_12.sch > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
@@ -48,6 +47,8 @@ grown
 부트스트랩의 기본 출력 위치인 `build/`는 Git 추적에서 제외한다. 컴파일러는
 [Schepfung 소스](bootstrap/schc.sch)에서 개발한다. 새 Core 기능은 컴파일러에서
 적용할 수 있는 곳을 갱신하고, 기능 명세와 예제를 함께 기록한다.
+현재 소스를 지원하는 `build/schc`가 있으면 [selfhost.sh](scripts/selfhost.sh)로
+다시 빌드하고 검증할 수 있다.
 
 [Core 기능 명세](docs/core/README.md) · [부트스트랩 재현 절차](bootstrap/README.md) · [버전별 변경 이력](CHANGELOG.md)
 
