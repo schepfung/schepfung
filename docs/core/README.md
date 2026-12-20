@@ -416,3 +416,181 @@ match getType(let found = lookup(true)) {
 이 단계의 메서드 매개변수와 반환값은 `Integer32`와 `Boolean`을 지원한다. 클래스 상속,
 인터페이스 상속 및 제네릭 인터페이스는 후속 범위다.
 [실행 예제](../../examples/core0_22.schepf) · [객체 설계](../design/objects.md#객체와-접근-범위)
+
+## 읽기 전용 파일 입출력
+
+64비트 POSIX 환경에서 [run.sh](../../scripts/run.sh)는 생성된 프로그램에 파일
+런타임을 링크한다. 현재 구현에서 읽기용 파일은 `scope { ... } handle quit`의
+본문에 직접 선언한다. 파일을 열 때는 `File::open(String) handle quit`를 쓰며,
+`handle (_: OpenError) quit`로 실패 타입을 명시할 수도 있다.
+
+```schepfung
+scope {
+    let file = File::open("examples/core0_24.schepf") handle (_: OpenError) quit;
+    let next = file.readByte();
+    match getType(next) {
+        Byte { print(next); },
+        Null { print(null); },
+        ReadError { fail(); },
+    };
+} handle (_: ScopeExit<CloseError>) quit;
+```
+
+저장소 루트에서 실행하면 예제 파일의 첫 바이트를 십진수로 출력한다. 같은 스코프의
+파일은 소유권을 얻은 역순으로 닫으며 실패가 있어도 나머지 파일을 계속 닫는다.
+열린 파일을 대입으로 복사하면 컴파일 오류다. 함수는 `&File` 매개변수와
+`&file` 인수를 사용해 호출 동안 파일을 빌릴 수 있다.
+
+### 오류 객체와 함수 경계
+
+`File::open`에 `handle (error: OpenError) { ... }`를 붙이면 `error.code`에서 POSIX
+오류 번호를 읽을 수 있다. 본문이 그대로 끝나면 그 경로의 성공값은 `null`이다.
+`match getType(file)`의 `File`, `Null` 분기로 파일이 열린 경우만 사용할 수 있다.
+
+```schepfung
+let readInput = function(): Null ! ScopeExit<CloseError> {
+    return scope {
+        let file = File::open("examples/core0_24.schepf") handle (error: OpenError) {
+            print(error.code);
+        };
+        match getType(file) {
+            File {
+                let next = file.readByte();
+                match getType(next) {
+                    Byte { print(next); },
+                    Null { print(null); },
+                    ReadError { fail(); },
+                };
+            },
+            Null { print(null); },
+        };
+    };
+};
+
+let result = readInput();
+result handle (error: ScopeExit<CloseError>) {
+    hold index = 0;
+    while index < error.errors.length {
+        print(error.errors[index].code);
+        index = index + 1;
+    }
+};
+```
+
+저장소 루트에서 실행하면 정상 경로에서 `108`을 출력한다.
+`errors`는 읽기 전용이며 닫기 시도 순서대로 실패를 담는다. `.length`는 실패
+개수이고 `[index]`로 얻는 `CloseError`의 `.code`는 POSIX 오류 번호다.
+스코프 정리 결점은 `Null ! ScopeExit<CloseError>` 반환 계약을 통해 함수 밖으로
+전파할 수 있으며, 전파된 결과는 호출자가 보관하거나 처리할 수 있다.
+
+### 숫자 결과와 남은 결점
+
+파일을 소유한 스코프는 `Integer32 ! ScopeExit<CloseError>`를 반환할 수 있다.
+`yield 5` 이후 닫기가 실패해도 숫자 5는 결과에 보존된다. 이 결과를 숫자로 사용하려면
+남은 결점을 처리해야 한다. `5 ! ScopeExit<CloseError>`는 이 상태를 설명하는 표기다.
+
+현재 Core는 읽기 결점이 함께 있을 때
+`Integer32 ! ScopeExit<CloseError>, ReadError`도 지원한다. 타입 목록의 순서를 바꿔도
+같은 타입이다.
+
+```schepfung
+let readNumber = function(): Integer32 ! ScopeExit<CloseError>, ReadError {
+    return scope {
+        let file = File::open("examples/core0_24.schepf") handle quit;
+        let next = file.readByte();
+        yield match getType(next) {
+            Byte { yield 5; },
+            Null { yield 5; },
+            ReadError { yield next; },
+        };
+    };
+};
+
+let result = readNumber();
+let afterClose: Integer32 ! ReadError = result handle (error: ScopeExit<CloseError>) {
+    print(error.errors.length);
+    keep;
+};
+let number = afterClose handle (_: ReadError) {
+    keep else 0;
+};
+print(number);
+```
+
+저장소 루트에서 정상 실행하면 `5`를 출력한다. 닫기만 실패하면 닫기 오류 개수 뒤에
+원래 값 `5`를 출력한다. 읽기와 닫기가 모두 실패하면 첫 핸들러의 `keep;`은 닫기
+결점만 없앤다. 두 번째 핸들러의 `keep else 0;`은 성공값 없이 마지막 결점을
+제거하므로 `0`을 사용한다. 이 자리에서 대체값 없는 `keep;`을 쓰면 컴파일 오류다.
+`yield`로 대체 숫자를 명시하는 방식도 지원한다.
+
+지원하는 성공 타입은 `Null`과 `Integer32`다. 숫자 결과의 결점 조합은
+`ScopeExit<CloseError>`와 `ReadError`를 지원한다. 사용자 정의 정리 인터페이스,
+일반 결점 타입 조합은 [전체 입출력 설계](../design/io.md)의 후속 구현 범위다.
+
+
+## 쓰기용 파일 입출력
+
+`File::openWrite(path)`로 연 파일은 `writeByte`를, `File::openReadWrite(path)`로 연
+파일은 `readByte`와 `writeByte`를 모두 제공한다. 두 함수 모두 기본값으로 파일이
+없으면 생성하고, 기존 파일을 열면 즉시 비운다. 열기 옵션의 전체 목록은
+[바이트 입출력 설계](../design/io.md#확정)를 참조한다.
+
+```schepfung
+scope {
+    let input = File::open("examples/core0_24.schepf") handle quit;
+    let output = File::openWrite("output.bin") handle quit;
+    let next = input.readByte();
+    match getType(next) {
+        Byte { output.writeByte(next) handle quit; },
+        Null { print(null); },
+        ReadError { fail(); },
+    };
+} handle quit;
+```
+
+저장소 루트에서 실행하면 `output.bin`을 만들거나 비우고, 입력 파일의 첫 바이트인
+`l`을 쓴다. 기존 내용을 보존하면서 이어 쓰려면 출력 파일을 다음처럼 연다.
+
+```schepfung
+let output = File::openWrite(
+    "output.bin", File::FLAGS::CREATE_IF_MISSING, File::FLAGS::APPEND
+) handle quit;
+```
+
+`writeByte`는 `Byte` 값 하나를 받아 자체 버퍼 없이 운영체제에 쓴다. 결과는
+`Null ! WriteError`이며 `handle (_: WriteError) { ... }`로 실패를 처리할 수 있다.
+읽기 전용 파일에 쓰거나 쓰기 전용 파일에서 읽으면 컴파일 오류다. 스코프 종료 시
+쓰기용 파일에도 [자동 닫기 규칙](../design/io.md#자동-닫기-결점)이 적용된다.
+
+## 표준 스트림과 빌린 바이트 입출력
+
+`io::stdin()`은 `&Readable`을, `io::stdout()`과 `io::stderr()`는 `&Writable`을
+제공한다. 표준 스트림을 가져오는 코드는 이 스트림을 빌리며, 스코프에서 나가도
+닫지 않는다. 파일은 `&file`로 빌려 같은 매개변수에 전달할 수 있다. 읽기·쓰기 파일은
+매개변수가 요구하는 방향으로 빌린다.
+
+```schepfung
+let copy = function(input: &Readable, output: &Writable): Null {
+    while true {
+        let next = input.readByte();
+        match getType(next) {
+            Byte { output.writeByte(next) handle quit; },
+            Null { return null; },
+            ReadError { fail(); },
+        };
+    }
+};
+
+copy(io::stdin(), io::stdout());
+
+scope {
+    let input = File::open("examples/core0_24.schepf") handle quit;
+    let output = File::openWrite("output.bin") handle quit;
+    copy(&input, &output);
+} handle quit;
+```
+
+표준 입력의 바이트를 표준 출력에 그대로 보내고, 이후 같은 복사 함수가 예제 파일을
+`output.bin`에 복사한다. 복사 목적지에 `io::stderr()`를 전달하면 표준 오류에
+출력한다. 끊어진 파이프에 쓰면 `WriteError`로 처리할 수 있다. 이 Core는 내장 파일과
+표준 스트림에 이 빌림 타입을 적용한다.

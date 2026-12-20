@@ -1,5 +1,6 @@
 """Exercise the Schepfung compiler after rebuilding it with itself."""
 
+import errno
 import os
 import subprocess
 import sys
@@ -23,6 +24,511 @@ class BootstrapTests(unittest.TestCase):
 
     def link(self, ir, executable):
         self.run_checked("clang", "-O0", "-Wno-override-module", ir, "-o", executable)
+
+    def test_file_open_reads_and_closes_in_reverse_order(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            first = directory / "첫 파일"
+            second = directory / "second"
+            first.write_bytes(b"ZA")
+            second.write_bytes(b"QB")
+            source = f"""
+let printFirst = function(file: &File): Null {{
+    let next = file.readByte();
+    match getType(next) {{
+        Byte {{ print(next); }},
+        Null {{ fail(); }},
+        ReadError {{ fail(); }},
+    }};
+    return null;
+}};
+scope {{
+    let first = File::open("{first}") handle (_: OpenError) quit;
+    let second = File::open("{second}") handle quit;
+    printFirst(&first);
+    let nextSecond = second.readByte();
+    match getType(nextSecond) {{
+        Byte {{ print(nextSecond); }},
+        Null {{ fail(); }},
+        ReadError {{ fail(); }},
+    }};
+}} handle (_: ScopeExit<CloseError>) quit;
+print(999);
+""".encode()
+            ir = directory / "file.ll"
+            ir.write_bytes(self.run_checked(compiler, input=source))
+
+            # Read the untouched marker from each descriptor at cleanup, then
+            # verify that POSIX actually closed that descriptor.
+            probe = directory / "probe.c"
+            probe.write_text(r"""
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int observe_close(int fd) {
+    char marker;
+    if (read(fd, &marker, 1) != 1 || close(fd) != 0) _Exit(97);
+    if (fcntl(fd, F_GETFD) != -1 || errno != EBADF) _Exit(98);
+    printf("%c\n", marker);
+    if (marker == 'B' && getenv("SCHEPFUNG_TEST_CLOSE_FAILURE")) {
+        errno = EIO;
+        return -1;
+    }
+    return 0;
+}
+""")
+            runtime = directory / "file.o"
+            self.run_checked("clang", "-Dclose=observe_close", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
+            program = directory / "read-file"
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", program)
+            self.assertEqual(self.run_checked(program), b"90\n81\nB\nA\n999\n")
+
+            environment = dict(os.environ, SCHEPFUNG_TEST_CLOSE_FAILURE="1")
+            failed = subprocess.run([program], env=environment, capture_output=True, check=False, timeout=30)
+            self.assertEqual((failed.returncode, failed.stdout, failed.stderr), (1, b"90\n81\nB\nA\n", b""))
+
+            copied = source.replace(b"    printFirst(&first);", b"    let copy = first;\n    printFirst(&first);")
+            rejected = subprocess.run([compiler], input=copied, capture_output=True, check=False, timeout=30)
+            self.assertEqual(rejected.returncode, 1)
+            self.assertEqual(rejected.stdout, b"")
+            self.assertIn(b"error:", rejected.stderr)
+
+            first.unlink()
+            missing = subprocess.run([program], capture_output=True, check=False, timeout=30)
+            self.assertEqual((missing.returncode, missing.stdout, missing.stderr), (1, b"", b""))
+
+    def test_file_error_fields_and_function_propagation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            first = directory / "first"
+            second = directory / "second"
+            first.write_bytes(b"A")
+            second.write_bytes(b"B")
+            source = f"""
+let closeFiles = function(): Null ! ScopeExit<CloseError> {{
+    return scope {{
+        let first = File::open("{first}") handle (error: OpenError) {{
+            print(error.code);
+            quit;
+        }};
+        let second = File::open("{second}") handle quit;
+        yield null;
+    }};
+}};
+let forward = function(): Null ! ScopeExit<CloseError> {{
+    return closeFiles();
+}};
+let result = forward();
+result handle (failure: ScopeExit<CloseError>) {{
+    print(failure.errors.length);
+    print(failure.errors[0].code);
+    let last = failure.errors[1];
+    print(last.code);
+}};
+print(999);
+""".encode()
+            ir = directory / "file-errors.ll"
+            ir.write_bytes(self.run_checked(compiler, input=source))
+            undeclared = source.replace(
+                b"let forward = function(): Null ! ScopeExit<CloseError>",
+                b"let forward = function(): Null",
+            )
+            rejected = subprocess.run([compiler], input=undeclared, capture_output=True, check=False, timeout=30)
+            self.assertEqual(rejected.returncode, 1)
+            self.assertEqual(rejected.stdout, b"")
+            self.assertIn(b"return type does not declare ScopeExit<CloseError>", rejected.stderr)
+
+            probe = directory / "probe.c"
+            probe.write_text("""
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int observe_close(int fd) {
+    char marker;
+    if (read(fd, &marker, 1) != 1 || close(fd) != 0) _Exit(97);
+    if (fcntl(fd, F_GETFD) != -1 || errno != EBADF) _Exit(98);
+    if (!getenv("SCHEPFUNG_TEST_CLOSE_FAILURE")) return 0;
+    errno = marker == 'B' ? EIO : ENOSPC;
+    return -1;
+}
+""")
+            runtime = directory / "file.o"
+            self.run_checked("clang", "-Dclose=observe_close", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
+            program = directory / "file-errors"
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", program)
+            self.assertEqual(self.run_checked(program), b"999\n")
+
+            environment = dict(os.environ, SCHEPFUNG_TEST_CLOSE_FAILURE="1")
+            expected = f"2\n{errno.EIO}\n{errno.ENOSPC}\n999\n".encode()
+            self.assertEqual(self.run_checked(program, env=environment), expected)
+
+            first.unlink()
+            missing = subprocess.run([program], capture_output=True, check=False, timeout=30)
+            self.assertEqual((missing.returncode, missing.stdout, missing.stderr),
+                             (1, f"{errno.ENOENT}\n".encode(), b""))
+
+            recovery = f"""
+scope {{
+    let file = File::open("{first}") handle (error: OpenError) {{
+        print(error.code);
+    }};
+    match getType(file) {{
+        File {{ fail(); }},
+        Null {{ print(777); }},
+    }};
+}} handle quit;
+""".encode()
+            ir.write_bytes(self.run_checked(compiler, input=recovery))
+            self.run_checked("clang", "-Wno-override-module", ir, ROOT / "runtime" / "file.c", "-o", program)
+            self.assertEqual(self.run_checked(program), f"{errno.ENOENT}\n777\n".encode())
+
+    def test_numeric_result_keeps_independent_file_defects(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            input_file = directory / "input"
+            input_file.write_bytes(b"Z")
+            source = f"""
+let getNumber = function(): Integer32 ! ScopeExit<CloseError>, ReadError {{
+    return scope {{
+        let file = File::open("{input_file}") handle quit;
+        let next = file.readByte();
+        yield match getType(next) {{
+            Byte {{ yield 5; }},
+            Null {{ yield 5; }},
+            ReadError {{ yield next; }},
+        }};
+    }};
+}};
+let forward = function(): Integer32 ! ReadError, ScopeExit<CloseError> {{
+    return getNumber();
+}};
+let a = forward();
+let b: Integer32 ! ReadError = a handle (error: ScopeExit<CloseError>) {{
+    print(error.errors.length);
+    yield 7;
+}};
+let c: Integer32 = b handle (_: ReadError) {{
+    print(102);
+    yield 9;
+}};
+print(c);
+""".encode()
+            ir = directory / "effects.ll"
+            generated = self.run_checked(compiler, input=source)
+            ir.write_bytes(generated.replace(b"@read(", b"@observe_read("))
+            probe = directory / "probe.c"
+            probe.write_text("""
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+ssize_t observe_read(int fd, void *byte, size_t count) {
+    if (getenv("SCHEPFUNG_TEST_READ_FAILURE")) {
+        errno = EIO;
+        return -1;
+    }
+    return read(fd, byte, count);
+}
+
+int observe_close(int fd) {
+    if (close(fd) != 0 || fcntl(fd, F_GETFD) != -1 || errno != EBADF) _Exit(98);
+    if (getenv("SCHEPFUNG_TEST_CLOSE_FAILURE")) {
+        errno = ENOSPC;
+        return -1;
+    }
+    return 0;
+}
+""")
+            runtime = directory / "file.o"
+            self.run_checked("clang", "-Dclose=observe_close", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
+            program = directory / "effects"
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", program)
+            for fail_read, fail_close, expected in (
+                (False, False, b"5\n"),
+                (False, True, b"1\n7\n"),
+                (True, False, b"102\n9\n"),
+                (True, True, b"1\n102\n9\n"),
+            ):
+                with self.subTest(fail_read=fail_read, fail_close=fail_close):
+                    environment = {
+                        key: value for key, value in os.environ.items()
+                        if key not in ("SCHEPFUNG_TEST_READ_FAILURE", "SCHEPFUNG_TEST_CLOSE_FAILURE")
+                    }
+                    if fail_read:
+                        environment["SCHEPFUNG_TEST_READ_FAILURE"] = "1"
+                    if fail_close:
+                        environment["SCHEPFUNG_TEST_CLOSE_FAILURE"] = "1"
+                    self.assertEqual(self.run_checked(program, env=environment), expected)
+
+            keeping = source.replace(b"yield 7;", b"keep;").replace(b"yield 9;", b"keep else 0;")
+            ir.write_bytes(self.run_checked(compiler, input=keeping).replace(b"@read(", b"@observe_read("))
+            keep_program = directory / "keep"
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", keep_program)
+            failed_close = dict(os.environ, SCHEPFUNG_TEST_CLOSE_FAILURE="1")
+            self.assertEqual(self.run_checked(keep_program, env=failed_close), b"1\n5\n")
+            failed_both = dict(failed_close, SCHEPFUNG_TEST_READ_FAILURE="1")
+            self.assertEqual(self.run_checked(keep_program, env=failed_both), b"1\n102\n0\n")
+
+            unsafe_keep = keeping.replace(b"keep else 0;", b"keep;")
+            rejected = subprocess.run([compiler], input=unsafe_keep, capture_output=True, check=False, timeout=30)
+            self.assertEqual(rejected.returncode, 1)
+            self.assertIn(b"use keep else", rejected.stderr)
+
+            fallback = b"let fallback = function(): Integer32 { print(123); return 0; };\n"
+            lazy_keep = fallback + keeping.replace(b"keep;\n};", b"keep else fallback();\n};", 1)
+            ir.write_bytes(self.run_checked(compiler, input=lazy_keep).replace(b"@read(", b"@observe_read("))
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", keep_program)
+            self.assertEqual(self.run_checked(keep_program, env=failed_close), b"1\n5\n")
+            self.assertEqual(self.run_checked(keep_program, env=failed_both), b"1\n102\n0\n")
+
+            unreadable = source[:source.index(b"let c:")] + b"print(b);"
+            rejected = subprocess.run([compiler], input=unreadable, capture_output=True, check=False, timeout=30)
+            self.assertEqual(rejected.returncode, 1)
+            self.assertEqual(rejected.stdout, b"")
+            self.assertIn(b"error:", rejected.stderr)
+
+            scope_only = f"""
+let five = function(): Integer32 ! ScopeExit<CloseError> {{
+    return scope {{
+        let file = File::open("{input_file}") handle quit;
+        yield 5;
+    }};
+}};
+let result = five() handle (_: ScopeExit<CloseError>) {{ yield 7; }};
+print(result);
+""".encode()
+            scope_ir = self.run_checked(compiler, input=scope_only)
+            ir.write_bytes(scope_ir)
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", program)
+            self.assertEqual(self.run_checked(program), b"5\n")
+            environment = dict(os.environ, SCHEPFUNG_TEST_CLOSE_FAILURE="1")
+            self.assertEqual(self.run_checked(program, env=environment), b"7\n")
+
+            # The payload stays in the returned carrier even when the public
+            # result must be handled before a numeric operation can read it.
+            declaration = next(
+                line for line in scope_ir.splitlines()
+                if line.startswith(b"define internal { i32, ptr, i32, i32 } @f")
+            )
+            function = declaration.split(b"@", 1)[1].split(b"(", 1)[0].decode()
+            probe_ir = f"""
+define i32 @main() {{
+    %result = call {{ i32, ptr, i32, i32 }} @{function}()
+    %payload = extractvalue {{ i32, ptr, i32, i32 }} %result, 0
+    %errors = extractvalue {{ i32, ptr, i32, i32 }} %result, 1
+    %kept = icmp eq i32 %payload, 5
+    %failed = icmp ne ptr %errors, null
+    %both = and i1 %kept, %failed
+    %status = select i1 %both, i32 0, i32 1
+    ret i32 %status
+}}
+""".encode()
+            ir.write_bytes(scope_ir.replace(b"@main(", b"@observed_program(") + probe_ir)
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", program)
+            self.assertEqual(self.run_checked(program, env=environment), b"")
+
+    def test_file_write_modes_and_permissions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            source_file = directory / "source"
+            destination = directory / "destination"
+            source_file.write_bytes(b"\xff")
+            ir = directory / "write.ll"
+            program = directory / "write"
+            runtime_file = ROOT / "runtime" / "file.c"
+
+            def source(operation, before_write="", action="output.writeByte(next) handle quit;"):
+                return f"""
+scope {{
+    let input = File::open("{source_file}") handle quit;
+    let output = File::{operation} handle quit;
+    {before_write}
+    let next = input.readByte();
+    match getType(next) {{
+        Byte {{ {action} }},
+        Null {{ fail(); }},
+        ReadError {{ fail(); }},
+    }};
+}} handle quit;
+""".encode()
+
+            def compile_program(text, *runtime):
+                ir.write_bytes(self.run_checked(compiler, input=text))
+                self.run_checked("clang", "-Wno-override-module", ir, *runtime, "-o", program)
+
+            for method in ("openWrite", "openReadWrite"):
+                with self.subTest(method=method):
+                    destination.unlink(missing_ok=True)
+                    compile_program(source(f'{method}("{destination}")'), runtime_file)
+                    self.assertEqual(self.run_checked(program), b"")
+                    self.assertEqual(destination.read_bytes(), b"\xff")
+                    destination.write_bytes(b"old content")
+                    self.assertEqual(self.run_checked(program), b"")
+                    self.assertEqual(destination.read_bytes(), b"\xff")
+
+            existence = "File::FLAGS::OPEN_EXISTING"
+            append = "File::FLAGS::APPEND"
+            destination.write_bytes(b"ABC")
+            append_write = source(f'openWrite("{destination}", {existence}, {append})')
+            compile_program(append_write, runtime_file)
+            self.assertEqual(self.run_checked(program), b"")
+            self.assertEqual(destination.read_bytes(), b"ABC\xff")
+
+            read_first = """
+let before = output.readByte();
+match getType(before) {
+    Byte { print(before); },
+    Null { fail(); },
+    ReadError { fail(); },
+};
+"""
+            append_read_write = source(f'openReadWrite("{destination}", {existence}, {append})', read_first)
+            compile_program(append_read_write, runtime_file)
+            self.assertEqual(self.run_checked(program), b"65\n")
+            self.assertEqual(destination.read_bytes(), b"ABC\xff\xff")
+
+            for unwritable in (
+                source(f'open("{destination}")'),
+                source(f'openWrite("{destination}")', read_first),
+                source(f'openWrite("{destination}", {append}, {existence})'),
+                source(f'openWrite("{destination}")', action="output.writeByte(255) handle quit;"),
+            ):
+                rejected = subprocess.run([compiler], input=unwritable, capture_output=True, check=False, timeout=30)
+                self.assertEqual(rejected.returncode, 1)
+                self.assertEqual(rejected.stdout, b"")
+                self.assertIn(b"error:", rejected.stderr)
+
+            probe = directory / "write-error.c"
+            probe.write_text("""
+#include <errno.h>
+#include <unistd.h>
+
+ssize_t observe_write(int fd, const void *bytes, size_t length) {
+    (void)fd;
+    (void)bytes;
+    (void)length;
+    errno = ENOSPC;
+    return -1;
+}
+""")
+            runtime = directory / "write-error.o"
+            self.run_checked("clang", "-Dwrite=observe_write", "-c", runtime_file, "-o", runtime)
+            caught = """
+let written: Null ! WriteError = output.writeByte(next);
+written handle (_: WriteError) { print(77); };
+"""
+            compile_program(source(f'openWrite("{destination}")', action=caught), runtime, probe)
+            self.assertEqual(self.run_checked(program), b"77\n")
+            self.assertEqual(destination.read_bytes(), b"")
+
+    def test_copy_borrows_files_and_standard_streams(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            input_file = directory / "input"
+            output_file = directory / "output"
+            file_bytes = bytes(reversed(range(256)))
+            input_file.write_bytes(file_bytes)
+            source = f"""
+let copy = function(input: &Readable, output: &Writable): Null {{
+    while true {{
+        let next = input.readByte();
+        match getType(next) {{
+            Byte {{ output.writeByte(next) handle quit; }},
+            Null {{ return null; }},
+            ReadError {{ fail(); }},
+        }};
+    }}
+}};
+print(9);
+scope {{
+    let output = io::stdout();
+    copy(io::stdin(), output);
+}};
+scope {{
+    let input = File::open("{input_file}") handle quit;
+    let output = File::openReadWrite("{output_file}") handle quit;
+    copy(&input, &output);
+}} handle quit;
+scope {{
+    let input = File::open("{input_file}") handle quit;
+    copy(&input, io::stderr());
+}} handle quit;
+scope {{
+    let input = File::open("{input_file}") handle quit;
+    copy(&input, io::stdout());
+}} handle quit;
+copy(io::stdin(), io::stdout());
+""".encode()
+            runtime = ROOT / "runtime" / "file.c"
+            ir = directory / "copy.ll"
+            program = directory / "copy"
+            ir.write_bytes(self.run_checked(compiler, input=source))
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
+
+            standard_bytes = bytes(range(256))
+            result = subprocess.run([program], input=standard_bytes, capture_output=True, check=False, timeout=30)
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (0, b"9\n" + standard_bytes + file_bytes, file_bytes))
+            self.assertEqual(output_file.read_bytes(), file_bytes)
+
+            example = ROOT / "examples" / "core0_25.schepf"
+            ir.write_bytes(self.run_checked(compiler, input=example.read_bytes()))
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
+            self.assertEqual(self.run_checked(program, input=standard_bytes), standard_bytes)
+
+            wrong_direction = source.replace(b"copy(io::stdin(), output);", b"copy(io::stdout(), io::stdin());")
+            rejected = subprocess.run([compiler], input=wrong_direction, capture_output=True, check=False, timeout=30)
+            self.assertEqual(rejected.returncode, 1)
+            self.assertEqual(rejected.stdout, b"")
+            self.assertIn(b"error:", rejected.stderr)
+
+            broken_pipe = b"""
+let next = io::stdin().readByte();
+match getType(next) {
+    Byte {
+        io::stdout().writeByte(next) handle (_: WriteError) {
+            io::stderr().writeByte(next) handle quit;
+        };
+    },
+    Null { fail(); },
+    ReadError { fail(); },
+};
+"""
+            ir.write_bytes(self.run_checked(compiler, input=broken_pipe))
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
+            read_end, write_end = os.pipe()
+            os.close(read_end)
+            try:
+                result = subprocess.run([program], input=b"Z", stdout=write_end, stderr=subprocess.PIPE,
+                                        check=False, timeout=30)
+            finally:
+                os.close(write_end)
+            self.assertEqual((result.returncode, result.stderr), (0, b"Z"))
+
+            relay = b"""
+let relay = function(output: &Writable, byte: Byte): Null ! WriteError {
+    return output.writeByte(byte);
+};
+"""
+            ir.write_bytes(self.run_checked(compiler, input=relay))
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
+            self.assertEqual(self.run_checked(program), b"")
 
     def test_read_byte_result(self):
         with tempfile.TemporaryDirectory() as temp:

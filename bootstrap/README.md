@@ -10,7 +10,7 @@
 [emit-llvm.sh](../scripts/emit-llvm.sh)는 컴파일러가 생성한 IR을 Clang의 `-O3`로 최적화하고 텍스트 IR을 표준 출력에 쓴다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_24.schepf > example.ll
+./scripts/emit-llvm.sh examples/core0_25.schepf > example.ll
 ```
 
 ## LLVM IR로 빌드
@@ -57,9 +57,9 @@ Core 0.15부터 컴파일러의 소스는 새 `match` 문법을 사용하므로,
 `build/schc`다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_24.schepf > build/example.ll &&
-clang -Wno-override-module build/example.ll -o build/example &&
-build/example
+./scripts/emit-llvm.sh examples/core0_25.schepf > build/example.ll &&
+clang -Wno-override-module build/example.ll runtime/file.c -o build/example &&
+printf 'Hello, Schepfung!\n' | build/example
 ```
 
 ## 기존 컴파일러로 셀프호스팅 검증

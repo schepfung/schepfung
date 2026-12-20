@@ -61,6 +61,50 @@ let TOKEN_NOT_GREATER = compile 312;
 let TOKEN_NOT_GREATER_EQUAL = compile 313;
 let TOKEN_NAND = compile 314;
 let TOKEN_NOR = compile 315;
+let TOKEN_BYTE = compile 316;
+let TOKEN_QUALIFIER = compile 317;
+let TOKEN_HANDLE = compile 318;
+let TOKEN_QUIT = compile 319;
+let TYPE_OPEN_RESULT = compile 320;
+let TYPE_FILE = compile 321;
+let TYPE_FILE_READ_RESULT = compile 322;
+let TYPE_READABLE_BORROW = compile 323;
+let TYPE_SCOPE_RESULT = compile 324;
+let TYPE_SCOPE_ERROR = compile 325;
+let TYPE_CLOSE_ERRORS = compile 326;
+let TYPE_CLOSE_ERROR = compile 327;
+let TYPE_OPEN_ERROR = compile 328;
+let TYPE_NULLABLE_FILE = compile 329;
+let TYPE_NUMBER_SCOPE = compile 330;
+let TYPE_NUMBER_READ = compile 331;
+let TYPE_NUMBER_BOTH = compile 332;
+let TYPE_NUMBER_SCOPE_MAYBE = compile 333;
+let TOKEN_KEEP = compile 334;
+let TYPE_FILE_WRITE = compile 335;
+let TYPE_FILE_READ_WRITE = compile 336;
+let TYPE_OPEN_WRITE_RESULT = compile 337;
+let TYPE_OPEN_READ_WRITE_RESULT = compile 338;
+let TYPE_NULLABLE_FILE_WRITE = compile 339;
+let TYPE_NULLABLE_FILE_READ_WRITE = compile 340;
+let TYPE_FILE_EXISTENCE = compile 341;
+let TYPE_FILE_WRITE_MODE = compile 342;
+let TYPE_WRITE_RESULT = compile 343;
+let TYPE_WRITE_ERROR = compile 344;
+let TYPE_WRITABLE_BORROW = compile 345;
+
+let STANDARD_INPUT = compile 0;
+let STANDARD_OUTPUT = compile 1;
+let STANDARD_ERROR = compile 2;
+
+let FILE_ACCESS_READ = compile 0;
+let FILE_ACCESS_WRITE = compile 1;
+let FILE_ACCESS_READ_WRITE = compile 2;
+let FILE_OPEN_EXISTING = compile 0;
+let FILE_CREATE_IF_MISSING = compile 1;
+let FILE_CREATE_NEW = compile 2;
+let FILE_OVERWRITE_FROM_START = compile 0;
+let FILE_TRUNCATE = compile 1;
+let FILE_APPEND = compile 2;
 let READ_BYTE_VALUE = compile 0;
 let READ_BYTE_EOF = compile 1;
 let READ_BYTE_ERROR = compile 2;
@@ -70,6 +114,12 @@ let NODE_ATOM = compile 1001;
 let NODE_PREFIX = compile 1002;
 let NODE_BINARY = compile 1003;
 let NODE_CALL = compile 1004;
+let NODE_QUALIFIED_CALL = compile 1028;
+let NODE_HANDLE_QUIT = compile 1029;
+let NODE_HANDLE_BLOCK = compile 1030;
+let NODE_HANDLER = compile 1031;
+let NODE_KEEP = compile 1032;
+let NODE_FILE_FLAG = compile 1033;
 let NODE_INDEX = compile 1005;
 let NODE_BLOCK = compile 1010;
 let NODE_MUTABLE_BINDING = compile 1011;
@@ -168,6 +218,9 @@ let ERROR_COMPILE_CALL = compile 13;
 let ERROR_EVALUATION_LIMIT = compile 14;
 let ERROR_COMPILE_DIVIDE = compile 15;
 let ERROR_COMPILE_RESULT = compile 16;
+let ERROR_UNDECLARED_SCOPE_EXIT = compile 17;
+let ERROR_KEEP_CONTEXT = compile 18;
+let ERROR_KEEP_REQUIRES_VALUE = compile 19;
 
 // Integer, input, and allocation limits.
 let MAX_SOURCE_LENGTH = compile 2147483643;
@@ -255,6 +308,15 @@ let CodegenState = record {
     returnType: Integer32;
     slotBase: Integer32;
     growUsedFlag: Boolean;
+    fileUsedFlag: Boolean;
+    fileBodyDepth: Integer32;
+    fileInitializer: Integer32;
+    keepOwner: Integer32;
+    keepValue: Integer32;
+    keepRemaining: Integer32;
+    keepSafe: Boolean;
+    keepMayLackValue: Boolean;
+    keepLeavesEmpty: Boolean;
     functionMark: Integer32;
     yieldScope: Integer32;
     ifScope: Integer32;
@@ -323,6 +385,9 @@ let diagnosticMessage = function(code: Integer32): Bytes {
     if code == ERROR_EVALUATION_LIMIT { return b"compile-time evaluation limit exceeded"; }
     if code == ERROR_COMPILE_DIVIDE { return b"division by zero during compile-time evaluation"; }
     if code == ERROR_COMPILE_RESULT { return b"compile expression must produce a value that can be stored at runtime"; }
+    if code == ERROR_UNDECLARED_SCOPE_EXIT { return b"return type does not declare ScopeExit<CloseError>"; }
+    if code == ERROR_KEEP_CONTEXT { return b"keep requires a numeric error handler"; }
+    if code == ERROR_KEEP_REQUIRES_VALUE { return b"keep requires an existing value or a remaining error; use keep else"; }
     return b"compiler error";
 };
 
@@ -434,6 +499,10 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"append") { return TOKEN_APPEND; }
     if matchesBytes(&source, start, size, b"appendBytes") { return TOKEN_APPEND_BYTES; }
     if matchesBytes(&source, start, size, b"Bytes") { return TOKEN_BYTES; }
+    if matchesBytes(&source, start, size, b"handle") { return TOKEN_HANDLE; }
+    if matchesBytes(&source, start, size, b"keep") { return TOKEN_KEEP; }
+    if matchesBytes(&source, start, size, b"quit") { return TOKEN_QUIT; }
+    if matchesBytes(&source, start, size, b"Byte") { return TOKEN_BYTE; }
     if matchesBytes(&source, start, size, b"String") { return TOKEN_STRING; }
     if matchesBytes(&source, start, size, b"class") { return TOKEN_CLASS; }
     if matchesBytes(&source, start, size, b"interface") { return TOKEN_INTERFACE; }
@@ -452,6 +521,7 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
 };
 
 let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
+    if byte == b':' && next == b':' { return TOKEN_QUALIFIER; }
     if (byte == b'&') && (next == b'&') { return TOKEN_AND; }
     if (byte == b'|') && (next == b'|') { return TOKEN_OR; }
     if (byte == b'<') && (next == b'=') { return TOKEN_LESS_EQUAL; }
@@ -631,7 +701,7 @@ let tokenize = function(source: &GrowBuffer<Integer32>,
                 kind = punctuation(byte, next);
                 if kind == 0 { reject(&source, start, ERROR_LEXER); }
                 offset = offset + 1;
-                if (TOKEN_AND <= kind && kind <= TOKEN_GREATER_EQUAL) || kind == TOKEN_EQUAL {
+                if (TOKEN_AND <= kind && kind <= TOKEN_GREATER_EQUAL) || kind == TOKEN_EQUAL || kind == TOKEN_QUALIFIER {
                     offset = offset + 1;
                 }
             }
@@ -695,6 +765,19 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         return TYPE_READ_RESULT;
     }
     if bufferFlag && accept(parser, &tokens, b'&') > 0 {
+        let borrowed = (*parser).tokenIndex;
+        if tokens[borrowed].kind == TOKEN_IDENTIFIER {
+            let name = tokens[borrowed];
+            if matchesBytes(&source, name.byteOffset, name.byteLength, b"File")
+                    || matchesBytes(&source, name.byteOffset, name.byteLength, b"Readable") {
+                advance(parser);
+                return TYPE_READABLE_BORROW;
+            }
+            if matchesBytes(&source, name.byteOffset, name.byteLength, b"Writable") {
+                advance(parser);
+                return TYPE_WRITABLE_BORROW;
+            }
+        }
         if accept(parser, &tokens, b'*') > 0 {
             return RECORD_BORROW_NAME_BASE + expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
         }
@@ -710,6 +793,38 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         return -BUFFER_BORROW_OFFSET + TOKEN_BUFFER_TYPE;
     }
     let kind = current(parser, &tokens);
+    if kind == TOKEN_NULL_TYPE || kind == TOKEN_INTEGER32 {
+        advance(parser);
+        if accept(parser, &tokens, b'!') == 0 {
+            return if kind == TOKEN_NULL_TYPE TOKEN_NULL else TOKEN_INTEGER32;
+        }
+        hold scopeError: *Boolean = false;
+        hold readError: *Boolean = false;
+        while true {
+            if kind == TOKEN_INTEGER32 && accept(parser, &tokens, TOKEN_READ_ERROR) > 0 {
+                if readError { reject(&source, tokens[(*parser).tokenIndex - 1].byteOffset, ERROR_TYPE); }
+                readError = true;
+            } else {
+                let errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                if kind == TOKEN_NULL_TYPE
+                        && matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"WriteError") {
+                    return TYPE_WRITE_RESULT;
+                }
+                expect(&source, parser, &tokens, b'<');
+                let cause = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                expect(&source, parser, &tokens, b'>');
+                if scopeError || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit")
+                        || !matchesBytes(&source, tokens[cause].byteOffset, tokens[cause].byteLength, b"CloseError") {
+                    reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
+                }
+                scopeError = true;
+            }
+            if kind == TOKEN_NULL_TYPE || accept(parser, &tokens, b',') == 0 { break; }
+        }
+        if kind == TOKEN_NULL_TYPE { return TYPE_SCOPE_RESULT; }
+        if scopeError && readError { return TYPE_NUMBER_BOTH; }
+        return if scopeError TYPE_NUMBER_SCOPE else TYPE_NUMBER_READ;
+    }
     if bufferFlag && kind == TOKEN_GROW_BUFFER_TYPE {
         advance(parser);
         return GROW_BUFFER_NAME_BASE + expectGrowItem(&source, parser, &tokens);
@@ -717,7 +832,7 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
     if bufferFlag && kind == TOKEN_IDENTIFIER {
         return NAMED_TYPE_BASE + advance(parser);
     }
-    if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || isTextType(kind))) {
+    if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || kind == TOKEN_BYTE || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || isTextType(kind))) {
         advance(parser);
         if kind == TOKEN_BUFFER_TYPE && accept(parser, &tokens, b'<') > 0 {
             let name = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -845,6 +960,20 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     reject(&source, tokens[token].byteOffset, ERROR_SYNTAX);
                 }
                 advance(parser);
+                hold qualifierMember: *Integer32 = 0;
+                hold flagName: *Integer32 = 0;
+                if kind == TOKEN_IDENTIFIER && accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
+                    qualifierMember = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                    if accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
+                        if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"File")
+                                || !matchesBytes(&source, tokens[qualifierMember].byteOffset, tokens[qualifierMember].byteLength, b"FLAGS") {
+                            reject(&source, tokens[qualifierMember].byteOffset, ERROR_UNKNOWN_NAME);
+                        }
+                        flagName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                    } else if current(parser, &tokens) !== b'(' {
+                        rejectExpected(&source, tokens[(*parser).tokenIndex].byteOffset, b'(');
+                    }
+                }
                 hold bufferType: *Integer32 = 0;
                 if kind == TOKEN_GROW_BUFFER {
                     bufferType = expectGrowItem(&source, parser, &tokens);
@@ -855,7 +984,9 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     expect(&source, parser, &tokens, b'>');
                     if current(parser, &tokens) !== b'(' { reject(&source, tokens[token].byteOffset, ERROR_SYNTAX); }
                 }
-                if kind == TOKEN_IDENTIFIER && current(parser, &tokens) == b'{'
+                if flagName > 0 {
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FILE_FLAG, flagName, 0, 0, 0);
+                } else if kind == TOKEN_IDENTIFIER && current(parser, &tokens) == b'{'
                         && tokens[(*parser).tokenIndex + 1].kind == TOKEN_IDENTIFIER && tokens[(*parser).tokenIndex + 2].kind == b':' {
                     advance(parser);
                     hold fields: *Integer32 = 0;
@@ -884,14 +1015,20 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                         }
                     }
                     expect(&source, parser, &tokens, b')');
-                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_CALL, token, head, bufferType, 0);
+                    if qualifierMember > 0 {
+                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_QUALIFIED_CALL, token, head, qualifierMember, 0);
+                    } else {
+                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_CALL, token, head, bufferType, 0);
+                    }
                 } else {
                     left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_ATOM, token, 0, 0, 0);
                 }
             }
             while current(parser, &tokens) == b'[' || current(parser, &tokens) == b'.' {
                 if accept(parser, &tokens, b'.') > 0 {
-                    let field = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                    hold field: *Integer32 = accept(parser, &tokens, TOKEN_READ_BYTE);
+                    if field == 0 { field = accept(parser, &tokens, TOKEN_WRITE_BYTE); }
+                    if field == 0 { field = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); }
                     if accept(parser, &tokens, b'(') > 0 {
                         hold head: *Integer32 = 0;
                         hold tail: *Integer32 = 0;
@@ -924,6 +1061,33 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             let right = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, rightMinimum, depth + 1);
             left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_BINARY, operator, left, right, 0);
         }
+        if minimum == PRECEDENCE_ASSIGNMENT {
+            while current(parser, &tokens) == TOKEN_HANDLE {
+                let handler = advance(parser);
+                hold errorName: *Integer32 = 0;
+                hold causeName: *Integer32 = 0;
+                hold parameter: *Integer32 = 0;
+                if accept(parser, &tokens, b'(') > 0 {
+                    parameter = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                    expect(&source, parser, &tokens, b':');
+                    errorName = accept(parser, &tokens, TOKEN_READ_ERROR);
+                    if errorName == 0 { errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); }
+                    if accept(parser, &tokens, b'<') > 0 {
+                        causeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                        expect(&source, parser, &tokens, b'>');
+                    }
+                    expect(&source, parser, &tokens, b')');
+                }
+                if accept(parser, &tokens, TOKEN_QUIT) > 0 {
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_HANDLE_QUIT, handler, left, errorName, causeName);
+                } else {
+                    if parameter == 0 { reject(&source, tokens[handler].byteOffset, ERROR_SYNTAX); }
+                    let body = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_BLOCK, PRECEDENCE_ASSIGNMENT, depth + 1);
+                    let contract = addNode(&source, &mem, parser, &syntax, &tokens, NODE_HANDLER, parameter, body, errorName, causeName);
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_HANDLE_BLOCK, handler, left, contract, 0);
+                }
+            }
+        }
         return left;
     }
     if (mode == PARSE_BLOCK) {
@@ -945,9 +1109,15 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         return addNode(&source, &mem, parser, &syntax, &tokens, NODE_BLOCK, token, result, 0, 0);
     }
     if kind == TOKEN_SCOPE {
+        if mode !== PARSE_CONTROL_EXPRESSION {
+            let expression = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+            expect(&source, parser, &tokens, b';');
+            if mem[expression] == TOKEN_SCOPE { return expression; }
+            if mem[expression] !== NODE_HANDLE_QUIT && mem[expression] !== NODE_HANDLE_BLOCK { reject(&source, tokens[token].byteOffset, ERROR_SYNTAX); }
+            return addNode(&source, &mem, parser, &syntax, &tokens, NODE_EXPRESSION_STATEMENT, token, expression, 0, 0);
+        }
         advance(parser);
         let body = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_BLOCK, PRECEDENCE_ASSIGNMENT, depth + 1);
-        if mode !== PARSE_CONTROL_EXPRESSION { expect(&source, parser, &tokens, b';'); }
         return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_SCOPE, token, body, 0, 0);
     }
     if kind == TOKEN_IF {
@@ -1016,7 +1186,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         while current(parser, &tokens) !== b'}' {
             let armKind = current(parser, &tokens);
             hold typeName: *Integer32 = 0;
-            if armKind == TOKEN_INTEGER32 || armKind == TOKEN_NULL_TYPE || armKind == TOKEN_READ_ERROR {
+            if armKind == TOKEN_INTEGER32 || armKind == TOKEN_BYTE || armKind == TOKEN_NULL_TYPE || armKind == TOKEN_READ_ERROR {
                 typeName = advance(parser);
             } else {
                 typeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -1239,6 +1409,22 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         expect(&source, parser, &tokens, b';');
         return addNode(&source, &mem, parser, &syntax, &tokens, bindingKind, name, annotation, initializer, 0);
     }
+    if kind == TOKEN_KEEP {
+        advance(parser);
+        hold fallback: *Integer32 = 0;
+        hold fallbackEdge: *Integer32 = 0;
+        if accept(parser, &tokens, TOKEN_ELSE) > 0 {
+            fallback = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+            fallbackEdge = addNode(&source, &mem, parser, &syntax, &tokens, NODE_BLOCK, token, 0, 0, 0);
+        }
+        expect(&source, parser, &tokens, b';');
+        return addNode(&source, &mem, parser, &syntax, &tokens, NODE_KEEP, token, fallback, fallbackEdge, 0);
+    }
+    if kind == TOKEN_QUIT {
+        advance(parser);
+        expect(&source, parser, &tokens, b';');
+        return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_QUIT, token, 0, 0, 0);
+    }
     if kind == TOKEN_RETURN || kind == TOKEN_YIELD {
         advance(parser);
         let result = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
@@ -1246,7 +1432,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         return addNode(&source, &mem, parser, &syntax, &tokens, kind, token, result, 0, 0);
     }
     let expression = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, 0);
-    if !((mem[expression] == NODE_CALL)
+    if !((mem[expression] == NODE_CALL) || (mem[expression] == NODE_METHOD_CALL) || (mem[expression] == NODE_QUALIFIED_CALL) || (mem[expression] == NODE_HANDLE_QUIT) || (mem[expression] == NODE_HANDLE_BLOCK)
             || ((mem[expression] == NODE_BINARY) && (tokens[mem[expression + NODE_TOKEN]].kind == b'='))) {
         reject(&source, tokens[token].byteOffset, ERROR_SYNTAX);
     }
@@ -1468,8 +1654,12 @@ let itemType = function(code: Integer32): Integer32 {
     return TOKEN_INTEGER32;
 };
 
+let isStreamBorrow = function(code: Integer32): Boolean {
+    return code == TYPE_READABLE_BORROW || code == TYPE_WRITABLE_BORROW;
+};
+
 let isBorrow = function(code: Integer32): Boolean {
-    return isRecordBorrow(code) || isBufferBorrow(code) || isGrowBorrow(code);
+    return isStreamBorrow(code) || isRecordBorrow(code) || isBufferBorrow(code) || isGrowBorrow(code);
 };
 
 let isBuffer = function(code: Integer32): Boolean {
@@ -1648,10 +1838,77 @@ let emitSlot = function(mem: &Buffer,
 };
 
 
+let isOwnedFile = function(code: Integer32): Boolean {
+    return code == TYPE_FILE || code == TYPE_FILE_WRITE || code == TYPE_FILE_READ_WRITE;
+};
+
+let isOptionalFile = function(code: Integer32): Boolean {
+    return code == TYPE_NULLABLE_FILE || code == TYPE_NULLABLE_FILE_WRITE || code == TYPE_NULLABLE_FILE_READ_WRITE;
+};
+
+let optionalFileType = function(code: Integer32): Integer32 {
+    if code == TYPE_FILE_WRITE { return TYPE_NULLABLE_FILE_WRITE; }
+    if code == TYPE_FILE_READ_WRITE { return TYPE_NULLABLE_FILE_READ_WRITE; }
+    return TYPE_NULLABLE_FILE;
+};
+
+let requiredFileType = function(code: Integer32): Integer32 {
+    if code == TYPE_NULLABLE_FILE_WRITE { return TYPE_FILE_WRITE; }
+    if code == TYPE_NULLABLE_FILE_READ_WRITE { return TYPE_FILE_READ_WRITE; }
+    return TYPE_FILE;
+};
+
+let isOpenResult = function(code: Integer32): Boolean {
+    return code == TYPE_OPEN_RESULT || code == TYPE_OPEN_WRITE_RESULT || code == TYPE_OPEN_READ_WRITE_RESULT;
+};
+
+let openedFileType = function(code: Integer32): Integer32 {
+    if code == TYPE_OPEN_WRITE_RESULT { return TYPE_FILE_WRITE; }
+    if code == TYPE_OPEN_READ_WRITE_RESULT { return TYPE_FILE_READ_WRITE; }
+    return TYPE_FILE;
+};
+
+let standardDescriptor = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        owner: Integer32, member: Integer32): Integer32 {
+    if !matchesBytes(&source, tokens[owner].byteOffset, tokens[owner].byteLength, b"io") { return -1; }
+    let name = tokens[member];
+    if matchesBytes(&source, name.byteOffset, name.byteLength, b"stdin") { return STANDARD_INPUT; }
+    if matchesBytes(&source, name.byteOffset, name.byteLength, b"stdout") { return STANDARD_OUTPUT; }
+    if matchesBytes(&source, name.byteOffset, name.byteLength, b"stderr") { return STANDARD_ERROR; }
+    return -1;
+};
+
+let fileOpeningAccess = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        owner: Integer32, member: Integer32): Integer32 {
+    if !matchesBytes(&source, tokens[owner].byteOffset, tokens[owner].byteLength, b"File") { return -1; }
+    let name = tokens[member];
+    if matchesBytes(&source, name.byteOffset, name.byteLength, b"open") { return FILE_ACCESS_READ; }
+    if matchesBytes(&source, name.byteOffset, name.byteLength, b"openWrite") { return FILE_ACCESS_WRITE; }
+    if matchesBytes(&source, name.byteOffset, name.byteLength, b"openReadWrite") { return FILE_ACCESS_READ_WRITE; }
+    return -1;
+};
+
+let isNumberResult = function(code: Integer32): Boolean {
+    return code == TYPE_NUMBER_SCOPE || code == TYPE_NUMBER_SCOPE_MAYBE || code == TYPE_NUMBER_READ || code == TYPE_NUMBER_BOTH;
+};
+
+let hasScopeError = function(code: Integer32): Boolean {
+    return code == TYPE_SCOPE_RESULT || code == TYPE_NUMBER_SCOPE || code == TYPE_NUMBER_SCOPE_MAYBE || code == TYPE_NUMBER_BOTH;
+};
+
+let hasNumberReadError = function(code: Integer32): Boolean {
+    return code == TYPE_NUMBER_READ || code == TYPE_NUMBER_BOTH;
+};
+
 let emitValueType = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, code: Integer32): Integer32 {
-    if code == TYPE_READ_RESULT { return appendBytes(&output, b"[2 x i32] "); }
+    if isNumberResult(code) { return appendBytes(&output, b"{ i32, ptr, i32, i32 } "); }
+    if isStreamBorrow(code) { return appendBytes(&output, b"i32 "); }
+    if code == TYPE_SCOPE_RESULT || code == TYPE_SCOPE_ERROR || code == TYPE_CLOSE_ERRORS {
+        return appendBytes(&output, b"ptr ");
+    }
+    if code == TYPE_READ_RESULT || code == TYPE_FILE_READ_RESULT { return appendBytes(&output, b"[2 x i32] "); }
     if isNullable(code) {
         appendBytes(&output, b"{ i1, ");
         emitValueType(&mem, &output, codegen, code - NULLABLE_TYPE_BASE);
@@ -1767,6 +2024,44 @@ let insertCell = function(mem: &Buffer,
     emitNumber(&output, index);
     emitByte(&output, b'\n');
     return result;
+};
+
+// Numeric results carry a payload and independent close/read error slots.
+let setNumberScopeError = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        result: Integer32, failures: Integer32): Integer32 {
+    let updated = startInstruction(&mem, &output, codegen);
+    appendBytes(&output, b"insertvalue { i32, ptr, i32, i32 } ");
+    emitRegister(&output, result);
+    appendBytes(&output, b", ptr ");
+    if failures == 0 { appendBytes(&output, b"null"); }
+    else { emitRegister(&output, failures); }
+    appendBytes(&output, b", 1\n");
+    return updated;
+};
+
+let emitNumberResult = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, value: EmittedValue, expected: Integer32, offset: Integer32): EmittedValue {
+    if value.typeCode == expected { return value; }
+    if !isNumberResult(expected) { return value; }
+    if isNumberResult(value.typeCode) {
+        if value.typeCode == TYPE_NUMBER_SCOPE_MAYBE
+                || (hasScopeError(value.typeCode) && !hasScopeError(expected))
+                || (hasNumberReadError(value.typeCode) && !hasNumberReadError(expected)) {
+            reject(&source, offset, ERROR_TYPE);
+        }
+        return emitted(expected, value.registerId);
+    }
+    if value.typeCode == TOKEN_INTEGER32 {
+        let payload = insertCell(&mem, &output, codegen, expected, 0, value.registerId, 0);
+        let present = emitConstant(&mem, &output, codegen, 1);
+        return emitted(expected, insertCell(&mem, &output, codegen, expected, payload, present, 3));
+    }
+    if value.typeCode == TOKEN_READ_ERROR && hasNumberReadError(expected) {
+        let present = emitConstant(&mem, &output, codegen, 1);
+        return emitted(expected, insertCell(&mem, &output, codegen, expected, 0, present, 2));
+    }
+    reject(&source, offset, ERROR_TYPE);
+    return value;
 };
 
 let convertAggregate = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
@@ -2093,7 +2388,7 @@ let emitPrint = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &
         emitRegister(&output, stringId);
         return appendBytes(&output, b")\n");
     }
-    if code !== TOKEN_INTEGER32 { reject(&source, offset, ERROR_TYPE); }
+    if code !== TOKEN_INTEGER32 && code !== TOKEN_BYTE { reject(&source, offset, ERROR_TYPE); }
     appendBytes(&output, b"  call i32 (ptr, ...) @printf(ptr @.fmt, i32 ");
     emitRegister(&output, value.registerId);
     return appendBytes(&output, b")\n");
@@ -2216,19 +2511,20 @@ let addResult = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &
     }
     let ownerSlot = nodeIndex(owner);
     hold region: *FlowState = flows[ownerSlot];
+    let result = emitNumberResult(&source, &mem, &output, codegen, value, region.expected, offset);
     if region.expected > 0 {
-        if value.typeCode !== region.expected && !hasMember(&mem, region.expected, value.typeCode)
-                && !(region.expected == TYPE_READ_RESULT && isReadResultMember(value.typeCode)) {
+        if result.typeCode !== region.expected && !hasMember(&mem, region.expected, result.typeCode)
+                && !(region.expected == TYPE_READ_RESULT && isReadResultMember(result.typeCode)) {
             reject(&source, offset, ERROR_TYPE);
         }
     } else {
-        region.typeCode = joinResultType(&source, region.typeCode, value.typeCode, offset);
+        region.typeCode = joinResultType(&source, region.typeCode, result.typeCode, offset);
     }
     let slot = nodeIndex(node);
     hold edge: *FlowState = flows[slot];
     edge.previous = region.head;
-    edge.edgeType = value.typeCode;
-    edge.edgeValue = value.registerId;
+    edge.edgeType = result.typeCode;
+    edge.edgeValue = result.registerId;
     edge.edgeLabel = freshId(codegen);
     region.head = node;
     // Scope fallthrough uses the same AST node for its region and its edge.
@@ -2300,7 +2596,7 @@ let finishFlow = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: 
 let emitMutableSlot = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, flows: &GrowBuffer<FlowState>, node: Integer32,
         code: Integer32): Integer32 {
-    if code == TOKEN_INTEGER32 || code == TOKEN_BOOLEAN || code == TOKEN_NULL {
+    if code == TOKEN_INTEGER32 || code == TOKEN_BOOLEAN || code == TOKEN_BYTE || code == TOKEN_NULL {
         return emitSlot(&mem, &output, codegen, node);
     }
     let slot = nodeIndex(node);
@@ -2838,6 +3134,16 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         if mode == EVAL_VALUE && result.flow == 0 { reject(&source, offset, ERROR_CONTROL_FLOW); }
         return result;
     }
+    if kind == NODE_QUALIFIED_CALL {
+        if fileOpeningAccess(&source, &tokens, token, second) >= 0
+                || standardDescriptor(&source, &tokens, token, second) >= 0 {
+            reject(&source, offset, ERROR_RUNTIME_DEPENDENCY);
+        }
+        reject(&source, tokens[second].byteOffset, ERROR_UNKNOWN_NAME);
+    }
+    if kind == NODE_HANDLE_QUIT || kind == NODE_HANDLE_BLOCK || kind == TOKEN_QUIT || kind == NODE_KEEP {
+        reject(&source, offset, ERROR_RUNTIME_DEPENDENCY);
+    }
     if kind == NODE_CALL {
         let name = tokens[token].kind;
         if name == TOKEN_READ_BYTE || name == TOKEN_PRINT || name == TOKEN_WRITE_BYTE
@@ -3093,10 +3399,31 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let captured = mode == EMIT_VALUE;
             hold subject: *EmittedValue = emitted(0, 0);
             if controlKind !== TOKEN_SCOPE {
-                subject = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[control + NODE_FIRST], EMIT_VALUE, depth + 1, 0);
-                if subject.typeCode == TYPE_NO_FLOW { return subject; }
+                let input = mem[control + NODE_FIRST];
+                if controlKind == TOKEN_MATCH && mem[input] == NODE_ATOM {
+                    let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[input + NODE_TOKEN]);
+                    if binding > 0 && isOptionalFile(bindings[binding].typeCode) {
+                        subject = emitted(bindings[binding].typeCode, bindings[binding].registerId);
+                    }
+                }
+                if subject.typeCode == 0 {
+                    subject = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, input, EMIT_VALUE, depth + 1, 0);
+                    if subject.typeCode == TYPE_NO_FLOW { return subject; }
+                }
             }
-            let end = beginFlow(&mem, &output, codegen, &flows, control, expected);
+            let collectFileErrors = controlKind == TOKEN_SCOPE && hasScopeError(expected);
+            hold bodyType: *Integer32 = expected;
+            if collectFileErrors {
+                if expected == TYPE_SCOPE_RESULT { bodyType = TOKEN_NULL; }
+                else if expected == TYPE_NUMBER_BOTH { bodyType = TYPE_NUMBER_READ; }
+                else { bodyType = TOKEN_INTEGER32; }
+            }
+            hold fileMark: *Integer32 = 0;
+            if collectFileErrors {
+                fileMark = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call ptr @sch_file_scope_mark()\n");
+            }
+            let end = beginFlow(&mem, &output, codegen, &flows, control, bodyType);
             let bindingBase = beginAssignmentJoin(codegen, &flows, control);
             let enclosingYield = (*codegen).yieldScope;
             let enclosingIf = (*codegen).ifScope;
@@ -3104,7 +3431,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if controlKind == TOKEN_SCOPE {
                 (*codegen).yieldScope = control;
                 let body = mem[control + NODE_FIRST];
-                if (emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[body + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0).typeCode !== TYPE_NO_FLOW) {
+                let outerFileDepth = (*codegen).fileBodyDepth;
+                if collectFileErrors { (*codegen).fileBodyDepth = depth + 1; }
+                let bodyResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[body + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0);
+                (*codegen).fileBodyDepth = outerFileDepth;
+                if bodyResult.typeCode !== TYPE_NO_FLOW {
                     let nullValue = emitConstant(&mem, &output, codegen, 0);
                     addResult(&source, &mem, &output, codegen, &bindings, &flows, &assignments, control, control, emitted(TOKEN_NULL, nullValue), tokens[token].byteOffset);
                 }
@@ -3136,12 +3467,24 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if controlKind == TOKEN_MATCH {
                 let arms = mem[control + NODE_SECOND];
                 let unionType = subject.typeCode;
-                if unionType !== TYPE_READ_RESULT {
+                if unionType !== TYPE_READ_RESULT && unionType !== TYPE_FILE_READ_RESULT && !isOptionalFile(unionType) {
                     if !isAggregate(unionType) || mem[unionType] !== NODE_UNION_DECLARATION {
                         reject(&source, tokens[token].byteOffset, ERROR_TYPE);
                     }
                 }
-                let tag = extractCell(&mem, &output, codegen, unionType, subject.registerId, 0);
+                hold tag: *Integer32 = 0;
+                if isOptionalFile(unionType) {
+                    let absent = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"icmp slt i32 ");
+                    emitRegister(&output, subject.registerId);
+                    appendBytes(&output, b", 0\n");
+                    tag = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"zext i1 ");
+                    emitRegister(&output, absent);
+                    appendBytes(&output, b" to i32\n");
+                } else {
+                    tag = extractCell(&mem, &output, codegen, unionType, subject.registerId, 0);
+                }
                 (*codegen).yieldScope = control;
                 hold arm: *Integer32 = arms;
                 hold count: *Integer32 = 0;
@@ -3149,13 +3492,23 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     let name = mem[arm + NODE_TOKEN];
                     hold armType: *Integer32 = tokens[name].kind;
                     hold armTag: *Integer32 = 0;
-                    if unionType == TYPE_READ_RESULT {
-                        if armType == TOKEN_INTEGER32 { armTag = READ_BYTE_VALUE; }
+                    if unionType == TYPE_READ_RESULT || unionType == TYPE_FILE_READ_RESULT {
+                        let byteType = if unionType == TYPE_FILE_READ_RESULT TOKEN_BYTE else TOKEN_INTEGER32;
+                        if armType == byteType { armTag = READ_BYTE_VALUE; }
                         else if armType == TOKEN_NULL_TYPE {
                             armTag = READ_BYTE_EOF;
                             armType = TOKEN_NULL;
                         } else if armType == TOKEN_READ_ERROR { armTag = READ_BYTE_ERROR; }
                         else {
+                            reject(&source, tokens[name].byteOffset, ERROR_TYPE);
+                        }
+                    } else if isOptionalFile(unionType) {
+                        if armType == TOKEN_NULL_TYPE {
+                            armTag = 1;
+                            armType = TOKEN_NULL;
+                        } else if matchesBytes(&source, tokens[name].byteOffset, tokens[name].byteLength, b"File") {
+                            armType = requiredFileType(unionType);
+                        } else {
                             reject(&source, tokens[name].byteOffset, ERROR_TYPE);
                         }
                     } else {
@@ -3184,11 +3537,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     emitByte(&output, b'\n');
                     emitLabel(&mem, &output, codegen, yes);
                     hold narrowed: *Integer32 = 0;
-                    if unionType == TYPE_READ_RESULT {
+                    if unionType == TYPE_READ_RESULT || unionType == TYPE_FILE_READ_RESULT {
                         narrowed = extractCell(&mem, &output, codegen, unionType, subject.registerId, 1);
                         let pointer = emitSlot(&mem, &output, codegen, arm);
                         emitStore(&mem, &output, codegen, narrowed, pointer);
                         narrowed = pointer;
+                    } else if isOptionalFile(unionType) {
+                        narrowed = subject.registerId;
                     } else {
                         narrowed = unpackRecord(&mem, &output, codegen, subject.registerId, unionType, armType);
                     }
@@ -3207,7 +3562,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     arm = mem[arm + NODE_NEXT];
                     count = count + 1;
                 }
-                let required = if unionType == TYPE_READ_RESULT 3 else mem[unionType + NODE_THIRD];
+                let required = if isOptionalFile(unionType) 2 else if unionType == TYPE_READ_RESULT || unionType == TYPE_FILE_READ_RESULT 3 else mem[unionType + NODE_THIRD];
                 if count !== required { reject(&source, tokens[token].byteOffset, ERROR_INCOMPLETE_MATCH); }
                 appendBytes(&output, b"  unreachable\n");
             }
@@ -3216,6 +3571,18 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             finishAssignmentJoin(&source, &mem, codegen, &tokens, &bindings, &flows, &assignments, control);
             let result = finishFlow(&source, &mem, &output, codegen, &tokens, &flows, control, !captured, fallthrough);
             if result.typeCode == 0 { return emitted(TYPE_NO_FLOW, 0); }
+            if collectFileErrors {
+                requireType(&source, result, bodyType, tokens[token].byteOffset);
+                let failures = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call ptr @sch_file_scope_release(ptr ");
+                emitRegister(&output, fileMark);
+                appendBytes(&output, b")\n  call void @sch_file_retain_failures(ptr ");
+                emitRegister(&output, failures);
+                appendBytes(&output, b")\n");
+                if expected == TYPE_SCOPE_RESULT { return emitted(TYPE_SCOPE_RESULT, failures); }
+                let packed = emitNumberResult(&source, &mem, &output, codegen, result, expected, tokens[token].byteOffset);
+                return emitted(expected, setNumberScopeError(&mem, &output, codegen, packed.registerId, failures));
+            }
             return result;
         }
         let category = mem[node];
@@ -3256,9 +3623,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 return emitEvaluated(&mem, &output, codegen, &evalHeap, evaluated(value.constantType, value.constantData));
             }
             let code = bindings[binding].typeCode;
+            if isOwnedFile(code) || isOptionalFile(code) || isOpenResult(code) {
+                reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+            }
             if bindings[binding].registerId < 0 { reject(&source, tokens[token].byteOffset, ERROR_UNINITIALIZED); }
             if isBuffer(code) || isBorrow(code) || (!bindings[binding].mutableFlag
-                    && (isTextType(code) || code == TOKEN_NULL || isNullable(code) || isAggregate(code) || code == TYPE_READ_RESULT)) {
+                    && (isTextType(code) || code == TOKEN_NULL || isNullable(code) || isAggregate(code) || code == TYPE_READ_RESULT || code == TYPE_FILE_READ_RESULT
+                    || isNumberResult(code) || code == TYPE_SCOPE_RESULT || code == TYPE_SCOPE_ERROR || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR || code == TYPE_CLOSE_ERRORS)) {
                 return emitted(code, bindings[binding].registerId);
             }
             return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
@@ -3299,6 +3670,28 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if count !== mem[recordNode + NODE_SECOND] { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
             return emitted(recordNode, value);
         }
+        if category == NODE_FILE_FLAG {
+            let flag = tokens[token];
+            if matchesBytes(&source, flag.byteOffset, flag.byteLength, b"OPEN_EXISTING") {
+                return emitted(TYPE_FILE_EXISTENCE, emitConstant(&mem, &output, codegen, FILE_OPEN_EXISTING));
+            }
+            if matchesBytes(&source, flag.byteOffset, flag.byteLength, b"CREATE_IF_MISSING") {
+                return emitted(TYPE_FILE_EXISTENCE, emitConstant(&mem, &output, codegen, FILE_CREATE_IF_MISSING));
+            }
+            if matchesBytes(&source, flag.byteOffset, flag.byteLength, b"CREATE_NEW") {
+                return emitted(TYPE_FILE_EXISTENCE, emitConstant(&mem, &output, codegen, FILE_CREATE_NEW));
+            }
+            if matchesBytes(&source, flag.byteOffset, flag.byteLength, b"OVERWRITE_FROM_START") {
+                return emitted(TYPE_FILE_WRITE_MODE, emitConstant(&mem, &output, codegen, FILE_OVERWRITE_FROM_START));
+            }
+            if matchesBytes(&source, flag.byteOffset, flag.byteLength, b"TRUNCATE") {
+                return emitted(TYPE_FILE_WRITE_MODE, emitConstant(&mem, &output, codegen, FILE_TRUNCATE));
+            }
+            if matchesBytes(&source, flag.byteOffset, flag.byteLength, b"APPEND") {
+                return emitted(TYPE_FILE_WRITE_MODE, emitConstant(&mem, &output, codegen, FILE_APPEND));
+            }
+            rejectUnknownName(&source, flag);
+        }
         if category == NODE_FIELD_ACCESS {
             let location = recordLocation(&mem, &source, codegen, &tokens, &bindings, first);
             if location > 0 {
@@ -3314,6 +3707,28 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if value.typeCode == TYPE_NO_FLOW { return value; }
             let recordNode = value.typeCode;
+            if recordNode == TYPE_OPEN_ERROR || recordNode == TYPE_CLOSE_ERROR {
+                if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"code") {
+                    reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                }
+                return emitted(TOKEN_INTEGER32, value.registerId);
+            }
+            if recordNode == TYPE_SCOPE_ERROR {
+                if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"errors") {
+                    reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                }
+                return emitted(TYPE_CLOSE_ERRORS, value.registerId);
+            }
+            if recordNode == TYPE_CLOSE_ERRORS {
+                if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"length") {
+                    reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                }
+                let count = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call i32 @sch_file_failure_count(ptr ");
+                emitRegister(&output, value.registerId);
+                appendBytes(&output, b")\n");
+                return emitted(TOKEN_INTEGER32, count);
+            }
             if isGrow(recordNode) || isTextType(recordNode) {
                 let offset = tokens[token].byteOffset;
                 if !matchesBytes(&source, offset, tokens[token].byteLength, b"length") { reject(&source, offset, ERROR_TYPE); }
@@ -3340,11 +3755,20 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let bufferId = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if bufferId.typeCode == TYPE_NO_FLOW { return bufferId; }
             let code = bufferId.typeCode;
-            if !isBuffer(code) && code !== TOKEN_BYTES { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
+            if !isBuffer(code) && code !== TOKEN_BYTES && code !== TYPE_CLOSE_ERRORS { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
             let element = itemType(code);
             let index = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
             if index.typeCode == TYPE_NO_FLOW { return index; }
             requireType(&source, index, TOKEN_INTEGER32, tokens[mem[second + NODE_TOKEN]].byteOffset);
+            if code == TYPE_CLOSE_ERRORS {
+                let failure = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call i32 @sch_file_failure_code_at(ptr ");
+                emitRegister(&output, bufferId.registerId);
+                appendBytes(&output, b", i32 ");
+                emitRegister(&output, index.registerId);
+                appendBytes(&output, b")\n");
+                return emitted(TYPE_CLOSE_ERROR, failure);
+            }
             let address = emitBufferAddress(&mem, &output, codegen, bufferId.registerId, index.registerId, code);
             let value = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"load ");
@@ -3353,6 +3777,322 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             emitRegister(&output, address);
             emitByte(&output, b'\n');
             return emitted(element, value);
+        }
+        if category == NODE_HANDLE_QUIT || category == NODE_HANDLE_BLOCK {
+            let blockHandler = category == NODE_HANDLE_BLOCK;
+            let errorName = if blockHandler mem[second + NODE_SECOND] else second;
+            let causeName = if blockHandler mem[second + NODE_THIRD] else mem[node + NODE_THIRD];
+            let directScope = mem[first] == TOKEN_SCOPE;
+            let openHandler = !directScope && (*codegen).fileInitializer == node;
+            hold value: *EmittedValue = emitted(0, 0);
+            hold errorValue: *Integer32 = 0;
+            hold scopeResult: *Boolean = false;
+            hold writeResult: *Boolean = false;
+            if directScope && !blockHandler {
+                let mark = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call ptr @sch_file_scope_mark()\n");
+                let outerDepth = (*codegen).fileBodyDepth;
+                (*codegen).fileBodyDepth = depth + 2;
+                value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    first, mode, depth + 1, 0);
+                (*codegen).fileBodyDepth = outerDepth;
+                if value.typeCode == TYPE_NO_FLOW { return value; }
+                errorValue = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call ptr @sch_file_scope_release(ptr ");
+                emitRegister(&output, mark);
+                appendBytes(&output, b")\n");
+                scopeResult = true;
+            } else {
+                value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    first, EMIT_VALUE, depth + 1, if directScope TYPE_SCOPE_RESULT else 0);
+                if value.typeCode == TYPE_NO_FLOW { return value; }
+                if isNumberResult(value.typeCode) {
+                    let allErrors = errorName == 0 && value.typeCode == TYPE_NUMBER_BOTH;
+                    let handleRead = (errorName > 0 && tokens[errorName].kind == TOKEN_READ_ERROR)
+                        || (errorName == 0 && !hasScopeError(value.typeCode));
+                    if handleRead {
+                        if causeName > 0 || !hasNumberReadError(value.typeCode) {
+                            reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
+                        }
+                    } else if !hasScopeError(value.typeCode) || (errorName > 0
+                            && (!matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit")
+                                || causeName == 0
+                                || !matchesBytes(&source, tokens[causeName].byteOffset, tokens[causeName].byteLength, b"CloseError"))) {
+                        reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                    }
+                    let failure = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, if handleRead 2 else 1);
+                    let present = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, if handleRead b"icmp ne i32 " else b"icmp ne ptr ");
+                    emitRegister(&output, failure);
+                    appendBytes(&output, if handleRead b", 0\n" else b", null\n");
+                    hold failed: *Integer32 = present;
+                    if allErrors {
+                        let read = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, 2);
+                        let readFailed = startInstruction(&mem, &output, codegen);
+                        appendBytes(&output, b"icmp ne i32 ");
+                        emitRegister(&output, read);
+                        appendBytes(&output, b", 0\n");
+                        failed = startInstruction(&mem, &output, codegen);
+                        appendBytes(&output, b"or i1 ");
+                        emitRegister(&output, present);
+                        appendBytes(&output, b", ");
+                        emitRegister(&output, readFailed);
+                        emitByte(&output, b'\n');
+                    }
+                    let predicate = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"zext i1 ");
+                    emitRegister(&output, failed);
+                    appendBytes(&output, b" to i32\n");
+                    let failureLabel = freshId(codegen);
+                    let successLabel = freshId(codegen);
+                    beginFlow(&mem, &output, codegen, &flows, node, TYPE_NUMBER_READ);
+                    let bindingBase = beginAssignmentJoin(codegen, &flows, node);
+                    let hasRemainingType = value.typeCode == TYPE_NUMBER_BOTH && !allErrors;
+                    hold remainingValue: *Integer32 = 0;
+                    hold remainingCondition: *Integer32 = 0;
+                    if hasRemainingType {
+                        remainingValue = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, if handleRead 1 else 2);
+                        if handleRead {
+                            let present = startInstruction(&mem, &output, codegen);
+                            appendBytes(&output, b"icmp ne ptr ");
+                            emitRegister(&output, remainingValue);
+                            appendBytes(&output, b", null\n");
+                            remainingCondition = startInstruction(&mem, &output, codegen);
+                            appendBytes(&output, b"zext i1 ");
+                            emitRegister(&output, present);
+                            appendBytes(&output, b" to i32\n");
+                        } else {
+                            remainingCondition = remainingValue;
+                        }
+                    }
+                    hold leavesEmpty: *Boolean = false;
+                    jumpIf(&mem, &output, codegen, predicate, failureLabel, successLabel);
+                    emitLabel(&mem, &output, codegen, successLabel);
+                    addResult(&source, &mem, &output, codegen, &bindings, &flows, &assignments, node, node,
+                        emitted(TYPE_NUMBER_READ, value.registerId), tokens[token].byteOffset);
+                    emitLabel(&mem, &output, codegen, failureLabel);
+                    if blockHandler {
+                        let parameter = mem[second + NODE_TOKEN];
+                        if handleRead {
+                            let slot = emitSlot(&mem, &output, codegen, second);
+                            emitStore(&mem, &output, codegen, failure, slot);
+                            bind(&source, &mem, codegen, &tokens, &bindings, parameter, TOKEN_READ_ERROR, slot, false);
+                        } else {
+                            bind(&source, &mem, codegen, &tokens, &bindings, parameter, TYPE_SCOPE_ERROR, failure, false);
+                        }
+                        let enclosingYield = (*codegen).yieldScope;
+                        let enclosingKeep = (*codegen).keepOwner;
+                        let enclosingValue = (*codegen).keepValue;
+                        let enclosingRemaining = (*codegen).keepRemaining;
+                        let enclosingSafety = (*codegen).keepSafe;
+                        let enclosingMayLackValue = (*codegen).keepMayLackValue;
+                        let enclosingLeavesEmpty = (*codegen).keepLeavesEmpty;
+                        (*codegen).yieldScope = node;
+                        (*codegen).keepOwner = node;
+                        (*codegen).keepValue = value.registerId;
+                        (*codegen).keepRemaining = remainingCondition;
+                        (*codegen).keepSafe = value.typeCode == TYPE_NUMBER_SCOPE || (hasRemainingType && !handleRead);
+                        (*codegen).keepMayLackValue = value.typeCode !== TYPE_NUMBER_SCOPE;
+                        (*codegen).keepLeavesEmpty = false;
+                        let body = mem[second + NODE_FIRST];
+                        let handled = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                            mem[body + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0);
+                        leavesEmpty = (*codegen).keepLeavesEmpty;
+                        (*codegen).keepOwner = enclosingKeep;
+                        (*codegen).keepValue = enclosingValue;
+                        (*codegen).keepRemaining = enclosingRemaining;
+                        (*codegen).keepSafe = enclosingSafety;
+                        (*codegen).keepMayLackValue = enclosingMayLackValue;
+                        (*codegen).keepLeavesEmpty = enclosingLeavesEmpty;
+                        (*codegen).yieldScope = enclosingYield;
+                        (*codegen).bindingEnd = bindingBase;
+                        if handled.typeCode !== TYPE_NO_FLOW { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); }
+                    } else {
+                        appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
+                    }
+                    finishAssignmentJoin(&source, &mem, codegen, &tokens, &bindings, &flows, &assignments, node);
+                    let recovered = finishFlow(&source, &mem, &output, codegen, &tokens, &flows, node, false, false);
+                    if !hasRemainingType {
+                        return emitted(TOKEN_INTEGER32, extractCell(&mem, &output, codegen, recovered.typeCode, recovered.registerId, 0));
+                    }
+                    if handleRead {
+                        let remaining = if leavesEmpty TYPE_NUMBER_SCOPE_MAYBE else TYPE_NUMBER_SCOPE;
+                        let cleared = emitConstant(&mem, &output, codegen, 0);
+                        let withoutRead = insertCell(&mem, &output, codegen, remaining, recovered.registerId, cleared, 2);
+                        return emitted(remaining, setNumberScopeError(&mem, &output, codegen, withoutRead, remainingValue));
+                    }
+                    let withRead = insertCell(&mem, &output, codegen, TYPE_NUMBER_READ, recovered.registerId, remainingValue, 2);
+                    return emitted(TYPE_NUMBER_READ, setNumberScopeError(&mem, &output, codegen, withRead, 0));
+                }
+                errorValue = value.registerId;
+                scopeResult = value.typeCode == TYPE_SCOPE_RESULT;
+                writeResult = value.typeCode == TYPE_WRITE_RESULT;
+                if scopeResult || writeResult {
+                    value = emitted(TOKEN_NULL, emitConstant(&mem, &output, codegen, 0));
+                } else {
+                    if !openHandler || !isOpenResult(value.typeCode) {
+                        reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                    }
+                    value = emitted(openedFileType(value.typeCode), value.registerId);
+                }
+            }
+            let failed = startInstruction(&mem, &output, codegen);
+            if scopeResult {
+                if errorName > 0 && (!matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit")
+                        || causeName == 0
+                        || !matchesBytes(&source, tokens[causeName].byteOffset, tokens[causeName].byteLength, b"CloseError")) {
+                    reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
+                }
+                appendBytes(&output, b"icmp ne ptr ");
+                emitRegister(&output, errorValue);
+                appendBytes(&output, b", null\n");
+            } else {
+                let errorType = if writeResult b"WriteError" else b"OpenError";
+                if errorName > 0 && (causeName > 0 || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, errorType)) {
+                    reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
+                }
+                appendBytes(&output, if writeResult b"icmp ne i32 " else b"icmp slt i32 ");
+                emitRegister(&output, errorValue);
+                appendBytes(&output, b", 0\n");
+            }
+            let failureLabel = freshId(codegen);
+            let resume = freshId(codegen);
+            let predicate = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"zext i1 ");
+            emitRegister(&output, failed);
+            appendBytes(&output, b" to i32\n");
+            jumpIf(&mem, &output, codegen, predicate, failureLabel, resume);
+            emitLabel(&mem, &output, codegen, failureLabel);
+            if blockHandler {
+                let bindingBase = (*codegen).bindingEnd;
+                let enclosingYield = (*codegen).yieldScope;
+                let parameter = mem[second + NODE_TOKEN];
+                if scopeResult {
+                    bind(&source, &mem, codegen, &tokens, &bindings, parameter, TYPE_SCOPE_ERROR, errorValue, false);
+                } else if writeResult {
+                    let slot = emitSlot(&mem, &output, codegen, second);
+                    emitStore(&mem, &output, codegen, errorValue, slot);
+                    bind(&source, &mem, codegen, &tokens, &bindings, parameter, TYPE_WRITE_ERROR, slot, false);
+                } else {
+                    let positive = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"sub i32 0, ");
+                    emitRegister(&output, errorValue);
+                    emitByte(&output, b'\n');
+                    bind(&source, &mem, codegen, &tokens, &bindings, parameter, TYPE_OPEN_ERROR, positive, false);
+                }
+                (*codegen).yieldScope = 0;
+                let block = mem[second + NODE_FIRST];
+                let handled = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    mem[block + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0);
+                (*codegen).bindingEnd = bindingBase;
+                (*codegen).yieldScope = enclosingYield;
+                if handled.typeCode !== TYPE_NO_FLOW {
+                    if !scopeResult && !writeResult { value = emitted(optionalFileType(value.typeCode), value.registerId); }
+                    jump(&mem, &output, codegen, resume);
+                }
+            } else {
+                if directScope {
+                    appendBytes(&output, b"  call void @sch_file_free_failures(ptr ");
+                    emitRegister(&output, errorValue);
+                    appendBytes(&output, b")\n");
+                }
+                appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
+            }
+            emitLabel(&mem, &output, codegen, resume);
+            return value;
+        }
+        if category == NODE_QUALIFIED_CALL {
+            let standard = standardDescriptor(&source, &tokens, token, second);
+            if standard >= 0 {
+                if first > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
+                let capability = if standard == STANDARD_INPUT TYPE_READABLE_BORROW else TYPE_WRITABLE_BORROW;
+                // Negative handles select standard output streams in the runtime.
+                let handleValue = if standard == STANDARD_INPUT standard else 0 - standard - 1;
+                return emitted(capability, emitConstant(&mem, &output, codegen, handleValue));
+            }
+            let access = fileOpeningAccess(&source, &tokens, token, second);
+            if access < 0 { reject(&source, tokens[second].byteOffset, ERROR_UNKNOWN_NAME); }
+            if (*codegen).fileInitializer == 0 || mem[(*codegen).fileInitializer + NODE_FIRST] !== node || first == 0 {
+                reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+            }
+            let existenceArg = mem[first + NODE_NEXT];
+            let writeModeArg = if existenceArg == 0 0 else mem[existenceArg + NODE_NEXT];
+            if (access == FILE_ACCESS_READ && existenceArg > 0)
+                    || (writeModeArg > 0 && mem[writeModeArg + NODE_NEXT] > 0) {
+                reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+            }
+            let path = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                first, EMIT_VALUE, depth + 1, TOKEN_STRING);
+            requireType(&source, path, TOKEN_STRING, tokens[token].byteOffset);
+            hold existence: *Integer32 = 0;
+            hold writeMode: *Integer32 = 0;
+            if existenceArg > 0 {
+                let flag = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    existenceArg, EMIT_VALUE, depth + 1, TYPE_FILE_EXISTENCE);
+                requireType(&source, flag, TYPE_FILE_EXISTENCE, tokens[mem[existenceArg + NODE_TOKEN]].byteOffset);
+                existence = flag.registerId;
+            }
+            if writeModeArg > 0 {
+                let flag = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    writeModeArg, EMIT_VALUE, depth + 1, TYPE_FILE_WRITE_MODE);
+                requireType(&source, flag, TYPE_FILE_WRITE_MODE, tokens[mem[writeModeArg + NODE_TOKEN]].byteOffset);
+                writeMode = flag.registerId;
+            }
+            let result = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"call i32 @sch_file_open_core_string(ptr ");
+            emitRegister(&output, path.registerId);
+            appendBytes(&output, b", i32 ");
+            emitNumber(&output, access);
+            appendBytes(&output, b", i32 ");
+            if existence > 0 { emitRegister(&output, existence); }
+            else { emitNumber(&output, if access == FILE_ACCESS_READ FILE_OPEN_EXISTING else FILE_CREATE_IF_MISSING); }
+            appendBytes(&output, b", i32 ");
+            if writeMode > 0 { emitRegister(&output, writeMode); }
+            else { emitNumber(&output, if access == FILE_ACCESS_READ FILE_OVERWRITE_FROM_START else FILE_TRUNCATE); }
+            appendBytes(&output, b")\n");
+            if access == FILE_ACCESS_WRITE { return emitted(TYPE_OPEN_WRITE_RESULT, result); }
+            if access == FILE_ACCESS_READ_WRITE { return emitted(TYPE_OPEN_READ_WRITE_RESULT, result); }
+            return emitted(TYPE_OPEN_RESULT, result);
+        }
+        if category == NODE_METHOD_CALL && (kind == TOKEN_READ_BYTE || kind == TOKEN_WRITE_BYTE) {
+            hold receiver: *EmittedValue = emitted(0, 0);
+            if mem[second] == NODE_ATOM {
+                let name = mem[second + NODE_TOKEN];
+                let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
+                if binding > 0 && (isOwnedFile(bindings[binding].typeCode) || isStreamBorrow(bindings[binding].typeCode)) {
+                    receiver = emitted(bindings[binding].typeCode, bindings[binding].registerId);
+                }
+            }
+            if receiver.typeCode == 0 {
+                receiver = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
+                    &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
+                if receiver.typeCode == TYPE_NO_FLOW { return receiver; }
+            }
+            let receiverType = receiver.typeCode;
+            if kind == TOKEN_READ_BYTE {
+                if first !== 0 || (receiverType !== TYPE_FILE && receiverType !== TYPE_FILE_READ_WRITE && receiverType !== TYPE_READABLE_BORROW) {
+                    reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                }
+                let result = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call [2 x i32] @sch.io.readByte(i32 ");
+                emitRegister(&output, receiver.registerId);
+                appendBytes(&output, b")\n");
+                return emitted(TYPE_FILE_READ_RESULT, result);
+            }
+            if first == 0 || mem[first + NODE_NEXT] > 0 || (receiverType !== TYPE_FILE_WRITE && receiverType !== TYPE_FILE_READ_WRITE && receiverType !== TYPE_WRITABLE_BORROW) {
+                reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+            }
+            let byte = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                first, EMIT_VALUE, depth + 1, TOKEN_BYTE);
+            if byte.typeCode == TYPE_NO_FLOW { return byte; }
+            requireType(&source, byte, TOKEN_BYTE, tokens[mem[first + NODE_TOKEN]].byteOffset);
+            let result = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"call i32 @sch_file_write_core_byte(i32 ");
+            emitRegister(&output, receiver.registerId);
+            appendBytes(&output, b", i32 ");
+            emitRegister(&output, byte.registerId);
+            appendBytes(&output, b")\n");
+            return emitted(TYPE_WRITE_RESULT, result);
         }
         if (category == NODE_CALL || category == NODE_METHOD_CALL) {
             if kind == TOKEN_BUFFER || kind == TOKEN_FAIL || kind == TOKEN_GROW_BUFFER { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
@@ -3406,7 +4146,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if (kind == TOKEN_READ_BYTE) {
                 if first > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
                 let id = startInstruction(&mem, &output, codegen);
-                appendBytes(&output, b"call [2 x i32] @sch.io.readByte()\n");
+                appendBytes(&output, b"call [2 x i32] @sch.io.readByte(i32 0)\n");
                 return emitted(TYPE_READ_RESULT, id);
             }
             if (kind == TOKEN_WRITE_BYTE) || (kind == TOKEN_WRITE_ERROR_BYTE) {
@@ -3499,7 +4239,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     return result;
                 }
                 hold value: *Integer32 = result.registerId;
-                if isAggregate(code) || code == TYPE_READ_RESULT {
+                if isNumberResult(code) {
+                    value = emitNumberResult(&source, &mem, &output, codegen, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset).registerId;
+                } else if isAggregate(code) || code == TYPE_READ_RESULT {
                     value = convertAggregate(&source, &mem, &output, codegen, &tokens, value,
                         result.typeCode, code, mem[argument + NODE_TOKEN]);
                 } else {
@@ -3566,6 +4308,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 let code = bindings[binding].typeCode;
                 let registerId = bindings[binding].registerId;
                 if registerId < 0 { reject(&source, tokens[name].byteOffset, ERROR_UNINITIALIZED); }
+                if code == TYPE_FILE_WRITE || code == TYPE_WRITABLE_BORROW
+                        || (code == TYPE_FILE_READ_WRITE && expected == TYPE_WRITABLE_BORROW) {
+                    return emitted(TYPE_WRITABLE_BORROW, registerId);
+                }
+                if code == TYPE_FILE || code == TYPE_FILE_READ_WRITE || code == TYPE_READABLE_BORROW {
+                    return emitted(TYPE_READABLE_BORROW, registerId);
+                }
                 if isGrow(code) { return emitted(GROW_BUFFER_BORROW_BASE + (code - GROW_BUFFER_BASE), registerId); }
                 if isBuffer(code) { return emitted(code - BUFFER_BORROW_OFFSET, registerId); }
                 if !isAggregate(code) || !bindings[binding].mutableFlag {
@@ -3794,6 +4543,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             continue;
         }
         if (falls == 0) { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); }
+        if (*codegen).fileBodyDepth > 0 && (kind == TOKEN_RETURN || kind == TOKEN_BREAK || kind == TOKEN_CONTINUE) {
+            reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW);
+        }
         if kind == TOKEN_RETURN && (*codegen).returnType == 0 { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); }
         if isValueControl(kind) {
             let discarded = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
@@ -3876,8 +4628,14 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if first >= ANNOTATION_NAME_BASE {
                 expectedType = requireRecord(&mem, &source, codegen, &tokens, first - ANNOTATION_NAME_BASE, (*codegen).visibleDeclaration);
             }
+            if kind == TOKEN_LET && first == 0 && (*codegen).fileBodyDepth == depth
+                    && (mem[second] == NODE_HANDLE_QUIT || mem[second] == NODE_HANDLE_BLOCK)
+                    && mem[mem[second + NODE_FIRST]] == NODE_QUALIFIED_CALL {
+                (*codegen).fileInitializer = second;
+            }
             let raw = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                 second, EMIT_VALUE, depth + 1, expectedType);
+            (*codegen).fileInitializer = 0;
             if raw.typeCode == TYPE_NO_FLOW { return raw; }
             hold inferred: *Integer32 = raw.typeCode;
             hold value: *Integer32 = raw.registerId;
@@ -3885,14 +4643,18 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 value = convertAggregate(&source, &mem, &output, codegen, &tokens, raw.registerId, inferred, expectedType, token);
                 inferred = expectedType;
             }
-            if inferred <= 0 || isBuffer(inferred) || isBorrow(inferred) || (first > 0 && first < ANNOTATION_NAME_BASE && first !== inferred) {
+            let standardBinding = kind == TOKEN_LET && isStreamBorrow(inferred) && mem[second] == NODE_QUALIFIED_CALL
+                && standardDescriptor(&source, &tokens, mem[second + NODE_TOKEN], mem[second + NODE_SECOND]) >= 0;
+            if inferred <= 0 || isBuffer(inferred) || (isBorrow(inferred) && !standardBinding)
+                    || (first > 0 && first < ANNOTATION_NAME_BASE && first !== inferred) {
                 reject(&source, tokens[token].byteOffset, ERROR_TYPE);
             }
             if kind == NODE_MUTABLE_BINDING {
                 let pointer = emitMutableSlot(&mem, &output, codegen, &flows, node, inferred);
                 emitTypedStore(&mem, &output, codegen, inferred, value, pointer);
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, pointer, true);
-            } else if isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) || inferred == TYPE_READ_RESULT {
+            } else if standardBinding || isOwnedFile(inferred) || isOptionalFile(inferred) || inferred == TYPE_FILE_READ_RESULT || inferred == TYPE_SCOPE_RESULT
+                    || isNumberResult(inferred) || inferred == TYPE_SCOPE_ERROR || inferred == TYPE_CLOSE_ERRORS || inferred == TYPE_OPEN_ERROR || inferred == TYPE_CLOSE_ERROR || isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) || inferred == TYPE_READ_RESULT {
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, value, false);
             } else {
                 let pointer = emitSlot(&mem, &output, codegen, node);
@@ -3909,13 +4671,67 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         if (kind == NODE_EXPRESSION_STATEMENT) {
             if (mem[first] == NODE_CALL) && (tokens[mem[first + NODE_TOKEN]].kind == TOKEN_FAIL) {
                 if nodePart(&mem, &syntax, first, 0) > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
-                appendBytes(&output, b"  call void @exit(i32 1)\n  unreachable\n");
+                if (*codegen).fileUsedFlag {
+                    appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
+                } else {
+                    appendBytes(&output, b"  call void @exit(i32 1)\n  unreachable\n");
+                }
                 falls = 0;
             } else {
                 let result = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
                 if result.typeCode == TYPE_NO_FLOW { return result; }
                 if isBorrow(result.typeCode) { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
             }
+        }
+        if kind == NODE_KEEP {
+            let owner = (*codegen).keepOwner;
+            if owner == 0 || (*codegen).yieldScope !== owner {
+                reject(&source, tokens[token].byteOffset, ERROR_KEEP_CONTEXT);
+            }
+            let original = emitted(TYPE_NUMBER_READ, (*codegen).keepValue);
+            let remaining = (*codegen).keepRemaining;
+            if remaining > 0 && (*codegen).keepMayLackValue { (*codegen).keepLeavesEmpty = true; }
+            if first == 0 && !(*codegen).keepSafe {
+                reject(&source, tokens[token].byteOffset, ERROR_KEEP_REQUIRES_VALUE);
+            }
+            if first == 0 {
+                restoreArgumentStack(&mem, &output, codegen, &flows, flows[nodeIndex(owner)].entryCall);
+                emitGrowRelease(&mem, &output, codegen, flows[nodeIndex(owner)].mark);
+                addResult(&source, &mem, &output, codegen, &bindings, &flows, &assignments, owner, node, original, tokens[token].byteOffset);
+            } else {
+                let present = extractCell(&mem, &output, codegen, original.typeCode, original.registerId, 3);
+                hold canKeep: *Integer32 = present;
+                if remaining > 0 {
+                    canKeep = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"or i32 ");
+                    emitRegister(&output, present);
+                    appendBytes(&output, b", ");
+                    emitRegister(&output, remaining);
+                    emitByte(&output, b'\n');
+                }
+                let preserveLabel = freshId(codegen);
+                let fallbackLabel = freshId(codegen);
+                jumpIf(&mem, &output, codegen, canKeep, preserveLabel, fallbackLabel);
+                emitLabel(&mem, &output, codegen, preserveLabel);
+                restoreArgumentStack(&mem, &output, codegen, &flows, flows[nodeIndex(owner)].entryCall);
+                emitGrowRelease(&mem, &output, codegen, flows[nodeIndex(owner)].mark);
+                addResult(&source, &mem, &output, codegen, &bindings, &flows, &assignments, owner, node, original, tokens[token].byteOffset);
+                emitLabel(&mem, &output, codegen, fallbackLabel);
+                let replacement = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    first, EMIT_VALUE, depth + 1, TOKEN_INTEGER32);
+                if replacement.typeCode !== TYPE_NO_FLOW {
+                    requireType(&source, replacement, TOKEN_INTEGER32, tokens[token].byteOffset);
+                    restoreArgumentStack(&mem, &output, codegen, &flows, flows[nodeIndex(owner)].entryCall);
+                    emitGrowRelease(&mem, &output, codegen, flows[nodeIndex(owner)].mark);
+                    addResult(&source, &mem, &output, codegen, &bindings, &flows, &assignments, owner, second, replacement, tokens[token].byteOffset);
+                }
+            }
+            falls = 0;
+        }
+        if kind == TOKEN_QUIT {
+            if !(*codegen).fileUsedFlag { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); }
+            appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
+            falls = 0;
         }
         if kind == TOKEN_YIELD {
             let owner = (*codegen).yieldScope;
@@ -3934,7 +4750,17 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 first, EMIT_VALUE, depth + 1, expected);
             if result.typeCode == TYPE_NO_FLOW { return result; }
             hold registerId: *Integer32 = result.registerId;
-            if isAggregate(expected) || expected == TYPE_READ_RESULT {
+            if hasScopeError(result.typeCode) && !hasScopeError(expected) {
+                reject(&source, tokens[mem[first + NODE_TOKEN]].byteOffset, ERROR_UNDECLARED_SCOPE_EXIT);
+            }
+            if isNumberResult(expected) {
+                registerId = emitNumberResult(&source, &mem, &output, codegen, result, expected, tokens[token].byteOffset).registerId;
+            } else if expected == TYPE_WRITE_RESULT && result.typeCode == TOKEN_NULL {
+                registerId = emitConstant(&mem, &output, codegen, 0);
+            } else if expected == TYPE_SCOPE_RESULT && result.typeCode == TOKEN_NULL {
+                registerId = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"freeze ptr null\n");
+            } else if isAggregate(expected) || expected == TYPE_READ_RESULT {
                 registerId = convertAggregate(&source, &mem, &output, codegen, &tokens, registerId,
                     result.typeCode, expected, mem[first + NODE_TOKEN]);
             } else {
@@ -4186,12 +5012,17 @@ let emitFunction = function(mem: &Buffer,
         if findBinding(&mem, &source, codegen, &tokens, &bindings, token) > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
         let code = mem[parameter + NODE_FIRST];
         hold address: *Integer32 = 0;
-        if isTextType(code) || isBuffer(code) || isBorrow(code) {
+        if isStreamBorrow(code) {
+            address = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"freeze i32 %a");
+            emitNumber(&output, index);
+            emitByte(&output, b'\n');
+        } else if isTextType(code) || isBuffer(code) || isBorrow(code) {
             address = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"getelementptr i32, ptr %a");
             emitNumber(&output, index);
             appendBytes(&output, b", i32 0\n");
-        } else if isAggregate(code) || code == TYPE_READ_RESULT {
+        } else if isAggregate(code) || isNumberResult(code) || code == TYPE_READ_RESULT {
             address = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"freeze ");
             emitValueType(&mem, &output, codegen, code);
@@ -4328,10 +5159,10 @@ let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
     appendBytes(&output, b"declare i64 @write(i32, ptr, i64)\n");
     appendBytes(&output, b"declare i32 @fflush(ptr)\n");
     appendBytes(&output, b"\n");
-    appendBytes(&output, b"define internal [2 x i32] @sch.io.readByte() {\n");
+    appendBytes(&output, b"define internal [2 x i32] @sch.io.readByte(i32 %fd) {\n");
     appendBytes(&output, b"entry:\n");
     appendBytes(&output, b"  %storage = alloca i8\n");
-    appendBytes(&output, b"  %count = call i64 @read(i32 0, ptr %storage, i64 1)\n");
+    appendBytes(&output, b"  %count = call i64 @read(i32 %fd, ptr %storage, i64 1)\n");
     appendBytes(&output, b"  %read = icmp eq i64 %count, 1\n");
     appendBytes(&output, b"  br i1 %read, label %success, label %no_byte\n");
     appendBytes(&output, b"success:\n");
@@ -4515,6 +5346,23 @@ let emitProgram = function(mem: &Buffer,
         cursor = cursor + NODE_SIZE;
     }
     emitRuntime(&output);
+    hold fileCursor: *Integer32 = AST_BASE;
+    while fileCursor < nodeEnd {
+        let fileKind = mem[fileCursor];
+        if fileKind == NODE_HANDLE_QUIT || fileKind == NODE_HANDLE_BLOCK
+                || (fileKind == NODE_METHOD_CALL && tokens[mem[fileCursor + NODE_TOKEN]].kind == TOKEN_WRITE_BYTE)
+                || (fileKind == NODE_QUALIFIED_CALL && standardDescriptor(&source, &tokens, mem[fileCursor + NODE_TOKEN],
+                    mem[fileCursor + NODE_SECOND]) >= 0)
+                || (fileKind == TOKEN_FUNCTION && hasScopeError(mem[fileCursor + NODE_SECOND])) {
+            break;
+        }
+        fileCursor = fileCursor + NODE_SIZE;
+    }
+    if fileCursor < nodeEnd {
+        (*codegen).fileUsedFlag = true;
+        appendBytes(&output, b"declare i32 @sch_file_open_core_string(ptr, i32, i32, i32)\ndeclare i32 @sch_file_write_core_byte(i32, i32)\ndeclare ptr @sch_file_scope_mark()\ndeclare ptr @sch_file_scope_release(ptr)\ndeclare void @sch_file_free_failures(ptr)\ndeclare void @sch_file_retain_failures(ptr)\ndeclare i32 @sch_file_failure_count(ptr)\ndeclare i32 @sch_file_failure_code_at(ptr, i32)\n");
+        appendBytes(&output, b"define internal void @sch.file.quit() {\n  %failures = call ptr @sch_file_scope_release(ptr null)\n  call void @sch_file_free_failures(ptr %failures)\n  call void @exit(i32 1)\n  unreachable\n}\n");
+    }
     emitTextConstants(&source, &output, &tokens);
     appendBytes(&output, b"@.fmt = private constant [4 x i8] c\"%d\\0A\\00\"\n");
     appendBytes(&output, b"@.true = private constant [5 x i8] c\"true\\00\"\n");
@@ -4636,7 +5484,9 @@ hold parserState: *ParserState = ParserState { tokenIndex: 1, nodeEnd: AST_BASE 
 hold codegenState: *CodegenState = CodegenState {
     nextRegister: 0, currentBlock: 0, bindingEnd: 1,
     programHead: 0, visibleDeclaration: 0, returnType: 0, slotBase: AST_BASE,
-    growUsedFlag: false, functionMark: 0,
+    growUsedFlag: false, fileUsedFlag: false, functionMark: 0, fileBodyDepth: 0, fileInitializer: 0,
+    keepOwner: 0, keepValue: 0, keepRemaining: 0,
+    keepSafe: false, keepMayLackValue: false, keepLeavesEmpty: false,
     yieldScope: 0, ifScope: 0, loopScope: 0,
     loopTest: 0, loopExit: 0, loopMark: 0, callOwner: 0,
     allocationHead: 0, allocationLabel: 0, bodyLabel: 0,

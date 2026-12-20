@@ -26,15 +26,16 @@ compiler="$installed_compiler"
 if [ "$#" -eq 1 ]; then
     "$compiler" < "$1" > "$out/intermediate.ll"
     compiler="$out/schc-intermediate"
-    clang -O0 -Wno-override-module "$out/intermediate.ll" -o "$compiler"
+    clang -O1 -Wno-override-module "$out/intermediate.ll" -o "$compiler"
 fi
 
 source="$root/bootstrap/schc.schepf"
 "$compiler" < "$source" > "$out/schc1.ll"
-clang -O0 -Wno-override-module "$out/schc1.ll" -o "$out/schc1"
+# LLVM optimization keeps the recursive compiler within the default stack.
+clang -O1 -Wno-override-module "$out/schc1.ll" -o "$out/schc1"
 
 "$out/schc1" < "$source" > "$out/schc2.ll"
-clang -O0 -Wno-override-module "$out/schc2.ll" -o "$out/schc"
+clang -O1 -Wno-override-module "$out/schc2.ll" -o "$out/schc"
 
 "$out/schc" < "$source" > "$out/schc3.ll"
 cmp "$out/schc2.ll" "$out/schc3.ll"

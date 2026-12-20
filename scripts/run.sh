@@ -27,5 +27,5 @@ if [ ! -f "$compiler" ] || [ ! -x "$compiler" ]; then
 fi
 
 "$compiler" < "$source_file" > "$out/program.ll"
-clang -Wno-override-module "$out/program.ll" -o "$out/a.out"
+clang -Wno-override-module "$out/program.ll" "$root/runtime/file.c" -o "$out/a.out"
 "$out/a.out" "$@"

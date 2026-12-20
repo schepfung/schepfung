@@ -8,6 +8,7 @@
 | ---------------------------------------------------------- | ----------------------------------- |
 | [자료형과 값](docs/design/types.md)                        | 수치, 제약, 합집합, 변환            |
 | [실행과 실패](docs/design/execution.md)                    | 결점 타입, 예외와 복구              |
+| [바이트 입출력](docs/design/io.md)                       | 읽기와 쓰기 인터페이스             |
 | [가변성, 복사와 수명](docs/design/memory.md)               | 저장 공간, 별칭, 동적 제약          |
 | [구문과 제어 흐름](docs/design/syntax.md)                  | 함수, 스코프, 매치, 연산자          |
 | [객체, 인터페이스와 제네릭](docs/design/objects.md)        | 상속, 접근 제어, 타입 추론          |
@@ -19,44 +20,44 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.24
+## Schepfung Core 0.25
 
 Core는 공개 배포 버전과 독립적으로 부트스트랩 컴파일러의 기능 구현 단계를 기록하는 버전이다.
 각 `core-0.x` 태그는 해당 단계에서 구현하고 검증한 기능 범위를 가리킨다.
 
-[Core 0.24 예제](examples/core0_24.schepf)는 부정형 비교와 문장형 `else if`를 사용한다.
+Core 0.25는 파일과 표준 스트림의 바이트 입출력을 지원한다. [Core 0.25 예제](examples/core0_25.schepf)는
+`&Readable`과 `&Writable`을 받는 함수로 표준 입력을 표준 출력에 복사한다.
+파일 스트림에도 같은 함수를 쓸 수 있다.
 
 64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
 `build/schc`가 있으면 재사용하고, 없으면 저장소의 LLVM IR에서 컴파일러를 임시로 빌드한다.
-프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
+스크립트는 POSIX 파일 런타임을 링크하고, 프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
 
 ```sh
-./scripts/run.sh examples/core0_24.schepf
+printf 'Hello, Schepfung!\n' | ./scripts/run.sh examples/core0_25.schepf
 ```
 
 실행 파일 없이 LLVM IR을 저장하려면 [emit-llvm.sh](scripts/emit-llvm.sh)를 사용한다.
 스크립트는 Clang의 `-O3`를 적용한 LLVM IR을 표준 출력에 쓴다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_24.schepf > example.ll
+./scripts/emit-llvm.sh examples/core0_25.schepf > example.ll
 ```
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
-저장소의 [LLVM IR](bootstrap/schc.ll)을 Clang으로 빌드한다.
+저장소의 [LLVM IR](bootstrap/schc.ll)을 Clang으로 빌드한다. 예제의 IR을 실행 파일로 만들 때는
+[POSIX 파일 런타임](runtime/file.c)을 함께 링크한다.
 
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
-./scripts/emit-llvm.sh examples/core0_24.schepf > build/example.ll &&
-clang -Wno-override-module build/example.ll -o build/example &&
-build/example
+./scripts/emit-llvm.sh examples/core0_25.schepf > build/example.ll &&
+clang -Wno-override-module build/example.ll runtime/file.c -o build/example &&
+printf 'Hello, Schepfung!\n' | build/example
 ```
 
 ```text
-0
-1
-2
-true
+Hello, Schepfung!
 ```
 
 컴파일 오류는 표준 오류에 표시한다. 다음 명령은 세미콜론이 빠진 위치를 보여 준다.

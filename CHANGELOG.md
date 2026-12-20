@@ -1,5 +1,13 @@
 # 변경 이력
 
+## Core 0.25
+
+- `File::open`, `File::openWrite`, `File::openReadWrite`로 POSIX 파일을 연다. 쓰기용 기본값은 없으면 생성하고 있으면 열 때 비우기다. 파일 존재 조건과 쓰기 방식을 별도 인자로 지정하며, `APPEND`는 매 쓰기를 끝에 추가한다.
+- `readByte()`와 `writeByte(Byte)`로 파일과 표준 스트림을 다룬다. `io::stdin()`, `io::stdout()`, `io::stderr()`를 빌려 쓰며, 하나의 `&Readable`·`&Writable` 복사 함수가 파일과 표준 스트림을 모두 처리한다. [실행 예제](examples/core0_25.schepf)
+- 열린 파일의 소유권 복사를 검사한다. 스코프는 파일을 소유권 획득 역순으로 닫고 중간에 실패해도 나머지를 계속 닫는다. 닫기 결점은 `ScopeExit<CloseError>.errors`에 모으며, `OpenError.code`와 `CloseError.code`는 POSIX 오류 번호를 제공한다.
+- 명시적 반환 계약으로 파일 정리 결점을 함수 밖에 전달한다. 지원하는 숫자 결과에서 `ScopeExit<CloseError>`와 `ReadError`는 함께 남을 수 있다. `keep;`과 `keep else …;`는 처리 중인 결점만 제거하고 기존 성공값을 보존할 수 있다. [Core 기능 명세](docs/core/README.md#오류-객체와-함수-경계)
+- 실행 스크립트에 POSIX 파일 런타임을 연결했다. 부트스트랩과 셀프호스팅의 현재 세대 컴파일러에는 기본 스택 한도에서 빌드할 수 있도록 LLVM `-O1`을 적용한다.
+
 ## Core 0.24
 
 - `!==`가 `!=`를 대체한다. `!<`, `!<=`, `!>`, `!>=`, `!&&`, `!||`는 기존 연산의 결합 규칙과 단락 평가를 유지하며 결과를 반전한다. 정수 비교와 Boolean 동등 비교를 컴파일 시점과 실행 시점에 지원한다.

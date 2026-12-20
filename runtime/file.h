@@ -1,0 +1,48 @@
+#ifndef SCHEPFUNG_RUNTIME_FILE_H
+#define SCHEPFUNG_RUNTIME_FILE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum sch_file_access {
+    SCH_FILE_READ,
+    SCH_FILE_WRITE,
+    SCH_FILE_READ_WRITE
+};
+
+enum sch_file_existence {
+    SCH_FILE_OPEN_EXISTING,
+    SCH_FILE_CREATE_IF_MISSING,
+    SCH_FILE_CREATE_NEW
+};
+
+enum sch_file_write_mode {
+    SCH_FILE_OVERWRITE_FROM_START,
+    SCH_FILE_TRUNCATE,
+    SCH_FILE_APPEND
+};
+
+/* Calls return zero on success or a host errno on failure.
+ * Output parameters are written only on success. */
+int sch_file_open(const char *path, enum sch_file_access access,
+                  enum sch_file_existence existence, enum sch_file_write_mode mode,
+                  int *descriptor);
+int sch_file_open_path(const char *path, size_t length, enum sch_file_access access,
+                       enum sch_file_existence existence, enum sch_file_write_mode mode,
+                       int *descriptor);
+int sch_file_read_byte(int descriptor, int *byte_or_eof);
+int sch_file_write_byte(int descriptor, uint8_t byte);
+int sch_file_close(int descriptor);
+
+/* Opaque stack markers and close-failure chains for generated Core code. */
+struct sch_file_owner;
+struct sch_file_owner *sch_file_scope_mark(void);
+int sch_file_open_core_string(const int32_t *text, int access, int existence, int mode);
+int sch_file_write_core_byte(int descriptor, int byte);
+struct sch_file_owner *sch_file_scope_release(struct sch_file_owner *mark);
+void sch_file_free_failures(struct sch_file_owner *failures);
+void sch_file_retain_failures(struct sch_file_owner *failures);
+int sch_file_failure_count(const struct sch_file_owner *failures);
+int sch_file_failure_code_at(const struct sch_file_owner *failures, int index);
+
+#endif
