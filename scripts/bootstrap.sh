@@ -2,14 +2,15 @@
 # Build and verify the current compiler from the Core 0.6 seed.
 set -eu
 
-if [ "$#" -ne 1 ]; then
-    printf 'Usage: %s BUILD_DIRECTORY\n' "$0" >&2
+if [ "$#" -gt 1 ]; then
+    printf 'Usage: %s [BUILD_DIRECTORY]\n' "$0" >&2
     exit 2
 fi
 
-mkdir -p -- "$1"
-build=$(cd -- "$1" && pwd)
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+build_dir=${1:-"$root/build"}
+mkdir -p -- "$build_dir"
+build=$(cd -- "$build_dir" && pwd)
 cd "$root"
 
 # This first implementation of equality is itself written in Core 0.6.
@@ -18,6 +19,8 @@ equality_revision=1b4e22e939a3ecf2479701c2c0ec67ce9b72f26b
 byte_revision=597fef851481dcd3d38dbf3467f78233aeed895f
 # The record implementation is written in Core 0.8.
 record_revision=bf2e46fa32d441c0b70cbf20acc6e2e268d8f4c3
+# The union implementation is written in Core 0.9.
+union_revision=25e73e5736acd4ec1ea68901d429b8526c340d11
 
 git show core-0.6-bootstrap:bootstrap/schc.sch > "$build/seed.sch"
 "${PYTHON:-python3}" -B -m compiler "$build/seed.sch" -o "$build/seed.ll"
@@ -35,7 +38,11 @@ git show "$record_revision:bootstrap/schc.sch" > "$build/record-bridge.sch"
 "$build/schc-byte-bridge" < "$build/record-bridge.sch" > "$build/record-bridge.ll"
 clang -O0 -Wno-override-module "$build/record-bridge.ll" -o "$build/schc-record-bridge"
 
-"$build/schc-record-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
+git show "$union_revision:bootstrap/schc.sch" > "$build/union-bridge.sch"
+"$build/schc-record-bridge" < "$build/union-bridge.sch" > "$build/union-bridge.ll"
+clang -O0 -Wno-override-module "$build/union-bridge.ll" -o "$build/schc-union-bridge"
+
+"$build/schc-union-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
 clang -O0 -Wno-override-module "$build/schc1.ll" -o "$build/schc1"
 "$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll"
 cmp "$build/schc1.ll" "$build/schc2.ll"

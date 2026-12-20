@@ -106,3 +106,49 @@ print(snapshot.count); // 41
   버퍼 갱신의 영향을 받지 않는다.
 
 [실행 예제](../../examples/core0_9.sch) · [부트스트랩 재현](../../bootstrap/README.md)
+
+## Core 0.10
+
+### 레코드 합집합과 `match`
+
+```schepfung
+let Empty = record { reserved: Integer32; };
+let Item = record { value: Integer32; };
+let Row = Empty | Item;
+
+let row: Row = Item { value: 42 };
+match row {
+    Empty(empty) { print(empty.reserved); }
+    Item(item) { print(item.value); }
+}
+```
+
+- 최상위 `let Name = A | B;`는 앞서 선언한 서로 다른 레코드 두 개 이상으로
+  구성된 이름 있는 합집합을 선언한다. 구성 타입은 선언 이름으로 구분한다.
+- `let value: Name = expr;`에서 `expr`은 해당 합집합 값이거나 구성 레코드 값일
+  수 있다. 구성 레코드 값은 이름과 필드 값을 보존한 채 합집합에 담긴다.
+- 문장형 `match expr { Record(binding) { ... } ... }`는 합집합 식을 한 번 평가하고
+  실제 구성 레코드에 해당하는 본문을 실행한다. 바인딩은 해당 본문에서만 유효하며
+  그 레코드의 타입을 갖는다.
+- 모든 구성 타입에 정확히 한 분기가 필요하다. 누락, 중복, 합집합에 속하지 않는
+  타입의 분기, 합집합 값에서 분기 없이 직접 필드를 읽는 식은 컴파일 오류다.
+
+### 초기값이 있는 합집합 버퍼
+
+```schepfung
+let rows = buffer<Row>(2, Empty { reserved: 0 });
+rows[1] = Item { value: 42 };
+```
+
+- `buffer<Name>(N, initial)`은 양의 정수 리터럴인 용량과 초기값 하나를 받는다.
+  초기값은 합집합 값 또는 구성 레코드 값이어야 한다. 선언을 실행할 때 한 번
+  평가해서 모든 행에 값으로 복사한다.
+- 행의 인덱스는 0부터 시작한다. 읽으면 합집합 값의 복사본을 얻고, 쓸 때는
+  같은 합집합 값 또는 구성 레코드 값으로 행 전체를 교체한다. 허용 범위를
+  벗어난 인덱스는 종료 상태 1로 끝난다.
+- `Buffer<Name>` 매개변수는 호출 동안 같은 버퍼를 빌린다. 값의 실제 레코드
+  종류와 필드는 빌리기, 읽기, 대입을 거쳐도 유지된다. 합집합 버퍼의 저장 한도는
+  1,048,576칸이다. 한 행은 구성 레코드 중 가장 많은 필드 수에 태그 한 칸을 더한
+  크기를 사용한다.
+
+[실행 예제](../../examples/core0_10.sch)

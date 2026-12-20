@@ -6,32 +6,35 @@
 
 ## 빌드와 셀프호스팅 재현
 
-저장소 루트와 64비트 POSIX 환경에서 실행한다. Git 저장소에 `core-0.6-bootstrap` 태그와
-Core 0.7 비교 연산자, Core 0.8 바이트 처리, Core 0.9 레코드 기능의 첫 구현 커밋이 있어야 한다. Python 3.10 이상과 Clang을 사용한다.
+저장소 루트와 64비트 POSIX 환경에서 실행한다. Git 저장소에 `core-0.6-bootstrap`
+태그와 각 버전의 기능을 이전 Core 문법으로 구현한 중간 커밋이 있어야 한다.
+Python 3.10 이상과 Clang을 사용한다.
 
 ```sh
-build=$(mktemp -d)
-./scripts/bootstrap.sh "$build"
+./scripts/bootstrap.sh
 ```
 
-스크립트는 Core 0.6 컴파일러를 기존 Python 구현으로 빌드한다. 이어서 Core 0.6 문법으로
-작성한 비교 연산자 구현, Core 0.7 문법으로 작성한 바이트 처리 구현, Core 0.8 문법으로
-작성한 레코드 구현을 차례로 빌드한다.
-그 실행 파일로 현재 `schc.sch`를 컴파일한다. 현재 컴파일러를 두 번 더 자기 소스로 빌드해
-LLVM IR이 바이트 단위로 일치하는지 확인한다. 최종 컴파일러의 경로는 `"$build/schc"`다.
+스크립트는 Core 0.6 컴파일러를 기존 Python 구현으로 빌드한다. 이후 비교 연산자,
+바이트 처리, 레코드, 합집합을 지원하는 컴파일러를 순서대로 Schepfung으로 빌드한다.
+마지막 컴파일러로 현재 `schc.sch`를 세 세대에 걸쳐 빌드하고 LLVM IR이 바이트
+단위로 일치하는지 확인한다.
+
+기본 결과는 Git에서 무시하는 `build/`에 저장되며, 다른 위치가 필요하면
+`./scripts/bootstrap.sh <디렉터리>`처럼 지정한다. 최종 컴파일러의 기본 경로는
+`build/schc`다.
 
 ```sh
-"$build/schc" < examples/core0_9.sch > "$build/example.ll" &&
-clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
-"$build/example"
+build/schc < examples/core0_10.sch > build/example.ll &&
+clang -Wno-override-module build/example.ll -o build/example &&
+build/example
 ```
 
 ## 첫 구현의 범위
 
-- Core 0부터 0.9까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
+- Core 0부터 0.10까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
   렉서는 ASCII 토큰과 공백을 인식하고 줄 주석의 바이트는 LF까지 건너뛴다.
 - 입력은 최대 128 KiB이며, 토큰·구문 트리·심벌·LLVM 출력에도 각각 고정 용량이 있다.
-  파서는 구문 중첩에 제한을 둔다. 컴파일러를 실행하려면 4 MiB 소스·노드·출력 버퍼, 레코드 테이블과 호출 프레임을 담을
+  파서는 구문 중첩에 제한을 둔다. 컴파일러를 실행하려면 4 MiB 소스·노드·출력 버퍼, 레코드 테이블, 합집합 테이블과 호출 프레임을 담을
   수 있는 스택이 필요하다.
 - 정수 리터럴은 부호를 적용한 `Integer32` 범위에서 읽는다. Python 구현의
   `LiteralNumber` 문맥 검사와 임의 정밀도 리터럴 연산을 그대로 재현하지 않는다.
@@ -51,8 +54,9 @@ clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
 ## 저장 공간
 
 `Buffer`의 앞 32칸은 파서와 코드 생성기가 공유하는 상태에 쓴다. 같은 버퍼에서 소스
-바이트, 구문 노드와 LLVM 출력 공간을 관리한다. 구문 노드는 종류·토큰 참조·종류별 데이터
-세 칸과 다음 노드를 저장한다.
+바이트, 구문 노드와 LLVM 출력 공간을 관리한다. 구문 노드 헤더는 종류, 토큰 참조, 다음 노드와 기존 노드용 저장 칸을 포함한다.
+`if`, `while`, 호출, 이항 연산의 데이터는 `Buffer<SyntaxNode>`에 저장하며,
+표현식이 추론한 타입과 호출에 사용할 레지스터는 `Buffer<ExpressionInfo>`에 저장한다.
 
 `Buffer<Token>`은 토큰 종류, 바이트 오프셋, 길이를 저장한다. `Buffer<Binding>`은 이름
 토큰, 타입 코드, LLVM 레지스터 번호와 가변 여부를 저장한다. 각 테이블의 0번 행은

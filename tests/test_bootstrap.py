@@ -43,6 +43,7 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_7", b"", b"7\n"),
                 ("core0_8", b"", b"27 / 10 = 2, rest 7\n-2\n-7\n65\n"),
                 ("core0_9", b"", b"42\ntrue\n41\n"),
+                ("core0_10", b"", b"0\n42\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
@@ -149,11 +150,56 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, b"")
 
+            union = b"let Empty = record { reserved: Integer32; }; " \
+                    b"let Item = record { value: Integer32; }; let Row = Empty | Item; "
+            union_behavior = union + b"""
+                let create = function(): Integer32 { print(99); return 7; };
+                let set = function(rows: Buffer<Row>): Integer32 {
+                    rows[0] = Empty { reserved: 13 };
+                    return 0;
+                };
+                let rows = buffer<Row>(2, Item { value: create() });
+                let snapshot: Row = rows[0];
+                set(rows);
+                match rows[0] {
+                    Empty(empty) { print(empty.reserved); }
+                    Item(item) { print(item.value); }
+                }
+                match snapshot {
+                    Item(item) { print(item.value); }
+                    Empty(empty) { print(empty.reserved); }
+                }
+                rows[1] = snapshot;
+                match rows[1] {
+                    Empty(empty) { print(empty.reserved); }
+                    Item(item) { print(item.value); }
+                }
+            """
+            union_ir = directory / "union.ll"
+            union_ir.write_bytes(self.run_checked(compiler_two, input=union_behavior))
+            union_program = directory / "union"
+            self.link(union_ir, union_program)
+            self.assertEqual(self.run_checked(union_program), b"99\n13\n7\n7\n")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
                 (b"print(missing);", b":7\n"),
                 (b"break;", b":8\n"),
+                (union + b"let rows = buffer<Row>(1);", b":6\n"),
+                (union + b"let rows = buffer<Row>(1, 42);", b":6\n"),
+                (union + b"let rows = buffer<Row>(1, Item { value: 1 }, Item { value: 2 });", b":6\n"),
+                (union + b"let rows = buffer<Row>(1, Item { value: 1 }); "
+                 b"match rows[0] { Item(item) { print(item.value); } }", b":9\n"),
+                (union + b"let value: Row = Item { value: 1 }; "
+                 b"match value { Item(a) {} Item(b) {} }", b":6\n"),
+                (union + b"let Extra = record { value: Integer32; }; "
+                 b"let rows = buffer<Row>(1, Extra { value: 1 });", b":6\n"),
+                (union + b"let item: Row = Item { value: 1 }; print(item.value);", b":6\n"),
+                (union + b"let item: Row = Item { value: 1 }; "
+                 b"match item { Item(a) {} Empty(b) {} } print(a.value);", b":7\n"),
+                (union + b"let Bad = Item | Item;", b":6\n"),
+                (union + b"let Bad = Row | Item;", b":6\n"),
                 (b"let Empty = record {};", b":6\n"),
                 (b"let Entry = record { count: Integer32; count: Boolean; };", b":6\n"),
                 (record + b"let row = Entry { count: 1 };", b":6\n"),
