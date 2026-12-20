@@ -340,6 +340,9 @@ let classifyName = function(mem: &Buffer, start: Integer32, size: Integer32): In
         && byteAt(&mem, start + 8) == b't'
         && byteAt(&mem, start + 9) == b'e'
         && byteAt(&mem, start + 10) == b's' { return 292; }
+    if size == 5 && byteAt(&mem, start) == b'B' && byteAt(&mem, start + 1) == b'y'
+        && byteAt(&mem, start + 2) == b't' && byteAt(&mem, start + 3) == b'e'
+        && byteAt(&mem, start + 4) == b's' { return 293; }
     return 257;
 };
 
@@ -510,7 +513,7 @@ let expectType = function(parser: &*ParserState,
     if bufferFlag && kind == 257 {
         return 3000000 + advance(parser);
     }
-    if (kind == 269) || (kind == 270) || (bufferFlag && (kind == 279)) {
+    if kind == 269 || kind == 270 || (bufferFlag && (kind == 279 || kind == 293)) {
         advance(parser);
         if kind == 279 && accept(parser, &tokens, 60) > 0 {
             let name = expect(parser, &tokens, 257);
@@ -760,10 +763,15 @@ let parseStatement = function(mem: &Buffer,
         let bindingKind: *Integer32 = 259;
         if accept(parser, &tokens, 58) > 0 {
             if accept(parser, &tokens, 42) > 0 { bindingKind = 1011; }
-            if current(parser, &tokens) == 257 {
-                annotation = 100000 + advance(parser);
+            if current(parser, &tokens) == 293 {
+                advance(parser);
+                annotation = 293;
             } else {
-                annotation = expectType(parser, &tokens, false);
+                if current(parser, &tokens) == 257 {
+                    annotation = 100000 + advance(parser);
+                } else {
+                    annotation = expectType(parser, &tokens, false);
+                }
             }
         }
         expect(parser, &tokens, 61);
@@ -1138,7 +1146,7 @@ let emitValueType = function(mem: &Buffer,
         emitNumber(&output, mem[code + 3]);
         appendBytes(&output, b" x i32] ");
     } else {
-        if isBuffer(code) || isBorrow(code) {
+        if code == 293 || isBuffer(code) || isBorrow(code) {
             appendBytes(&output, b"ptr ");
         } else {
             appendBytes(&output, b"i32 ");
@@ -1355,7 +1363,7 @@ let emitByteCopy = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState,
         tokens: &GrowBuffer<Token>, bufferId: Integer32, index: Integer32,
-        token: Integer32, growFlag: Boolean): Integer32 {
+        token: Integer32): Integer32 {
     let start = tokens[token].byteOffset + 2;
     let end = tokens[token].byteOffset + tokens[token].byteLength - 1;
     let offset: *Integer32 = start;
@@ -1364,20 +1372,14 @@ let emitByteCopy = function(mem: &Buffer,
         size = size + 1;
         offset = offset + literalWidth(&mem, offset);
     }
-    let address: *Integer32 = 0;
-    if growFlag {
-        if size == 0 { return index; }
-        address = emitGrowExtend(&mem, &output, codegen, bufferId, size);
-    } else {
-        address = startInstruction(&mem, &output, codegen);
-        appendBytes(&output, b"call ptr @sch.buffer.range(ptr ");
-        emitRegister(&output, bufferId);
-        appendBytes(&output, b", i32 ");
-        emitRegister(&output, index);
-        appendBytes(&output, b", i32 ");
-        emitNumber(&output, size);
-        appendBytes(&output, b")\n");
-    }
+    let address = startInstruction(&mem, &output, codegen);
+    appendBytes(&output, b"call ptr @sch.buffer.range(ptr ");
+    emitRegister(&output, bufferId);
+    appendBytes(&output, b", i32 ");
+    emitRegister(&output, index);
+    appendBytes(&output, b", i32 ");
+    emitNumber(&output, size);
+    appendBytes(&output, b")\n");
     if size > 0 {
         appendBytes(&output, b"  store [");
         emitNumber(&output, size);
@@ -1395,7 +1397,6 @@ let emitByteCopy = function(mem: &Buffer,
         emitRegister(&output, address);
         emitByte(&output, b'\n');
     }
-    if growFlag { return index; }
     let result = startInstruction(&mem, &output, codegen);
     appendBytes(&output, b"add i32 ");
     emitRegister(&output, index);
@@ -1517,7 +1518,14 @@ let emitExpression = function(mem: &Buffer,
     setExpressionType(&expressionInfo, node, 269);
     if (category == 1001) {
         if (kind == 284) { return emitConstant(&mem, &output, codegen, literalByte(&mem, tokens[token].byteOffset + 2)); }
-        if (kind == 285) { reject(tokens[token].byteOffset, 6); }
+        if kind == 285 {
+            setExpressionType(&expressionInfo, node, 293);
+            let id = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"getelementptr i32, ptr @.bytes.");
+            emitNumber(&output, token);
+            appendBytes(&output, b", i32 0\n");
+            return id;
+        }
         if (kind == 258) { return emitConstant(&mem, &output, codegen, integerLiteral(&mem, &tokens, token, false)); }
         if (kind == 267) || (kind == 268) {
             setExpressionType(&expressionInfo, node, 270);
@@ -1528,7 +1536,7 @@ let emitExpression = function(mem: &Buffer,
         if (binding == 0) { reject(tokens[token].byteOffset, 7); }
         let code = bindings[binding].typeCode;
         setExpressionType(&expressionInfo, node, code);
-        if isBuffer(code) || isBorrow(code)
+        if code == 293 || isBuffer(code) || isBorrow(code)
                 || (isAggregate(code) && !bindings[binding].mutableFlag) {
             return bindings[binding].registerId;
         }
@@ -1581,12 +1589,13 @@ let emitExpression = function(mem: &Buffer,
         }
         let value = emitExpression(&mem, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
         let recordNode = expressionInfo[nodeIndex(first)].typeCode;
-        if isGrow(recordNode) {
+        if isGrow(recordNode) || recordNode == 293 {
             let offset = tokens[token].byteOffset;
             if tokens[token].byteLength != 6 || byteAt(&mem, offset) != b'l'
                     || byteAt(&mem, offset + 1) != b'e' || byteAt(&mem, offset + 2) != b'n'
                     || byteAt(&mem, offset + 3) != b'g' || byteAt(&mem, offset + 4) != b't'
                     || byteAt(&mem, offset + 5) != b'h' { reject(offset, 6); }
+            if recordNode == 293 { return emitLoad(&mem, &output, codegen, 269, value); }
             return emitGrowLength(&mem, &output, codegen, value);
         }
         if !isAggregate(recordNode) || mem[recordNode] != 287 { reject(tokens[token].byteOffset, 6); }
@@ -1605,7 +1614,7 @@ let emitExpression = function(mem: &Buffer,
     if (category == 1005) {
         let bufferId = emitExpression(&mem, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, depth + 1);
         let code = expressionInfo[nodeIndex(first)].typeCode;
-        if !isBuffer(code) { reject(tokens[token].byteOffset, 6); }
+        if !isBuffer(code) && code != 293 { reject(tokens[token].byteOffset, 6); }
         setExpressionType(&expressionInfo, node, itemType(code));
         let index = emitExpression(&mem, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, second, depth + 1);
         requireType(&mem, &expressionInfo, &tokens, second, 269);
@@ -1629,12 +1638,16 @@ let emitExpression = function(mem: &Buffer,
             if !isGrowBorrow(borrow) { reject(tokens[token].byteOffset, 6); }
             let element = borrow - 5000000;
             if kind == 292 {
-                let bytesToken = mem[secondArg + 1];
-                if element != 269 || mem[secondArg] != 1001 || tokens[bytesToken].kind != 285 {
-                    reject(tokens[token].byteOffset, 6);
-                }
-                let start = emitGrowLength(&mem, &output, codegen, pointer);
-                return emitByteCopy(&mem, &output, codegen, &tokens, pointer, start, bytesToken, true);
+                if element != 269 { reject(tokens[token].byteOffset, 6); }
+                let bytes = emitExpression(&mem, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, secondArg, depth + 1);
+                requireType(&mem, &expressionInfo, &tokens, secondArg, 293);
+                let result = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call i32 @sch.grow.append_bytes(ptr ");
+                emitRegister(&output, pointer);
+                appendBytes(&output, b", ptr ");
+                emitRegister(&output, bytes);
+                appendBytes(&output, b")\n");
+                return result;
             }
             let value = emitExpression(&mem, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, secondArg, depth + 1);
             let stored = convertAggregate(&mem, &output, codegen, &tokens, value, expressionInfo[nodeIndex(secondArg)].typeCode, element, token);
@@ -1656,7 +1669,7 @@ let emitExpression = function(mem: &Buffer,
             requireType(&mem, &expressionInfo, &tokens, first, 279 - 2000000);
             let index = emitExpression(&mem, &output, codegen, &syntax, &expressionInfo, &tokens, &bindings, start, depth + 1);
             requireType(&mem, &expressionInfo, &tokens, start, 269);
-            return emitByteCopy(&mem, &output, codegen, &tokens, bufferId, index, mem[bytes + 1], false);
+            return emitByteCopy(&mem, &output, codegen, &tokens, bufferId, index, mem[bytes + 1]);
         }
         if (kind == 273) {
             if first > 0 { reject(tokens[token].byteOffset, 6); }
@@ -2070,18 +2083,22 @@ let emitStatements = function(mem: &Buffer,
             if mutableFlag && inferred != 269 && (!isAggregate(inferred) || mem[inferred] != 287) {
                 reject(tokens[token].byteOffset, 6);
             }
-            if isAggregate(inferred) {
-                if mutableFlag {
-                    let pointer = mem[node + 4];
-                    emitRecordStore(&mem, &output, codegen, inferred, value, pointer);
-                    bind(&mem, codegen, &tokens, &bindings, token, inferred, pointer, true);
-                } else {
-                    bind(&mem, codegen, &tokens, &bindings, token, inferred, value, false);
-                }
+            if inferred == 293 {
+                bind(&mem, codegen, &tokens, &bindings, token, inferred, value, false);
             } else {
-                let pointer = emitSlot(&mem, &output, codegen, node);
-                emitStore(&mem, &output, codegen, value, pointer);
-                bind(&mem, codegen, &tokens, &bindings, token, inferred, pointer, mutableFlag);
+                if isAggregate(inferred) {
+                    if mutableFlag {
+                        let pointer = mem[node + 4];
+                        emitRecordStore(&mem, &output, codegen, inferred, value, pointer);
+                        bind(&mem, codegen, &tokens, &bindings, token, inferred, pointer, true);
+                    } else {
+                        bind(&mem, codegen, &tokens, &bindings, token, inferred, value, false);
+                    }
+                } else {
+                    let pointer = emitSlot(&mem, &output, codegen, node);
+                    emitStore(&mem, &output, codegen, value, pointer);
+                    bind(&mem, codegen, &tokens, &bindings, token, inferred, pointer, mutableFlag);
+                }
             }
         }
         if (kind == 1013) {
@@ -2320,7 +2337,7 @@ let emitFunction = function(mem: &Buffer,
         if findBinding(&mem, codegen, &tokens, &bindings, token) > 0 { reject(tokens[token].byteOffset, 6); }
         let code = mem[parameter + 2];
         let address: *Integer32 = 0;
-        if isBuffer(code) || isBorrow(code) {
+        if code == 293 || isBuffer(code) || isBorrow(code) {
             address = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"getelementptr i32, ptr %a");
             emitNumber(&output, index);
@@ -2356,6 +2373,9 @@ let emitFunction = function(mem: &Buffer,
 };
 
 let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
+    appendBytes(&output, b"define internal i32 @sch.grow.append_bytes(ptr %owner, ptr %bytes) {\n  %start = call i32 @sch.grow.length(ptr %owner)\n  %length = load i32, ptr %bytes\n  %empty = icmp eq i32 %length, 0\n  br i1 %empty, label %done, label %copy\n");
+    appendBytes(&output, b"copy:\n  %dest = call ptr @sch.grow.extend(ptr %owner, i32 %length)\n  %source = getelementptr inbounds i32, ptr %bytes, i32 1\n  %length64 = zext i32 %length to i64\n  %size = mul i64 %length64, 4\n");
+    appendBytes(&output, b"  call void @llvm.memcpy.p0.p0.i64(ptr %dest, ptr %source, i64 %size, i1 false)\n  br label %done\ndone:\n  ret i32 %start\n}\n");
     appendBytes(&output, b"%sch.Grow = type { ptr, ptr, i32, i32, i32 }\n@sch.grow.owners = internal global ptr null\ndeclare ptr @malloc(i64)\ndeclare ptr @realloc(ptr, i64)\ndeclare void @free(ptr)\n");
     appendBytes(&output, b"define internal ptr @sch.grow.mark() {\n  %head = load ptr, ptr @sch.grow.owners\n  ret ptr %head\n}\n");
     appendBytes(&output, b"define internal void @sch.grow.release(ptr %mark) {\n  br label %loop\nloop:\n  %head = load ptr, ptr @sch.grow.owners\n  %done = icmp eq ptr %head, %mark\n  br i1 %done, label %exit, label %pop\npop:\n");
@@ -2499,6 +2519,38 @@ let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
     return 0;
 };
 
+let emitBytesConstants = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
+        tokens: &GrowBuffer<Token>): Integer32 {
+    let token: *Integer32 = 1;
+    while token < tokens.length {
+        if tokens[token].kind == 285 {
+            let start = tokens[token].byteOffset + 2;
+            let end = tokens[token].byteOffset + tokens[token].byteLength - 1;
+            let offset: *Integer32 = start;
+            let size: *Integer32 = 0;
+            while offset < end {
+                size = size + 1;
+                offset = offset + literalWidth(&mem, offset);
+            }
+            appendBytes(&output, b"@.bytes.");
+            emitNumber(&output, token);
+            appendBytes(&output, b" = private constant [");
+            emitNumber(&output, size + 1);
+            appendBytes(&output, b" x i32] [i32 ");
+            emitNumber(&output, size);
+            offset = start;
+            while offset < end {
+                appendBytes(&output, b", i32 ");
+                emitNumber(&output, literalByte(&mem, offset));
+                offset = offset + literalWidth(&mem, offset);
+            }
+            appendBytes(&output, b"]\n");
+        }
+        token = token + 1;
+    }
+    return 0;
+};
+
 let emitProgram = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState,
@@ -2516,6 +2568,7 @@ let emitProgram = function(mem: &Buffer,
         cursor = cursor + 6;
     }
     emitRuntime(&output);
+    emitBytesConstants(&mem, &output, &tokens);
     appendBytes(&output, b"@.fmt = private constant [4 x i8] c\"%d\\0A\\00\"\n");
     appendBytes(&output, b"@.true = private constant [5 x i8] c\"true\\00\"\n");
     appendBytes(&output, b"@.false = private constant [6 x i8] c\"false\\00\"\n");
