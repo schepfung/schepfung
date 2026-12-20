@@ -29,6 +29,33 @@ clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```
 
+## 기존 컴파일러로 셀프호스팅 검증
+
+[selfhost.sh](../scripts/selfhost.sh)는 검증된 `build/schc`와 Clang을 사용한다.
+`build/schc`가 현재 [schc.sch](schc.sch)를 컴파일할 수 있으면 저장소 루트에서
+인자 없이 실행한다.
+
+```sh
+./scripts/selfhost.sh
+```
+
+현재 소스에서 새 문법을 사용한다면 중간 컴파일러 소스 경로를 넘긴다.
+중간 소스는 `build/schc`가 지원하는 문법으로 작성해야 하며, 빌드된 중간 컴파일러는
+현재 `schc.sch`를 컴파일할 수 있어야 한다.
+
+```sh
+./scripts/selfhost.sh /path/to/intermediate.sch
+```
+
+인자를 주면 `build/schc`로 중간 컴파일러를 먼저 빌드하고, 그 결과로 현재 소스의
+1세대를 빌드한다. 두 실행 방식 모두 생성된 컴파일러로 현재 소스를 연속해서
+다시 컴파일한다. 2·3세대 LLVM IR인
+`schc2.ll`과 `schc3.ll`을 바이트 단위로 비교하고, 차이가 있으면 실패 상태로 종료한다.
+실행할 때마다 새 `build/selfhost.*` 디렉터리에 결과를 저장한다. IR이 일치하면
+검증된 컴파일러로 `build/schc`를 교체해 다음 실행에 사용한다. 컴파일이나 IR 비교가
+실패하면 기존 `build/schc`를 유지한다.
+기존 `build/schc`가 없으면 위의 전체 부트스트랩으로 만든다.
+
 ## 첫 구현의 범위
 
 - Core 0부터 0.11까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
