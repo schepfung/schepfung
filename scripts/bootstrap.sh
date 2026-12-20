@@ -27,6 +27,8 @@ borrow_revision=1cb9576efa735b34041a7af8238be40bd096f1aa
 value_revision=291d9351a119c9132b7e437ec2d6f52fa042d94d
 # Growable buffers are first implemented using the fixed-buffer compiler.
 grow_revision=f869508dd9e820381d6ddb3f13473381edaf90a3
+# Bytes support before the compiler starts using Bytes in its own lexer.
+bytes_revision=b5cd96e464b9e4f752f0844a5c5e65f81c9ce13d
 
 git show core-0.6-bootstrap:bootstrap/schc.sch > "$build/seed.sch"
 "${PYTHON:-python3}" -B -m compiler "$build/seed.sch" -o "$build/seed.ll"
@@ -60,7 +62,11 @@ git show "$grow_revision:bootstrap/schc.sch" > "$build/grow-bridge.sch"
 "$build/schc-value-bridge" < "$build/grow-bridge.sch" > "$build/grow-bridge.ll"
 clang -O0 -Wno-override-module "$build/grow-bridge.ll" -o "$build/schc-grow-bridge"
 
-"$build/schc-grow-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
+git show "$bytes_revision:bootstrap/schc.sch" > "$build/bytes-bridge.sch"
+"$build/schc-grow-bridge" < "$build/bytes-bridge.sch" > "$build/bytes-bridge.ll"
+clang -O0 -Wno-override-module "$build/bytes-bridge.ll" -o "$build/schc-bytes-bridge"
+
+"$build/schc-bytes-bridge" < bootstrap/schc.sch > "$build/schc1.ll"
 clang -O0 -Wno-override-module "$build/schc1.ll" -o "$build/schc1"
 "$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll"
 cmp "$build/schc1.ll" "$build/schc2.ll"

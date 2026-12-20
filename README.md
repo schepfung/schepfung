@@ -18,11 +18,11 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.12
+## Schepfung Core 0.13
 
-가변 용량 버퍼는 `.length`, `append`, `appendBytes`를 지원한다. 일반 함수 인수는
-독립 복사하고, `&`를 붙여 빌려주면 저장 공간을 공유한다.
-[가변 용량 버퍼 예제](examples/core0_12.sch)는 버퍼를 여러 번 키우고 복사본과 원본을 비교한다.
+`Bytes`는 함수에 값으로 전달할 수 있는 불변 바이트열이다. 바이트 단위
+`.length`와 인덱싱을 지원하며, `appendBytes`에 리터럴이나 `Bytes` 변수를 넘길 수 있다.
+[바이트열 예제](examples/core0_13.sch)는 길이와 바이트 값을 출력한 뒤 NUL과 `0xFF`를 그대로 쓴다.
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
 저장소의 [LLVM IR](bootstrap/schc.ll)을 Clang으로 빌드한다.
@@ -30,18 +30,13 @@
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
-build/schc < examples/core0_12.sch > build/example.ll &&
+build/schc < examples/core0_13.sch > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
-build/example
+build/example | od -An -tx1
 ```
 
 ```text
-40
-41
-40
-1
-40
-grown
+32 0a 30 0a 32 35 35 0a 00 ff
 ```
 
 부트스트랩의 기본 출력 위치인 `build/`는 Git 추적에서 제외한다. 컴파일러는

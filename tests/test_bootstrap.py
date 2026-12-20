@@ -47,6 +47,7 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_11", b"", b"42\ntrue\n41\n"),
                 ("value_arguments", b"", b"22\n77\n21\n42\n42\n"),
                 ("core0_12", b"", b"40\n41\n40\n1\n40\ngrown\n"),
+                ("core0_13", b"", b"2\n0\n255\n\x00\xff"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
@@ -284,6 +285,39 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, b"")
 
+            # A long comment covers input growth without exhausting the fixed AST tables.
+            prefix = b"// " + b"x" * (128 * 1024) + b"\n"
+            byte_values = prefix + rb"""
+                let lengthOf = function(value: Bytes): Integer32 { return value.length; };
+                let letter = b"let";
+                let EmptyBytes = b"";
+                let output = growBuffer<Integer32>();
+                print(lengthOf(letter));
+                print(lengthOf(EmptyBytes));
+                print(appendBytes(&output, b"\0\xFF"));
+                print(appendBytes(&output, letter));
+                print(output[0]);
+                print(output[1]);
+                print(output[2]);
+            """
+            bytes_ir = directory / "bytes.ll"
+            bytes_ir.write_bytes(self.run_checked(compiler_two, input=byte_values))
+            bytes_program = directory / "bytes"
+            self.link(bytes_ir, bytes_program)
+            self.assertEqual(self.run_checked(bytes_program), b"3\n0\n0\n2\n0\n255\n108\n")
+
+            for source in (b'print(b""[0]);', b'print(b"A"[-1]);', b'print(b"A"[1]);'):
+                with self.subTest(bytes_bounds=source):
+                    bounds_ir = directory / "bytes_bounds.ll"
+                    bounds_ir.write_bytes(self.run_checked(compiler_two, input=source))
+                    executable = directory / "bytes_bounds"
+                    self.link(bounds_ir, executable)
+                    result = subprocess.run(
+                        [executable], capture_output=True, timeout=30, check=False,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, b"")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
@@ -354,7 +388,11 @@ class BootstrapTests(unittest.TestCase):
                 (b"print(b'AB');", b":3\n"),
                 (rb"print(b'\xG0');", b":3\n"),
                 (b'let bytes = b"unterminated;', b":3\n"),
-                (b'let bytes = b"standalone";', b":6\n"),
+                (b'let bytes = b"standalone"; bytes[0] = 1;', b":6\n"),
+                (b'let bytes = b"abc"; print(bytes.capacity);', b":6\n"),
+                (b'let value: Bytes = 3;', b":6\n"),
+                (b'let get = function(value: Bytes): Integer32 { return value.length; }; print(get(3));', b":6\n"),
+                (b'let cells = growBuffer<Integer32>(); appendBytes(&cells, 3);', b":6\n"),
                 (b'let cells = buffer(2); copyBytes(&cells, true, b"A");', b":6\n"),
             ):
                 with self.subTest(invalid=invalid):

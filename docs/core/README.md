@@ -11,6 +11,7 @@
 | --- | --- |
 | `Integer32` | 부호 있는 32비트 정수. 단일 바이트 리터럴 `b'A'`도 이 타입이다. |
 | `Boolean` | `true`와 `false`. |
+| `Bytes` | 불변 바이트열. `b"ABC"`로 만들고 `.length`와 인덱스로 읽는다. |
 | `*T` | 가변 지역 변수 표기. `T`에는 `Integer32` 또는 이름 있는 레코드를 쓴다. |
 | `&*T` | 가변 레코드 `T`를 호출 동안 빌리는 함수 매개변수 타입. |
 | `Buffer` | 고정 용량의 가변 정수 버퍼. 각 칸의 타입은 `Integer32`다. |
@@ -21,7 +22,7 @@
 | `let Name = record { ... };` | `Integer32`와 `Boolean` 필드를 가진 레코드 타입을 선언한다. |
 | `let Name = A \| B;` | 서로 다른 레코드들을 구성 타입으로 갖는 이름 있는 합집합을 선언한다. |
 
-`b"ABC"` 같은 고정 바이트열 리터럴은 `copyBytes`의 세 번째 인수로 쓴다.
+`b"ABC"` 같은 고정 바이트열 리터럴은 `Bytes` 값이다.
 
 ### 내장 호출
 
@@ -33,7 +34,7 @@
 | `buffer<T>(N, initial)` | `T`가 레코드 합집합일 때 `Buffer<T>`를 만든다. 초기값을 한 번 평가하고 모든 행에 복사한다. |
 | `growBuffer<T>()` | 빈 가변 용량 버퍼를 만든다. |
 | `append(&values, value)` | 원소를 하나 추가하고 추가한 위치의 인덱스를 반환한다. |
-| `appendBytes(&values, b"…")` | `GrowBuffer<Integer32>`에 바이트열을 추가하고 시작 인덱스를 반환한다. |
+| `appendBytes(&values, bytes)` | `Bytes` 값을 `GrowBuffer<Integer32>`에 추가하고 시작 인덱스를 반환한다. |
 | `readByte()` | 표준 입력에서 한 바이트를 읽는다. 바이트는 0–255, 입력 끝은 −1, 실패는 −2다. |
 | `writeByte(byte)` | 표준 출력에 한 바이트를 쓴다. 성공하면 0, 실패하거나 값이 범위 밖이면 −2다. |
 | `writeErrorByte(byte)` | 표준 오류에 한 바이트를 쓴다. 반환 규칙은 `writeByte`와 같다. |
@@ -50,7 +51,7 @@
 - `let`은 지역 이름을 선언한다. `let n: *Integer32 = 0;`으로 가변 정수 변수를
   만들고, `n = 1`로 값을 갱신한다. 대입식은 쓴 값을 반환한다.
 - 최상위 `let name = function(...): Type { ... };`은 직접 호출할 수 있는 함수를
-  선언한다. 스칼라, 레코드, 레코드 합집합과 버퍼는 값 인수로 전달한다. 반환 타입은
+  선언한다. 스칼라, 바이트열, 레코드, 레코드 합집합과 버퍼는 값 인수로 전달한다. 반환 타입은
   `Integer32`와 `Boolean`을 지원한다. [함수 인수의 복사와 빌리기](#함수-인수의-복사와-빌리기)
 - 문장형 `if`·`else`와 `while`은 `Boolean` 조건을 받는다. 값 없는 `break;`와
   `continue;`는 가장 가까운 반복문을 종료하거나 그 반복문의 조건 검사로 돌아간다.
@@ -77,8 +78,8 @@
   방향으로 버리고, 0이 아닌 나머지는 피제수와 부호가 같다. 0으로 나누면 실행이
   종료 상태 1로 끝난다. `-2147483648 / -1`은 `-2147483648`로 순환하며
   `-2147483648 % -1`은 0이다.
-- `b'A'`는 바이트 하나를 담은 `Integer32` 값 65다. `b"ABC"`는
-  `copyBytes(&buffer, start, literal)`의 세 번째 인수로 쓰는 고정 바이트열이다.
+- `b'A'`는 바이트 하나를 담은 `Integer32` 값 65다. `b"ABC"`는 불변
+  `Bytes` 값이다. [바이트열 값](#바이트열-값)
   두 리터럴은 출력 가능한 ASCII와 다음 이스케이프를 지원한다.
 
   | 이스케이프 | 값 |
@@ -268,8 +269,8 @@ print(bytes[2]);                     // 67
   범위를 벗어난 접근은 종료 상태 1로 끝난다. 저장 공간을 늘려도 기존 인덱스와
   값은 유지된다.
 - `append(&values, value)`는 원소 하나를 추가한다. 합집합 버퍼는 구성 레코드
-  값도 받는다. `appendBytes(&values, b"...")`는 `GrowBuffer<Integer32>`에
-  리터럴의 바이트를 순서대로 추가한다. 두 호출 모두 추가 전 길이를 반환한다.
+  값도 받는다. `appendBytes(&values, bytes)`는 `GrowBuffer<Integer32>`에
+  `Bytes` 값의 바이트를 순서대로 추가한다. 두 호출 모두 추가 전 길이를 반환한다.
   빈 바이트열은 길이를 바꾸지 않는다.
 - 일반 `GrowBuffer<T>` 인수는 해당 인수를 평가할 때 원소를 독립 복사한다.
   `&GrowBuffer<T>` 매개변수에 `&values`를 넘기면 원소 수정과 길이 변경이
@@ -280,3 +281,32 @@ print(bytes[2]);                     // 67
   `Integer32` 범위를 벗어나면 종료 상태 1로 끝난다.
 
 [실행 예제](../../examples/core0_12.sch)
+
+
+## 바이트열 값
+
+```schepfung
+let writePayload = function(output: &GrowBuffer<Integer32>, payload: Bytes): Integer32 {
+    appendBytes(&output, payload);
+    return payload.length;
+};
+
+let output = growBuffer<Integer32>();
+let payload: Bytes = b"\0\xFF";
+print(writePayload(&output, payload)); // 2
+print(output[0]);                     // 0
+print(output[1]);                     // 255
+```
+
+- `b"..."` 리터럴은 불변 `Bytes` 값이다. `b""`의 길이는 0이다. 리터럴의
+  ASCII 문자와 이스케이프는 그대로 바이트로 해석하며, NUL도 다른 바이트처럼 포함한다.
+- `.length`는 바이트 수를 반환한다. `payload[i]`는 0부터 센 위치의 바이트를
+  `Integer32` 값 0–255로 반환한다. 음수 또는 길이 이상의 인덱스는 종료 상태
+  1로 끝난다. 바이트 인덱스와 길이에 대입하는 식은 컴파일 오류다.
+- `Bytes` 값은 지역 변수에 보관하고 일반 함수 매개변수에 전달할 수 있다.
+  매개변수에는 독립된 값 바인딩이 생긴다. 구현은 불변 리터럴 저장 공간을
+  공유할 수 있으며 참조 카운팅을 사용하지 않는다.
+- `appendBytes(&output, payload)`는 `Bytes` 리터럴이나 변수의 바이트를
+  `GrowBuffer<Integer32>` 끝에 추가하고, 추가 직전의 길이를 반환한다.
+
+[실행 예제](../../examples/core0_13.sch)
