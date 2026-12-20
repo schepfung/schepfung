@@ -18,29 +18,25 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.6
+## Schepfung Core 0.7
 
-64비트 POSIX 환경에서 Python 3.10 이상과 Clang으로 [바이트 복사 예제](examples/core0_6.sch)를 빌드하고 실행할 수 있다.
+`Integer32`의 `==`와 `!=`가 추가됐다. [비교 예제](examples/core0_7.sch)는
+3을 건너뛰어 1부터 4까지 더하고 `7`을 출력한다.
+
+64비트 POSIX 환경에서 Python 3.10 이상, Git, Clang을 사용해 현재 컴파일러와 예제를 빌드한다.
 
 ```sh
-python3 -m compiler examples/core0_6.sch -o /tmp/core0_6.ll \
-&& clang -Wno-override-module /tmp/core0_6.ll -o /tmp/core0_6
-printf 'Schepfung\n' | /tmp/core0_6
+build=$(mktemp -d)
+./scripts/bootstrap.sh "$build" &&
+"$build/schc" < examples/core0_7.sch > "$build/example.ll" &&
+clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
+"$build/example"
 ```
 
-```text
-Schepfung
-```
+컴파일러는 [Schepfung 소스](bootstrap/schc.sch)에서 개발한다. 빌드 스크립트는 Core 0.6의
+첫 실행 파일을 Python으로 만든 뒤, Schepfung 컴파일러로 이후 세대를 빌드한다.
 
-[버전별 변경 이력](CHANGELOG.md)
-
-### Schepfung으로 작성한 컴파일러
-
-[부트스트랩 컴파일러](bootstrap/README.md)는 Core 0.6 기능을 사용해 Schepfung 소스를 LLVM IR로
-변환한다. 재현 절차에는 자기 소스를 두 세대에 걸쳐 컴파일하는 검증이 포함되어 있다.
-
-이후 컴파일러 기능은 `bootstrap/schc.sch`에서 Schepfung으로 개발한다. 기존 Python 컴파일러는
-Core 0.6 부트스트랩의 첫 실행 파일을 만드는 데 사용한다.
+[부트스트랩 재현 절차](bootstrap/README.md) · [버전별 변경 이력](CHANGELOG.md)
 
 ### 회귀 테스트
 

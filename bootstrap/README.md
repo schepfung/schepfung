@@ -1,37 +1,35 @@
 # Schepfung 부트스트랩 컴파일러
 
-[schc.sch](schc.sch)는 Core 0.6 기능으로 작성한 단일 파일 컴파일러다.
+[schc.sch](schc.sch)는 Schepfung으로 작성한 단일 파일 컴파일러다.
 표준 입력에서 소스를 읽고 토큰화, 구문 분석, 타입 검사, LLVM IR 생성을 수행한다.
 진단은 표준 오류에 쓰고 종료 상태 1을 반환한다. 컴파일 검사가 끝난 뒤 LLVM IR을 표준 출력에 쓴다.
 
 ## 빌드와 셀프호스팅 재현
 
-저장소 루트와 64비트 POSIX 환경에서 실행한다. 초기 컴파일러를 만드는 데 Python 3.10 이상과
-Clang을 사용한다. 이후 단계는 Schepfung 컴파일러와 Clang으로 실행한다.
+저장소 루트와 64비트 POSIX 환경에서 실행한다. Git 저장소에 `core-0.6-bootstrap` 태그와
+Core 0.7 비교 연산자의 첫 구현 커밋이 있어야 한다. Python 3.10 이상과 Clang을 사용한다.
 
 ```sh
 build=$(mktemp -d)
-python3 -B -m compiler bootstrap/schc.sch -o "$build/seed.ll" &&
-clang -Wno-override-module "$build/seed.ll" -o "$build/schc1" &&
-"$build/schc1" < bootstrap/schc.sch > "$build/schc2.ll" &&
-clang -Wno-override-module "$build/schc2.ll" -o "$build/schc2" &&
-"$build/schc2" < bootstrap/schc.sch > "$build/schc3.ll" &&
-cmp "$build/schc2.ll" "$build/schc3.ll"
+./scripts/bootstrap.sh "$build"
 ```
 
-자기 소스로 만든 컴파일러로 기존 사용자 프로그램도 빌드할 수 있다.
+스크립트는 Core 0.6 컴파일러를 기존 Python 구현으로 빌드한다. 이어서 Core 0.6 문법으로
+작성한 비교 연산자 구현을 Core 0.6 컴파일러로 빌드하고, 그 실행 파일로 현재
+`schc.sch`를 컴파일한다. 현재 컴파일러를 두 번 더 자기 소스로 빌드해 LLVM IR이
+바이트 단위로 일치하는지 확인한다. 최종 컴파일러의 경로는 `"$build/schc"`다.
 
 ```sh
-"$build/schc2" < examples/core0_5.sch > "$build/example.ll" &&
+"$build/schc" < examples/core0_7.sch > "$build/example.ll" &&
 clang -Wno-override-module "$build/example.ll" -o "$build/example" &&
 "$build/example"
 ```
 
-예제는 `42`를 출력한다.
+예제는 `7`을 출력한다.
 
 ## 첫 구현의 범위
 
-- Core 0부터 0.6까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
+- Core 0부터 0.7까지의 저장소 예제와 컴파일러 자기 소스를 지원한다. 입력은 단일 파일이며,
   렉서는 ASCII 토큰과 공백을 인식하고 줄 주석의 바이트는 LF까지 건너뛴다.
 - 입력은 최대 128 KiB이며, 토큰·구문 트리·심벌·LLVM 출력에도 각각 고정 용량이 있다.
   파서는 구문 중첩에 제한을 둔다. 컴파일러를 실행하려면 4 MiB 버퍼 및 호출 프레임을 담을

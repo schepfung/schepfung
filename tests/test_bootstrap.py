@@ -1,5 +1,6 @@
 """Exercise the Schepfung compiler after rebuilding it with itself."""
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -8,13 +9,13 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "bootstrap" / "schc.sch"
+BUILD_SCRIPT = ROOT / "scripts" / "bootstrap.sh"
 
 
 class BootstrapTests(unittest.TestCase):
-    def run_checked(self, *args, input=None):
+    def run_checked(self, *args, input=None, timeout=30, env=None):
         result = subprocess.run(
-            args, cwd=ROOT, input=input, capture_output=True, timeout=30, check=False,
+            args, cwd=ROOT, input=input, capture_output=True, timeout=timeout, env=env, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
         self.assertEqual(result.stderr, b"")
@@ -26,17 +27,10 @@ class BootstrapTests(unittest.TestCase):
     def test_self_hosting_and_core_examples(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
-            seed_ir = directory / "seed.ll"
-            compiler_one = directory / "schc1"
-            compiler_two_ir = directory / "schc2.ll"
-            compiler_two = directory / "schc2"
-            self.run_checked(sys.executable, "-B", "-m", "compiler", SOURCE, "-o", seed_ir)
-            self.link(seed_ir, compiler_one)
-            source = SOURCE.read_bytes()
-            second_generation = self.run_checked(compiler_one, input=source)
-            compiler_two_ir.write_bytes(second_generation)
-            self.link(compiler_two_ir, compiler_two)
-            self.assertEqual(self.run_checked(compiler_two, input=source), second_generation)
+            self.run_checked(
+                BUILD_SCRIPT, directory, timeout=90, env={**os.environ, "PYTHON": sys.executable},
+            )
+            compiler_two = directory / "schc"
 
             examples = (
                 ("core0", b"", b"42\ntrue\n-2147483648\n"),
@@ -46,6 +40,7 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_4", b"", b"52\n"),
                 ("core0_5", b"", b"42\n"),
                 ("core0_6", bytes(range(256)), bytes(range(256))),
+                ("core0_7", b"", b"7\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
@@ -56,11 +51,29 @@ class BootstrapTests(unittest.TestCase):
                     self.link(example_ir, executable)
                     self.assertEqual(self.run_checked(executable, input=data), expected)
 
+            comparisons = b"""
+                print(1 + 2 == 3);
+                print(!(-2147483648 != -2147483648));
+                print(2147483647 != -2147483648 && 0 == 0);
+                print(2 == 3);
+                print(3 != 3);
+            """
+            comparison_ir = directory / "comparisons.ll"
+            comparison_ir.write_bytes(self.run_checked(compiler_two, input=comparisons))
+            comparison_program = directory / "comparisons"
+            self.link(comparison_ir, comparison_program)
+            self.assertEqual(
+                self.run_checked(comparison_program), b"true\ntrue\ntrue\nfalse\nfalse\n",
+            )
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
                 (b"print(missing);", b":7\n"),
                 (b"break;", b":8\n"),
+                (b"print(true == false);", b":6\n"),
+                (b"print(1 != true);", b":6\n"),
+                (b"print(1 < 2 == 3);", b":6\n"),
             ):
                 with self.subTest(invalid=invalid):
                     result = subprocess.run(

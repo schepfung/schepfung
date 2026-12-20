@@ -1,8 +1,4 @@
 // Schepfung bootstrap compiler. See README.md for the arena layout.
-let isEqual = function(a: Integer32, b: Integer32): Boolean {
-    return !(a < b || a > b);
-};
-
 let errorNumber = function(value: Integer32): Integer32 {
     let digit: *Integer32 = value;
     let quotient: *Integer32 = 0;
@@ -27,7 +23,7 @@ let isDigit = function(byte: Integer32): Boolean {
 };
 
 let isNameStart = function(byte: Integer32): Boolean {
-    return (65 <= byte && byte <= 90) || (97 <= byte && byte <= 122) || isEqual(byte, 95);
+    return (65 <= byte && byte <= 90) || (97 <= byte && byte <= 122) || (byte == 95);
 };
 
 let byteAt = function(mem: Buffer, offset: Integer32): Integer32 {
@@ -49,212 +45,212 @@ let loadSource = function(mem: Buffer): Integer32 {
 
 let classifyName = function(mem: Buffer, start: Integer32, size: Integer32): Integer32 {
     // let
-    if isEqual(size, 3)
-        && isEqual(byteAt(mem, start + 0), 108)
-        && isEqual(byteAt(mem, start + 1), 101)
-        && isEqual(byteAt(mem, start + 2), 116) {
+    if (size == 3)
+        && (byteAt(mem, start + 0) == 108)
+        && (byteAt(mem, start + 1) == 101)
+        && (byteAt(mem, start + 2) == 116) {
         return 259;
     }
     // function
-    if isEqual(size, 8)
-        && isEqual(byteAt(mem, start + 0), 102)
-        && isEqual(byteAt(mem, start + 1), 117)
-        && isEqual(byteAt(mem, start + 2), 110)
-        && isEqual(byteAt(mem, start + 3), 99)
-        && isEqual(byteAt(mem, start + 4), 116)
-        && isEqual(byteAt(mem, start + 5), 105)
-        && isEqual(byteAt(mem, start + 6), 111)
-        && isEqual(byteAt(mem, start + 7), 110) {
+    if (size == 8)
+        && (byteAt(mem, start + 0) == 102)
+        && (byteAt(mem, start + 1) == 117)
+        && (byteAt(mem, start + 2) == 110)
+        && (byteAt(mem, start + 3) == 99)
+        && (byteAt(mem, start + 4) == 116)
+        && (byteAt(mem, start + 5) == 105)
+        && (byteAt(mem, start + 6) == 111)
+        && (byteAt(mem, start + 7) == 110) {
         return 260;
     }
     // return
-    if isEqual(size, 6)
-        && isEqual(byteAt(mem, start + 0), 114)
-        && isEqual(byteAt(mem, start + 1), 101)
-        && isEqual(byteAt(mem, start + 2), 116)
-        && isEqual(byteAt(mem, start + 3), 117)
-        && isEqual(byteAt(mem, start + 4), 114)
-        && isEqual(byteAt(mem, start + 5), 110) {
+    if (size == 6)
+        && (byteAt(mem, start + 0) == 114)
+        && (byteAt(mem, start + 1) == 101)
+        && (byteAt(mem, start + 2) == 116)
+        && (byteAt(mem, start + 3) == 117)
+        && (byteAt(mem, start + 4) == 114)
+        && (byteAt(mem, start + 5) == 110) {
         return 261;
     }
     // if
-    if isEqual(size, 2)
-        && isEqual(byteAt(mem, start + 0), 105)
-        && isEqual(byteAt(mem, start + 1), 102) {
+    if (size == 2)
+        && (byteAt(mem, start + 0) == 105)
+        && (byteAt(mem, start + 1) == 102) {
         return 262;
     }
     // else
-    if isEqual(size, 4)
-        && isEqual(byteAt(mem, start + 0), 101)
-        && isEqual(byteAt(mem, start + 1), 108)
-        && isEqual(byteAt(mem, start + 2), 115)
-        && isEqual(byteAt(mem, start + 3), 101) {
+    if (size == 4)
+        && (byteAt(mem, start + 0) == 101)
+        && (byteAt(mem, start + 1) == 108)
+        && (byteAt(mem, start + 2) == 115)
+        && (byteAt(mem, start + 3) == 101) {
         return 263;
     }
     // while
-    if isEqual(size, 5)
-        && isEqual(byteAt(mem, start + 0), 119)
-        && isEqual(byteAt(mem, start + 1), 104)
-        && isEqual(byteAt(mem, start + 2), 105)
-        && isEqual(byteAt(mem, start + 3), 108)
-        && isEqual(byteAt(mem, start + 4), 101) {
+    if (size == 5)
+        && (byteAt(mem, start + 0) == 119)
+        && (byteAt(mem, start + 1) == 104)
+        && (byteAt(mem, start + 2) == 105)
+        && (byteAt(mem, start + 3) == 108)
+        && (byteAt(mem, start + 4) == 101) {
         return 264;
     }
     // break
-    if isEqual(size, 5)
-        && isEqual(byteAt(mem, start + 0), 98)
-        && isEqual(byteAt(mem, start + 1), 114)
-        && isEqual(byteAt(mem, start + 2), 101)
-        && isEqual(byteAt(mem, start + 3), 97)
-        && isEqual(byteAt(mem, start + 4), 107) {
+    if (size == 5)
+        && (byteAt(mem, start + 0) == 98)
+        && (byteAt(mem, start + 1) == 114)
+        && (byteAt(mem, start + 2) == 101)
+        && (byteAt(mem, start + 3) == 97)
+        && (byteAt(mem, start + 4) == 107) {
         return 265;
     }
     // continue
-    if isEqual(size, 8)
-        && isEqual(byteAt(mem, start + 0), 99)
-        && isEqual(byteAt(mem, start + 1), 111)
-        && isEqual(byteAt(mem, start + 2), 110)
-        && isEqual(byteAt(mem, start + 3), 116)
-        && isEqual(byteAt(mem, start + 4), 105)
-        && isEqual(byteAt(mem, start + 5), 110)
-        && isEqual(byteAt(mem, start + 6), 117)
-        && isEqual(byteAt(mem, start + 7), 101) {
+    if (size == 8)
+        && (byteAt(mem, start + 0) == 99)
+        && (byteAt(mem, start + 1) == 111)
+        && (byteAt(mem, start + 2) == 110)
+        && (byteAt(mem, start + 3) == 116)
+        && (byteAt(mem, start + 4) == 105)
+        && (byteAt(mem, start + 5) == 110)
+        && (byteAt(mem, start + 6) == 117)
+        && (byteAt(mem, start + 7) == 101) {
         return 266;
     }
     // true
-    if isEqual(size, 4)
-        && isEqual(byteAt(mem, start + 0), 116)
-        && isEqual(byteAt(mem, start + 1), 114)
-        && isEqual(byteAt(mem, start + 2), 117)
-        && isEqual(byteAt(mem, start + 3), 101) {
+    if (size == 4)
+        && (byteAt(mem, start + 0) == 116)
+        && (byteAt(mem, start + 1) == 114)
+        && (byteAt(mem, start + 2) == 117)
+        && (byteAt(mem, start + 3) == 101) {
         return 267;
     }
     // false
-    if isEqual(size, 5)
-        && isEqual(byteAt(mem, start + 0), 102)
-        && isEqual(byteAt(mem, start + 1), 97)
-        && isEqual(byteAt(mem, start + 2), 108)
-        && isEqual(byteAt(mem, start + 3), 115)
-        && isEqual(byteAt(mem, start + 4), 101) {
+    if (size == 5)
+        && (byteAt(mem, start + 0) == 102)
+        && (byteAt(mem, start + 1) == 97)
+        && (byteAt(mem, start + 2) == 108)
+        && (byteAt(mem, start + 3) == 115)
+        && (byteAt(mem, start + 4) == 101) {
         return 268;
     }
     // Integer32
-    if isEqual(size, 9)
-        && isEqual(byteAt(mem, start + 0), 73)
-        && isEqual(byteAt(mem, start + 1), 110)
-        && isEqual(byteAt(mem, start + 2), 116)
-        && isEqual(byteAt(mem, start + 3), 101)
-        && isEqual(byteAt(mem, start + 4), 103)
-        && isEqual(byteAt(mem, start + 5), 101)
-        && isEqual(byteAt(mem, start + 6), 114)
-        && isEqual(byteAt(mem, start + 7), 51)
-        && isEqual(byteAt(mem, start + 8), 50) {
+    if (size == 9)
+        && (byteAt(mem, start + 0) == 73)
+        && (byteAt(mem, start + 1) == 110)
+        && (byteAt(mem, start + 2) == 116)
+        && (byteAt(mem, start + 3) == 101)
+        && (byteAt(mem, start + 4) == 103)
+        && (byteAt(mem, start + 5) == 101)
+        && (byteAt(mem, start + 6) == 114)
+        && (byteAt(mem, start + 7) == 51)
+        && (byteAt(mem, start + 8) == 50) {
         return 269;
     }
     // Boolean
-    if isEqual(size, 7)
-        && isEqual(byteAt(mem, start + 0), 66)
-        && isEqual(byteAt(mem, start + 1), 111)
-        && isEqual(byteAt(mem, start + 2), 111)
-        && isEqual(byteAt(mem, start + 3), 108)
-        && isEqual(byteAt(mem, start + 4), 101)
-        && isEqual(byteAt(mem, start + 5), 97)
-        && isEqual(byteAt(mem, start + 6), 110) {
+    if (size == 7)
+        && (byteAt(mem, start + 0) == 66)
+        && (byteAt(mem, start + 1) == 111)
+        && (byteAt(mem, start + 2) == 111)
+        && (byteAt(mem, start + 3) == 108)
+        && (byteAt(mem, start + 4) == 101)
+        && (byteAt(mem, start + 5) == 97)
+        && (byteAt(mem, start + 6) == 110) {
         return 270;
     }
     // print
-    if isEqual(size, 5)
-        && isEqual(byteAt(mem, start + 0), 112)
-        && isEqual(byteAt(mem, start + 1), 114)
-        && isEqual(byteAt(mem, start + 2), 105)
-        && isEqual(byteAt(mem, start + 3), 110)
-        && isEqual(byteAt(mem, start + 4), 116) {
+    if (size == 5)
+        && (byteAt(mem, start + 0) == 112)
+        && (byteAt(mem, start + 1) == 114)
+        && (byteAt(mem, start + 2) == 105)
+        && (byteAt(mem, start + 3) == 110)
+        && (byteAt(mem, start + 4) == 116) {
         return 271;
     }
     // buffer
-    if isEqual(size, 6)
-        && isEqual(byteAt(mem, start + 0), 98)
-        && isEqual(byteAt(mem, start + 1), 117)
-        && isEqual(byteAt(mem, start + 2), 102)
-        && isEqual(byteAt(mem, start + 3), 102)
-        && isEqual(byteAt(mem, start + 4), 101)
-        && isEqual(byteAt(mem, start + 5), 114) {
+    if (size == 6)
+        && (byteAt(mem, start + 0) == 98)
+        && (byteAt(mem, start + 1) == 117)
+        && (byteAt(mem, start + 2) == 102)
+        && (byteAt(mem, start + 3) == 102)
+        && (byteAt(mem, start + 4) == 101)
+        && (byteAt(mem, start + 5) == 114) {
         return 272;
     }
     // readByte
-    if isEqual(size, 8)
-        && isEqual(byteAt(mem, start + 0), 114)
-        && isEqual(byteAt(mem, start + 1), 101)
-        && isEqual(byteAt(mem, start + 2), 97)
-        && isEqual(byteAt(mem, start + 3), 100)
-        && isEqual(byteAt(mem, start + 4), 66)
-        && isEqual(byteAt(mem, start + 5), 121)
-        && isEqual(byteAt(mem, start + 6), 116)
-        && isEqual(byteAt(mem, start + 7), 101) {
+    if (size == 8)
+        && (byteAt(mem, start + 0) == 114)
+        && (byteAt(mem, start + 1) == 101)
+        && (byteAt(mem, start + 2) == 97)
+        && (byteAt(mem, start + 3) == 100)
+        && (byteAt(mem, start + 4) == 66)
+        && (byteAt(mem, start + 5) == 121)
+        && (byteAt(mem, start + 6) == 116)
+        && (byteAt(mem, start + 7) == 101) {
         return 273;
     }
     // writeByte
-    if isEqual(size, 9)
-        && isEqual(byteAt(mem, start + 0), 119)
-        && isEqual(byteAt(mem, start + 1), 114)
-        && isEqual(byteAt(mem, start + 2), 105)
-        && isEqual(byteAt(mem, start + 3), 116)
-        && isEqual(byteAt(mem, start + 4), 101)
-        && isEqual(byteAt(mem, start + 5), 66)
-        && isEqual(byteAt(mem, start + 6), 121)
-        && isEqual(byteAt(mem, start + 7), 116)
-        && isEqual(byteAt(mem, start + 8), 101) {
+    if (size == 9)
+        && (byteAt(mem, start + 0) == 119)
+        && (byteAt(mem, start + 1) == 114)
+        && (byteAt(mem, start + 2) == 105)
+        && (byteAt(mem, start + 3) == 116)
+        && (byteAt(mem, start + 4) == 101)
+        && (byteAt(mem, start + 5) == 66)
+        && (byteAt(mem, start + 6) == 121)
+        && (byteAt(mem, start + 7) == 116)
+        && (byteAt(mem, start + 8) == 101) {
         return 274;
     }
     // Buffer
-    if isEqual(size, 6)
-        && isEqual(byteAt(mem, start + 0), 66)
-        && isEqual(byteAt(mem, start + 1), 117)
-        && isEqual(byteAt(mem, start + 2), 102)
-        && isEqual(byteAt(mem, start + 3), 102)
-        && isEqual(byteAt(mem, start + 4), 101)
-        && isEqual(byteAt(mem, start + 5), 114) {
+    if (size == 6)
+        && (byteAt(mem, start + 0) == 66)
+        && (byteAt(mem, start + 1) == 117)
+        && (byteAt(mem, start + 2) == 102)
+        && (byteAt(mem, start + 3) == 102)
+        && (byteAt(mem, start + 4) == 101)
+        && (byteAt(mem, start + 5) == 114) {
         return 279;
     }
     // writeErrorByte
-    if isEqual(size, 14)
-        && isEqual(byteAt(mem, start + 0), 119)
-        && isEqual(byteAt(mem, start + 1), 114)
-        && isEqual(byteAt(mem, start + 2), 105)
-        && isEqual(byteAt(mem, start + 3), 116)
-        && isEqual(byteAt(mem, start + 4), 101)
-        && isEqual(byteAt(mem, start + 5), 69)
-        && isEqual(byteAt(mem, start + 6), 114)
-        && isEqual(byteAt(mem, start + 7), 114)
-        && isEqual(byteAt(mem, start + 8), 111)
-        && isEqual(byteAt(mem, start + 9), 114)
-        && isEqual(byteAt(mem, start + 10), 66)
-        && isEqual(byteAt(mem, start + 11), 121)
-        && isEqual(byteAt(mem, start + 12), 116)
-        && isEqual(byteAt(mem, start + 13), 101) {
+    if (size == 14)
+        && (byteAt(mem, start + 0) == 119)
+        && (byteAt(mem, start + 1) == 114)
+        && (byteAt(mem, start + 2) == 105)
+        && (byteAt(mem, start + 3) == 116)
+        && (byteAt(mem, start + 4) == 101)
+        && (byteAt(mem, start + 5) == 69)
+        && (byteAt(mem, start + 6) == 114)
+        && (byteAt(mem, start + 7) == 114)
+        && (byteAt(mem, start + 8) == 111)
+        && (byteAt(mem, start + 9) == 114)
+        && (byteAt(mem, start + 10) == 66)
+        && (byteAt(mem, start + 11) == 121)
+        && (byteAt(mem, start + 12) == 116)
+        && (byteAt(mem, start + 13) == 101) {
         return 280;
     }
     // fail
-    if isEqual(size, 4)
-        && isEqual(byteAt(mem, start + 0), 102)
-        && isEqual(byteAt(mem, start + 1), 97)
-        && isEqual(byteAt(mem, start + 2), 105)
-        && isEqual(byteAt(mem, start + 3), 108) {
+    if (size == 4)
+        && (byteAt(mem, start + 0) == 102)
+        && (byteAt(mem, start + 1) == 97)
+        && (byteAt(mem, start + 2) == 105)
+        && (byteAt(mem, start + 3) == 108) {
         return 281;
     }
     return 257;
 };
 
 let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
-    if isEqual(byte, 38) && isEqual(next, 38) { return 275; }
-    if isEqual(byte, 124) && isEqual(next, 124) { return 276; }
-    if isEqual(byte, 60) && isEqual(next, 61) { return 277; }
-    if isEqual(byte, 62) && isEqual(next, 61) { return 278; }
-    if isEqual(byte, 61) && isEqual(next, 61) { return 282; }
-    if isEqual(byte, 33) && isEqual(next, 61) { return 283; }
+    if (byte == 38) && (next == 38) { return 275; }
+    if (byte == 124) && (next == 124) { return 276; }
+    if (byte == 60) && (next == 61) { return 277; }
+    if (byte == 62) && (next == 61) { return 278; }
+    if (byte == 61) && (next == 61) { return 282; }
+    if (byte == 33) && (next == 61) { return 283; }
     if (40 <= byte && byte <= 45)
-        || (58 <= byte && byte <= 62) || isEqual(byte, 33)
-        || isEqual(byte, 91) || isEqual(byte, 93) || isEqual(byte, 123) || isEqual(byte, 125) {
+        || (58 <= byte && byte <= 62) || (byte == 33)
+        || (byte == 91) || (byte == 93) || (byte == 123) || (byte == 125) {
         return byte;
     }
     return 0;
@@ -266,13 +262,13 @@ let tokenize = function(mem: Buffer): Integer32 {
     while true {
         let byte = byteAt(mem, offset);
         let next = byteAt(mem, offset + 1);
-        if isEqual(byte, 32) || (9 <= byte && byte <= 13) {
+        if (byte == 32) || (9 <= byte && byte <= 13) {
             offset = offset + 1;
             continue;
         }
-        if isEqual(byte, 47) && isEqual(next, 47) {
+        if (byte == 47) && (next == 47) {
             offset = offset + 2;
-            while offset < mem[0] && !isEqual(byteAt(mem, offset), 10) {
+            while offset < mem[0] && (byteAt(mem, offset) != 10) {
                 offset = offset + 1;
             }
             continue;
@@ -292,7 +288,7 @@ let tokenize = function(mem: Buffer): Integer32 {
             } else {
                 if byte >= 0 {
                     kind = punctuation(byte, next);
-                    if isEqual(kind, 0) { reject(start, 3); }
+                    if (kind == 0) { reject(start, 3); }
                     offset = offset + 1;
                     if (275 <= kind && kind <= 278) || (282 <= kind && kind <= 283) { offset = offset + 1; }
                 }
@@ -302,7 +298,7 @@ let tokenize = function(mem: Buffer): Integer32 {
         mem[slot] = kind;
         mem[slot + 1] = start;
         mem[slot + 2] = offset - start;
-        if isEqual(kind, 256) { return slot; }
+        if (kind == 256) { return slot; }
         slot = slot + 3;
     }
 };
@@ -318,19 +314,19 @@ let advance = function(mem: Buffer): Integer32 {
 };
 
 let accept = function(mem: Buffer, kind: Integer32): Integer32 {
-    if isEqual(current(mem), kind) { return advance(mem); }
+    if (current(mem) == kind) { return advance(mem); }
     return 0;
 };
 
 let expect = function(mem: Buffer, kind: Integer32): Integer32 {
     let token = accept(mem, kind);
-    if isEqual(token, 0) { reject(mem[mem[1] + 1], 4); }
+    if (token == 0) { reject(mem[mem[1] + 1], 4); }
     return token;
 };
 
 let expectType = function(mem: Buffer, bufferFlag: Boolean): Integer32 {
     let kind = current(mem);
-    if isEqual(kind, 269) || isEqual(kind, 270) || (bufferFlag && isEqual(kind, 279)) {
+    if (kind == 269) || (kind == 270) || (bufferFlag && (kind == 279)) {
         advance(mem);
         return kind;
     }
@@ -361,13 +357,13 @@ let appendNode = function(mem: Buffer, head: Integer32, tail: Integer32, node: I
 };
 
 let precedence = function(kind: Integer32): Integer32 {
-    if isEqual(kind, 61) { return 1; }
-    if isEqual(kind, 276) { return 2; }
-    if isEqual(kind, 275) { return 3; }
-    if isEqual(kind, 60) || isEqual(kind, 62) || isEqual(kind, 277) || isEqual(kind, 278)
-        || isEqual(kind, 282) || isEqual(kind, 283) { return 4; }
-    if isEqual(kind, 43) || isEqual(kind, 45) { return 5; }
-    if isEqual(kind, 42) { return 6; }
+    if (kind == 61) { return 1; }
+    if (kind == 276) { return 2; }
+    if (kind == 275) { return 3; }
+    if (kind == 60) || (kind == 62) || (kind == 277) || (kind == 278)
+        || (kind == 282) || (kind == 283) { return 4; }
+    if (kind == 43) || (kind == 45) { return 5; }
+    if (kind == 42) { return 6; }
     return 0;
 };
 
@@ -376,7 +372,7 @@ let parseExpression = function(mem: Buffer, minimum: Integer32, depth: Integer32
     let kind = current(mem);
     if depth >= 128 { reject(mem[token + 1], 1); }
     let left: *Integer32 = 0;
-    if isEqual(kind, 33) || isEqual(kind, 45) {
+    if (kind == 33) || (kind == 45) {
         advance(mem);
         left = addNode(mem, 1002, token, parseExpression(mem, 7, depth + 1), 0, 0);
     } else {
@@ -384,21 +380,21 @@ let parseExpression = function(mem: Buffer, minimum: Integer32, depth: Integer32
             left = parseExpression(mem, 1, depth + 1);
             expect(mem, 41);
         } else {
-            let nameFlag = isEqual(kind, 257) || (271 <= kind && kind <= 274)
-                || isEqual(kind, 280) || isEqual(kind, 281);
-            if !(nameFlag || isEqual(kind, 258) || isEqual(kind, 267) || isEqual(kind, 268)) {
+            let nameFlag = (kind == 257) || (271 <= kind && kind <= 274)
+                || (kind == 280) || (kind == 281);
+            if !(nameFlag || (kind == 258) || (kind == 267) || (kind == 268)) {
                 reject(mem[token + 1], 4);
             }
             advance(mem);
             if nameFlag && accept(mem, 40) > 0 {
                 let head: *Integer32 = 0;
                 let tail: *Integer32 = 0;
-                if !isEqual(current(mem), 41) {
+                if (current(mem) != 41) {
                     while true {
                         let argument = parseExpression(mem, 1, depth + 1);
                         head = appendNode(mem, head, tail, argument);
                         tail = argument;
-                        if isEqual(accept(mem, 44), 0) { break; }
+                        if (accept(mem, 44) == 0) { break; }
                     }
                 }
                 expect(mem, 41);
@@ -407,7 +403,7 @@ let parseExpression = function(mem: Buffer, minimum: Integer32, depth: Integer32
                 left = addNode(mem, 1001, token, 0, 0, 0);
             }
         }
-        while isEqual(current(mem), 91) {
+        while (current(mem) == 91) {
             let bracket = advance(mem);
             let index = parseExpression(mem, 1, depth + 1);
             expect(mem, 93);
@@ -418,7 +414,7 @@ let parseExpression = function(mem: Buffer, minimum: Integer32, depth: Integer32
         let operator = advance(mem);
         let power = precedence(mem[operator]);
         let rightMinimum: *Integer32 = power + 1;
-        if isEqual(mem[operator], 61) { rightMinimum = power; }
+        if (mem[operator] == 61) { rightMinimum = power; }
         let right = parseExpression(mem, rightMinimum, depth + 1);
         left = addNode(mem, 1003, operator, left, right, 0);
     }
@@ -430,11 +426,11 @@ let parseStatement = function(mem: Buffer, mode: Integer32, depth: Integer32): I
     let token = mem[1];
     let kind = current(mem);
     if depth >= 128 { reject(mem[token + 1], 1); }
-    if isEqual(mode, 2) {
+    if (mode == 2) {
         expect(mem, 123);
         let head: *Integer32 = 0;
         let tail: *Integer32 = 0;
-        while !isEqual(current(mem), 125) && !isEqual(current(mem), 256) {
+        while (current(mem) != 125) && (current(mem) != 256) {
             let statement = parseStatement(mem, 1, depth + 1);
             head = appendNode(mem, head, tail, statement);
             tail = statement;
@@ -442,17 +438,17 @@ let parseStatement = function(mem: Buffer, mode: Integer32, depth: Integer32): I
         expect(mem, 125);
         return addNode(mem, 1010, token, head, 0, 0);
     }
-    if isEqual(kind, 262) || isEqual(kind, 264) {
+    if (kind == 262) || (kind == 264) {
         advance(mem);
         let condition = parseExpression(mem, 1, 0);
         let body = parseStatement(mem, 2, depth + 1);
         let alternate: *Integer32 = 0;
-        if isEqual(kind, 262) && accept(mem, 263) > 0 {
+        if (kind == 262) && accept(mem, 263) > 0 {
             alternate = parseStatement(mem, 2, depth + 1);
         }
         return addNode(mem, kind, token, condition, body, alternate);
     }
-    if isEqual(kind, 265) || isEqual(kind, 266) {
+    if (kind == 265) || (kind == 266) {
         advance(mem);
         expect(mem, 59);
         return addNode(mem, kind, token, 0, 0, 0);
@@ -471,7 +467,7 @@ let parseStatement = function(mem: Buffer, mode: Integer32, depth: Integer32): I
             expect(mem, 40);
             let head: *Integer32 = 0;
             let tail: *Integer32 = 0;
-            if !isEqual(current(mem), 41) {
+            if (current(mem) != 41) {
                 while true {
                     let parameter = expect(mem, 257);
                     expect(mem, 58);
@@ -479,7 +475,7 @@ let parseStatement = function(mem: Buffer, mode: Integer32, depth: Integer32): I
                     let node = addNode(mem, 1012, parameter, parameterType, 0, 0);
                     head = appendNode(mem, head, tail, node);
                     tail = node;
-                    if isEqual(accept(mem, 44), 0) { break; }
+                    if (accept(mem, 44) == 0) { break; }
                 }
             }
             expect(mem, 41);
@@ -499,8 +495,8 @@ let parseStatement = function(mem: Buffer, mode: Integer32, depth: Integer32): I
         return addNode(mem, 261, token, result, 0, 0);
     }
     let expression = parseExpression(mem, 1, 0);
-    if !(isEqual(mem[expression], 1004)
-            || (isEqual(mem[expression], 1003) && isEqual(mem[mem[expression + 1]], 61))) {
+    if !((mem[expression] == 1004)
+            || ((mem[expression] == 1003) && (mem[mem[expression + 1]] == 61))) {
         reject(mem[token + 1], 4);
     }
     expect(mem, 59);
@@ -512,7 +508,7 @@ let parseSource = function(mem: Buffer): Integer32 {
     let tail: *Integer32 = 0;
     mem[1] = 131104;
     mem[2] = 262144;
-    while !isEqual(current(mem), 256) {
+    while (current(mem) != 256) {
         let node = parseStatement(mem, 0, 0);
         head = appendNode(mem, head, tail, node);
         tail = node;
@@ -548,20 +544,20 @@ let emitNumber = function(mem: Buffer, value: Integer32): Integer32 {
             rest = rest + power;
             digit = digit + 1;
         }
-        if digit > 0 || started > 0 || isEqual(power, 1) {
+        if digit > 0 || started > 0 || (power == 1) {
             emitByte(mem, digit + 48);
             started = 1;
         }
         // Advance through the decimal powers without a division primitive.
-        if isEqual(power, 1000000000) { power = 100000000; continue; }
-        if isEqual(power, 100000000) { power = 10000000; continue; }
-        if isEqual(power, 10000000) { power = 1000000; continue; }
-        if isEqual(power, 1000000) { power = 100000; continue; }
-        if isEqual(power, 100000) { power = 10000; continue; }
-        if isEqual(power, 10000) { power = 1000; continue; }
-        if isEqual(power, 1000) { power = 100; continue; }
-        if isEqual(power, 100) { power = 10; continue; }
-        if isEqual(power, 10) { power = 1; continue; }
+        if (power == 1000000000) { power = 100000000; continue; }
+        if (power == 100000000) { power = 10000000; continue; }
+        if (power == 10000000) { power = 1000000; continue; }
+        if (power == 1000000) { power = 100000; continue; }
+        if (power == 100000) { power = 10000; continue; }
+        if (power == 10000) { power = 1000; continue; }
+        if (power == 1000) { power = 100; continue; }
+        if (power == 100) { power = 10; continue; }
+        if (power == 10) { power = 1; continue; }
         power = 0;
     }
     return 0;
@@ -649,7 +645,7 @@ let integerLiteral = function(mem: Buffer, token: Integer32, negativeFlag: Boole
     if negativeFlag { last = 8; }
     while position < end {
         let digit = byteAt(mem, position) - 48;
-        if result < -214748364 || (isEqual(result, -214748364) && digit > last) {
+        if result < -214748364 || ((result == -214748364) && digit > last) {
             reject(start, 5);
         }
         result = result * 10 - digit;
@@ -673,10 +669,10 @@ let emitConstant = function(mem: Buffer, value: Integer32): Integer32 {
 
 let sameName = function(mem: Buffer, first: Integer32, second: Integer32): Boolean {
     let size = mem[first + 2];
-    if !isEqual(size, mem[second + 2]) { return false; }
+    if (size != mem[second + 2]) { return false; }
     let index: *Integer32 = 0;
     while index < size {
-        if !isEqual(byteAt(mem, mem[first + 1] + index), byteAt(mem, mem[second + 1] + index)) {
+        if (byteAt(mem, mem[first + 1] + index) != byteAt(mem, mem[second + 1] + index)) {
             return false;
         }
         index = index + 1;
@@ -709,7 +705,7 @@ let findFunction = function(mem: Buffer, token: Integer32): Integer32 {
     let node: *Integer32 = mem[7];
     let result: *Integer32 = 0;
     while node > 0 && node <= mem[8] {
-        if isEqual(mem[node], 260) && sameName(mem, mem[node + 1], token) {
+        if (mem[node] == 260) && sameName(mem, mem[node + 1], token) {
             result = node;
         }
         node = mem[node + 5];
@@ -718,7 +714,7 @@ let findFunction = function(mem: Buffer, token: Integer32): Integer32 {
 };
 
 let requireType = function(mem: Buffer, node: Integer32, expected: Integer32): Integer32 {
-    if !isEqual(mem[node + 4], expected) { reject(mem[mem[node + 1] + 1], 6); }
+    if (mem[node + 4] != expected) { reject(mem[mem[node + 1] + 1], 6); }
     return 0;
 };
 
@@ -758,7 +754,7 @@ let emitSlot = function(mem: Buffer, index: Integer32): Integer32 {
 
 
 let emitValueType = function(mem: Buffer, code: Integer32): Integer32 {
-    if isEqual(code, 279) {
+    if (code == 279) {
         // LLVM: 'ptr '
         emitText(mem, 112, 116, 114);
         emitText(mem, 32, -1, -1);
@@ -796,14 +792,14 @@ let emitBufferAddress = function(mem: Buffer, bufferId: Integer32, index: Intege
 
 let bufferCapacity = function(mem: Buffer, declaration: Integer32): Integer32 {
     let initializer = mem[declaration + 3];
-    if !isEqual(mem[initializer], 1004) || !isEqual(mem[mem[initializer + 1]], 272) {
+    if (mem[initializer] != 1004) || (mem[mem[initializer + 1]] != 272) {
         return 0;
     }
     let argument = mem[initializer + 2];
     let offset = mem[mem[initializer + 1] + 1];
-    if !isEqual(mem[declaration], 259) || mem[declaration + 2] > 0 || isEqual(argument, 0)
-            || mem[argument + 5] > 0 || !isEqual(mem[argument], 1001)
-            || !isEqual(mem[mem[argument + 1]], 258) { reject(offset, 6); }
+    if (mem[declaration] != 259) || mem[declaration + 2] > 0 || (argument == 0)
+            || mem[argument + 5] > 0 || (mem[argument] != 1001)
+            || (mem[mem[argument + 1]] != 258) { reject(offset, 6); }
     let size = integerLiteral(mem, mem[argument + 1], false);
     if size <= 0 || size > 1048576 { reject(offset, 5); }
     return size;
@@ -817,17 +813,17 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
     let second = mem[node + 3];
     if depth >= 128 { reject(mem[token + 1], 1); }
     mem[node + 4] = 269;
-    if isEqual(category, 1001) {
-        if isEqual(kind, 258) { return emitConstant(mem, integerLiteral(mem, token, false)); }
-        if isEqual(kind, 267) || isEqual(kind, 268) {
+    if (category == 1001) {
+        if (kind == 258) { return emitConstant(mem, integerLiteral(mem, token, false)); }
+        if (kind == 267) || (kind == 268) {
             mem[node + 4] = 270;
-            if isEqual(kind, 267) { return emitConstant(mem, 1); }
+            if (kind == 267) { return emitConstant(mem, 1); }
             return emitConstant(mem, 0);
         }
         let binding = findBinding(mem, token);
-        if isEqual(binding, 0) { reject(mem[token + 1], 7); }
+        if (binding == 0) { reject(mem[token + 1], 7); }
         mem[node + 4] = mem[binding + 1];
-        if isEqual(mem[node + 4], 279) { return mem[binding + 2]; }
+        if (mem[node + 4] == 279) { return mem[binding + 2]; }
         let id = startInstruction(mem);
         // LLVM: 'load i32, ptr '
         emitText(mem, 108, 111, 97);
@@ -839,7 +835,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         emitByte(mem, 10);
         return id;
     }
-    if isEqual(category, 1005) {
+    if (category == 1005) {
         let bufferId = emitExpression(mem, first, depth + 1);
         requireType(mem, first, 279);
         let index = emitExpression(mem, second, depth + 1);
@@ -856,9 +852,9 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         emitByte(mem, 10);
         return value;
     }
-    if isEqual(category, 1004) {
-        if isEqual(kind, 272) || isEqual(kind, 281) { reject(mem[token + 1], 6); }
-        if isEqual(kind, 273) {
+    if (category == 1004) {
+        if (kind == 272) || (kind == 281) { reject(mem[token + 1], 6); }
+        if (kind == 273) {
             if first > 0 { reject(mem[token + 1], 6); }
             let id = startInstruction(mem);
             // LLVM: 'call i32 @sch.io.readByte()\n'
@@ -874,8 +870,8 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             emitText(mem, 10, -1, -1);
             return id;
         }
-        if isEqual(kind, 274) || isEqual(kind, 280) {
-            if isEqual(first, 0) || mem[first + 5] > 0 { reject(mem[token + 1], 6); }
+        if (kind == 274) || (kind == 280) {
+            if (first == 0) || mem[first + 5] > 0 { reject(mem[token + 1], 6); }
             let value = emitExpression(mem, first, depth + 1);
             requireType(mem, first, 269);
             let id = startInstruction(mem);
@@ -889,7 +885,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             emitText(mem, 114, 105, 116);
             emitText(mem, 101, 40, 105);
             emitText(mem, 51, 50, 32);
-            if isEqual(kind, 274) { emitByte(mem, 49); }
+            if (kind == 274) { emitByte(mem, 49); }
             else { emitByte(mem, 50); }
             // LLVM: ', i32 '
             emitText(mem, 44, 32, 105);
@@ -899,13 +895,13 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             emitText(mem, 41, 10, -1);
             return id;
         }
-        if isEqual(kind, 271) {
-            if isEqual(first, 0) || mem[first + 5] > 0 { reject(mem[token + 1], 6); }
+        if (kind == 271) {
+            if (first == 0) || mem[first + 5] > 0 { reject(mem[token + 1], 6); }
             let value = emitExpression(mem, first, depth + 1);
-            if isEqual(mem[first + 4], 0) || isEqual(mem[first + 4], 279) {
+            if (mem[first + 4] == 0) || (mem[first + 4] == 279) {
                 reject(mem[token + 1], 6);
             }
-            if isEqual(mem[first + 4], 270) {
+            if (mem[first + 4] == 270) {
                 let bit = startInstruction(mem);
                 // LLVM: 'icmp ne i32 '
                 emitText(mem, 105, 99, 109);
@@ -968,7 +964,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             return 0;
         }
         let functionNode = findFunction(mem, token);
-        if isEqual(functionNode, 0) || findBinding(mem, token) > 0 { reject(mem[token + 1], 7); }
+        if (functionNode == 0) || findBinding(mem, token) > 0 { reject(mem[token + 1], 7); }
         let parameter: *Integer32 = mem[functionNode + 2];
         let argument: *Integer32 = first;
         while argument > 0 && parameter > 0 {
@@ -991,7 +987,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         emitByte(mem, 40);
         argument = first;
         while argument > 0 {
-            if !isEqual(argument, first) {
+            if (argument != first) {
                 // LLVM: ', '
                 emitText(mem, 44, 32, -1);
             }
@@ -1004,14 +1000,14 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         mem[node + 4] = mem[functionNode + 3];
         return id;
     }
-    if isEqual(category, 1002) {
+    if (category == 1002) {
         let innerToken = mem[first + 1];
-        if isEqual(kind, 45) && isEqual(mem[first], 1001) && isEqual(mem[innerToken], 258) {
+        if (kind == 45) && (mem[first] == 1001) && (mem[innerToken] == 258) {
             return emitConstant(mem, integerLiteral(mem, innerToken, true));
         }
         let value = emitExpression(mem, first, depth + 1);
         let id = startInstruction(mem);
-        if isEqual(kind, 33) {
+        if (kind == 33) {
             requireType(mem, first, 270);
             mem[node + 4] = 270;
             // LLVM: 'xor i32 1, '
@@ -1031,8 +1027,8 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
         emitByte(mem, 10);
         return id;
     }
-    if isEqual(kind, 61) {
-        if isEqual(mem[first], 1005) {
+    if (kind == 61) {
+        if (mem[first] == 1005) {
             let base = mem[first + 2];
             let indexNode = mem[first + 3];
             let bufferId = emitExpression(mem, base, depth + 1);
@@ -1046,22 +1042,22 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             return value;
         }
         let target = mem[first + 1];
-        if !isEqual(mem[first], 1001) || !isEqual(mem[target], 257) { reject(mem[token + 1], 6); }
+        if (mem[first] != 1001) || (mem[target] != 257) { reject(mem[token + 1], 6); }
         let binding = findBinding(mem, target);
-        if isEqual(binding, 0) || isEqual(mem[binding + 3], 0) { reject(mem[token + 1], 6); }
+        if (binding == 0) || (mem[binding + 3] == 0) { reject(mem[token + 1], 6); }
         let value = emitExpression(mem, second, depth + 1);
         requireType(mem, second, 269);
         emitStore(mem, value, mem[binding + 2]);
         return value;
     }
     let left = emitExpression(mem, first, depth + 1);
-    if isEqual(kind, 275) || isEqual(kind, 276) {
+    if (kind == 275) || (kind == 276) {
         requireType(mem, first, 270);
         let lhsLabel = mem[5];
         let rhs = freshId(mem);
         let end = freshId(mem);
         let shortcut: *Integer32 = 0;
-        if isEqual(kind, 275) { jumpIf(mem, left, rhs, end); }
+        if (kind == 275) { jumpIf(mem, left, rhs, end); }
         else { shortcut = 1; jumpIf(mem, left, end, rhs); }
         emitLabel(mem, rhs);
         let right = emitExpression(mem, second, depth + 1);
@@ -1095,22 +1091,22 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
     requireType(mem, first, 269);
     requireType(mem, second, 269);
     let id = startInstruction(mem);
-    if isEqual(precedence(kind), 4) {
-        if isEqual(kind, 282) {
+    if (precedence(kind) == 4) {
+        if (kind == 282) {
             // LLVM: 'icmp eq i32 '
             emitText(mem, 105, 99, 109);
             emitText(mem, 112, 32, 101);
             emitText(mem, 113, 32, 105);
             emitText(mem, 51, 50, 32);
         }
-        if isEqual(kind, 283) {
+        if (kind == 283) {
             // LLVM: 'icmp ne i32 '
             emitText(mem, 105, 99, 109);
             emitText(mem, 112, 32, 110);
             emitText(mem, 101, 32, 105);
             emitText(mem, 51, 50, 32);
         }
-        if isEqual(kind, 60) {
+        if (kind == 60) {
             // LLVM: 'icmp slt i32 '
             emitText(mem, 105, 99, 109);
             emitText(mem, 112, 32, 115);
@@ -1118,7 +1114,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             emitText(mem, 105, 51, 50);
             emitText(mem, 32, -1, -1);
         }
-        if isEqual(kind, 62) {
+        if (kind == 62) {
             // LLVM: 'icmp sgt i32 '
             emitText(mem, 105, 99, 109);
             emitText(mem, 112, 32, 115);
@@ -1126,7 +1122,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             emitText(mem, 105, 51, 50);
             emitText(mem, 32, -1, -1);
         }
-        if isEqual(kind, 277) {
+        if (kind == 277) {
             // LLVM: 'icmp sle i32 '
             emitText(mem, 105, 99, 109);
             emitText(mem, 112, 32, 115);
@@ -1134,7 +1130,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             emitText(mem, 105, 51, 50);
             emitText(mem, 32, -1, -1);
         }
-        if isEqual(kind, 278) {
+        if (kind == 278) {
             // LLVM: 'icmp sge i32 '
             emitText(mem, 105, 99, 109);
             emitText(mem, 112, 32, 115);
@@ -1143,19 +1139,19 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
             emitText(mem, 32, -1, -1);
         }
     } else {
-        if isEqual(kind, 43) {
+        if (kind == 43) {
             // LLVM: 'add i32 '
             emitText(mem, 97, 100, 100);
             emitText(mem, 32, 105, 51);
             emitText(mem, 50, 32, -1);
         }
-        if isEqual(kind, 45) {
+        if (kind == 45) {
             // LLVM: 'sub i32 '
             emitText(mem, 115, 117, 98);
             emitText(mem, 32, 105, 51);
             emitText(mem, 50, 32, -1);
         }
-        if isEqual(kind, 42) {
+        if (kind == 42) {
             // LLVM: 'mul i32 '
             emitText(mem, 109, 117, 108);
             emitText(mem, 32, 105, 51);
@@ -1167,7 +1163,7 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
     emitText(mem, 44, 32, -1);
     emitRegister(mem, right);
     emitByte(mem, 10);
-    if isEqual(precedence(kind), 4) {
+    if (precedence(kind) == 4) {
         let value = startInstruction(mem);
         // LLVM: 'zext i1 '
         emitText(mem, 122, 101, 120);
@@ -1188,8 +1184,8 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
 let hasBreak = function(mem: Buffer, head: Integer32): Boolean {
     let node: *Integer32 = head;
     while node > 0 {
-        if isEqual(mem[node], 265) { return true; }
-        if isEqual(mem[node], 262) {
+        if (mem[node] == 265) { return true; }
+        if (mem[node] == 262) {
             let alternate = mem[node + 4];
             if hasBreak(mem, mem[mem[node + 3] + 2]) { return true; }
             if alternate > 0 && hasBreak(mem, mem[alternate + 2]) { return true; }
@@ -1210,12 +1206,12 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
         let second = mem[node + 3];
         let third = mem[node + 4];
         if topFlag { mem[8] = node; }
-        if isEqual(kind, 260) {
+        if (kind == 260) {
             node = mem[node + 5];
             continue;
         }
-        if isEqual(falls, 0) { reject(mem[token + 1], 8); }
-        if isEqual(kind, 259) || isEqual(kind, 1011) {
+        if (falls == 0) { reject(mem[token + 1], 8); }
+        if (kind == 259) || (kind == 1011) {
             let capacity = bufferCapacity(mem, node);
             if capacity > 0 {
                 let pointer = mem[node + 4];
@@ -1246,20 +1242,20 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
             }
             let value = emitExpression(mem, second, 0);
             let inferred = mem[second + 4];
-            if isEqual(inferred, 0) || isEqual(inferred, 279) || (first > 0 && !isEqual(first, inferred)) {
+            if (inferred == 0) || (inferred == 279) || (first > 0 && (first != inferred)) {
                 reject(mem[token + 1], 6);
             }
             let mutableFlag: *Integer32 = 0;
-            if isEqual(kind, 1011) {
-                if !isEqual(inferred, 269) { reject(mem[token + 1], 6); }
+            if (kind == 1011) {
+                if (inferred != 269) { reject(mem[token + 1], 6); }
                 mutableFlag = 1;
             }
             let pointer = emitSlot(mem, node);
             emitStore(mem, value, pointer);
             bind(mem, token, inferred, pointer, mutableFlag);
         }
-        if isEqual(kind, 1013) {
-            if isEqual(mem[first], 1004) && isEqual(mem[mem[first + 1]], 281) {
+        if (kind == 1013) {
+            if (mem[first] == 1004) && (mem[mem[first + 1]] == 281) {
                 if mem[first + 2] > 0 { reject(mem[token + 1], 6); }
                 // LLVM: '  call void @exit(i32 1)\n  unreachable\n'
                 emitText(mem, 32, 32, 99);
@@ -1280,8 +1276,8 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
                 emitExpression(mem, first, 0);
             }
         }
-        if isEqual(kind, 261) {
-            if isEqual(mem[9], 0) { reject(mem[token + 1], 8); }
+        if (kind == 261) {
+            if (mem[9] == 0) { reject(mem[token + 1], 8); }
             let result = emitExpression(mem, first, 0);
             requireType(mem, first, mem[9]);
             // LLVM: '  ret i32 '
@@ -1293,13 +1289,13 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
             emitByte(mem, 10);
             falls = 0;
         }
-        if isEqual(kind, 265) || isEqual(kind, 266) {
-            if isEqual(loopTest, 0) { reject(mem[token + 1], 8); }
-            if isEqual(kind, 265) { jump(mem, loopExit); }
+        if (kind == 265) || (kind == 266) {
+            if (loopTest == 0) { reject(mem[token + 1], 8); }
+            if (kind == 265) { jump(mem, loopExit); }
             else { jump(mem, loopTest); }
             falls = 0;
         }
-        if isEqual(kind, 262) {
+        if (kind == 262) {
             let predicate = emitExpression(mem, first, 0);
             requireType(mem, first, 270);
             let yes = freshId(mem);
@@ -1321,7 +1317,7 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
             if yesFalls || noFalls > 0 { emitLabel(mem, end); }
             else { falls = 0; }
         }
-        if isEqual(kind, 264) {
+        if (kind == 264) {
             let test = freshId(mem);
             let body = freshId(mem);
             let end = freshId(mem);
@@ -1329,7 +1325,7 @@ let emitStatements = function(mem: Buffer, head: Integer32, loopTest: Integer32,
             emitLabel(mem, test);
             let predicate = emitExpression(mem, first, 0);
             requireType(mem, first, 270);
-            let trueFlag = isEqual(mem[first], 1001) && isEqual(mem[mem[first + 1]], 267);
+            let trueFlag = (mem[first] == 1001) && (mem[mem[first + 1]] == 267);
             if trueFlag { jump(mem, body); }
             else { jumpIf(mem, predicate, body, end); }
             emitLabel(mem, body);
@@ -1365,14 +1361,14 @@ let emitEntry = function(mem: Buffer, base: Integer32, end: Integer32, mainFlag:
     let top: *Integer32 = mem[7];
     while slot < end {
         if mainFlag && top > 0 {
-            if isEqual(mem[top], 260) {
+            if (mem[top] == 260) {
                 slot = top + 6;
                 top = mem[top + 5];
                 continue;
             }
-            if isEqual(slot, top) { top = mem[top + 5]; }
+            if (slot == top) { top = mem[top + 5]; }
         }
-        if isEqual(mem[slot], 259) || isEqual(mem[slot], 1011) {
+        if (mem[slot] == 259) || (mem[slot] == 1011) {
             let capacity = bufferCapacity(mem, slot);
             if capacity > 0 {
                 mem[slot + 4] = startInstruction(mem);
@@ -1431,7 +1427,7 @@ let emitFunction = function(mem: Buffer, node: Integer32, base: Integer32): Inte
         if findBinding(mem, token) > 0 { reject(mem[token + 1], 6); }
         let code = mem[parameter + 2];
         let address: *Integer32 = 0;
-        if isEqual(code, 279) {
+        if (code == 279) {
             address = startInstruction(mem);
             // LLVM: 'getelementptr i32, ptr %a'
             emitText(mem, 103, 101, 116);
@@ -2343,7 +2339,7 @@ let emitProgram = function(mem: Buffer, head: Integer32): Integer32 {
     let node: *Integer32 = head;
     let base: *Integer32 = 262144;
     while node > 0 {
-        if isEqual(mem[node], 260) { emitFunction(mem, node, base); }
+        if (mem[node] == 260) { emitFunction(mem, node, base); }
         base = node + 6;
         node = mem[node + 5];
     }
