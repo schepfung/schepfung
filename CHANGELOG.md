@@ -1,5 +1,10 @@
 # 변경 이력
 
+## Core 0.16
+
+- 값 스코프 `scope { … }`를 추가했다. `yield` 없이 끝까지 실행되면 `null`을 결과로 내며, `print`로 출력할 수 있다.
+- `if 조건식 참분기식 else 거짓분기식`과 중첩 `else if`를 지원한다. 일반 분기 블록의 `yield`는 바깥 값 스코프를 종료하고, 명시적인 `scope` 분기의 `yield`는 해당 분기 스코프를 종료한다. [Core 0.16 예제](examples/core0_16.schepf)에서 두 경로를 검증한다.
+
 ## Core 0.15
 
 - 새 소스의 확장자를 `.schepf`로 변경했다. Core 0.15 컴파일러는 Core 0.10–0.14의 비표준 `match expr { Record(binding) { … } }`를 거부한다.

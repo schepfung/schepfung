@@ -64,7 +64,7 @@ print(value);
 
 ## 값을 내는 스코프의 세미콜론
 
-값을 내는 `if`, `while`, `for`, `match`, `scope`를 단독 문장으로 평가해 결과를 버릴 때는 닫는 `}` 뒤에 세미콜론을 쓴다. 선언의 초기식으로 쓸 때는 선언 끝에 세미콜론을 한 번 쓴다. [확정 근거](source-review.md#값을-내는-스코프의-종결)
+값을 내는 `if`, `while`, `for`, `match`, `scope`를 단독 문장으로 평가해 결과를 버릴 때는 식 끝에 세미콜론을 쓴다. 선언의 초기식으로 쓸 때는 선언 끝에 세미콜론을 한 번 쓴다. [확정 근거](source-review.md#값을-내는-스코프의-종결)
 
 아래는 값 스코프의 종결 위치를 보여 주는 표준 구문 예시다.
 
@@ -92,10 +92,13 @@ let firstLarge = for number in [3, 7, 12, 15] {
 
 값을 주는 `break`에 도달하지 않은 반복의 결과 타입과, 여러 종료 경로의 결과를 결합하는 규칙은 별도로 정한다.
 
-값을 내는 `if`는 선택한 분기의 값만 반환한다. 각 분기를 명시적인 `scope`로 쓰는 형태와, 한 식으로 값을 계산하는 분기를 짧게 적는 형태를 논의했다. 아래는 각각의 구문 예다. 짧은 형태에서 `let`의 `=`를 생략할지, 조건식과 분기식의 경계를 어떻게 구분할지는 미정이다 (명세 검토 대화).
+### `if` 표현식
+
+`if 조건식 참분기식 else 거짓분기식`은 하나의 표현식이다. 조건식은 `Boolean`이어야 하며, 선택한 분기식만 평가해 그 값을 결과로 돌려준다. 각 분기식 자리에 `scope` 표현식을 쓸 수 있다. 세미콜론은 [표현식을 담는 문장의 종결 규칙](#값을-내는-스코프의-세미콜론)을 따른다. [근거](source-review.md#if-표현식과-분기-표기)
 
 ```text
 let readyFlag: Boolean = true;
+let shortLabel = if readyFlag "ready" else "waiting";  // "ready"
 let label = if readyFlag scope {
     yield "ready";
 } else scope {
@@ -103,12 +106,49 @@ let label = if readyFlag scope {
 };  // "ready"
 ```
 
+`else if`는 거짓 분기식 자리에 다시 `if` 표현식을 놓은 형태다. 앞 조건이 거짓일 때만 다음 조건을 평가한다.
+
 ```text
-let readyFlag: Boolean = true;
-let label if readyFlag "ready" else "waiting";  // 짧은 표기 후보
+let readyFlag: Boolean = false;
+let queuedFlag: Boolean = true;
+let label = if readyFlag "ready" else if queuedFlag "queued" else "waiting";  // "queued"
 ```
 
-기존 `if 조건 { ... }` 안의 `yield`는 계속 가장 가까운 값을 반환하는 스코프를 대상으로 한다. `else`를 생략한 값 표현식의 규칙은 미정이다.
+#### 분기 블록과 `yield`의 대상
+
+`if`의 일반 분기 블록 `{ ... }`은 `yield`의 대상을 추가하지 않는다. 그 안의 `yield`는 가장 가까운 바깥 값 스코프를 종료한다. 반면 분기식으로 `scope { ... }`를 쓰면 명시한 `scope`가 그 안의 `yield`를 받고, 그 값이 분기식의 결과가 된다. `scope`가 `yield` 없이 끝까지 실행되면 결과는 `null`이다. [후속 사용자 수정](source-review.md#if-표현식과-분기-표기)
+
+```text
+let condition: Boolean = false;
+let a = scope {
+    let b = if condition {
+        yield 1;
+    } else {
+        yield 2;
+    };
+    print("b = ${b}");
+};
+print("a = ${a}");  // a = 2
+```
+
+거짓 분기의 `yield 2;`가 바깥 `scope`를 끝내므로 `b`의 초기화와 출력에 도달하지 않는다.
+
+```text
+let condition: Boolean = false;
+let a = scope {
+    let b = if condition {
+        yield 1;
+    } else scope {
+        yield 2;
+    };
+    print("b = ${b}");  // b = 2
+};
+print("a = ${a}");  // a = null
+```
+
+이 예에서 `yield 2;`는 거짓 분기의 `scope`를 끝낸다. `b`에 `2`를 저장하고 출력한 뒤 바깥 `scope`가 끝까지 실행되므로 `a`는 `null`이다.
+
+**미해결 문제.** 마주 붙은 조건식과 분기식의 경계, 일반 분기 블록이 끝까지 실행됐을 때의 값, 값을 내는 `if`의 `else` 생략 규칙은 미정이다.
 
 ## 이름 컨벤션
 

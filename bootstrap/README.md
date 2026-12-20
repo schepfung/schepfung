@@ -32,7 +32,7 @@ Python 3.10 이상과 Clang을 사용한다.
 스크립트는 Core 0.6 컴파일러를 기존 Python 구현으로 빌드한다. 이후 비교 연산자,
 바이트 처리, 레코드, 합집합, 레코드 빌리기, 값 매개변수, 가변 용량 버퍼, `Bytes`, 레코드·합집합·바이트열 반환을 지원하는 컴파일러를 차례로 Schepfung으로 빌드한다.
 이 과정을 거쳐 `core-0.14` 태그의 컴파일러를 `build/schc-core0_14`로 빌드한다.
-Core 0.15 컴파일러의 소스는 새 `match` 문법을 사용하므로, 현재 컴파일러는
+Core 0.15부터 컴파일러의 소스는 새 `match` 문법을 사용하므로, 현재 컴파일러는
 저장소의 [LLVM IR](schc.ll)로 만든 시드에서 시작한다. 스크립트는 현재 `schc.schepf`를
 세 세대에 걸쳐 빌드하고 LLVM IR이 바이트 단위로 일치하는지 확인한다.
 
@@ -41,7 +41,7 @@ Core 0.15 컴파일러의 소스는 새 `match` 문법을 사용하므로, 현�
 `build/schc`다.
 
 ```sh
-build/schc < examples/core0_15.schepf > build/example.ll &&
+build/schc < examples/core0_16.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```
@@ -75,7 +75,7 @@ build/example
 
 ## 첫 구현의 범위
 
-- Core 0.15의 저장소 예제와 컴파일러 자기 소스를 지원한다. 이전 버전 예제에 필요한 컴파일러는 회귀 테스트에서 빌드한다. 입력은 단일 파일이며,
+- Core 0.16의 저장소 예제와 컴파일러 자기 소스를 지원한다. 이전 버전 예제에 필요한 컴파일러는 회귀 테스트에서 빌드한다. 입력은 단일 파일이며,
   렉서는 ASCII 토큰과 공백을 인식하고 줄 주석의 바이트는 LF까지 건너뛴다.
 - 입력, 토큰, LLVM 출력 버퍼는 필요에 따라 힙에서 커진다. 입력 바이트 오프셋에는
   `Integer32`를 사용하며, 구문 트리와 심벌 테이블에는 고정 용량이 있다.

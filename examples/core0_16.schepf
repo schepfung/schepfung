@@ -1,0 +1,33 @@
+let writePrefix = function(text: Bytes): Integer32 {
+    hold index: Integer32 = 0;
+    while index < text.length {
+        writeByte(text[index]);
+        index = index + 1;
+    }
+    return 0;
+};
+
+let condition = false;
+let a = scope {
+    let b = if condition {
+        yield 1;
+    } else {
+        yield 2;
+    };
+    writePrefix(b"b = ");
+    print(b);
+};
+writePrefix(b"a = ");
+print(a);
+
+let a = scope {
+    let b = if condition {
+        yield 1;
+    } else scope {
+        yield 2;
+    };
+    writePrefix(b"b = ");
+    print(b);
+};
+writePrefix(b"a = ");
+print(a);

@@ -50,12 +50,13 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_13", b"", b"2\n0\n255\n\x00\xff"),
                 ("core0_14", b"", b"7\n42\nfound\n"),
                 ("core0_15", b"", b"7\n42\n0\nfound\n"),
+                ("core0_16", b"", b"a = 2\nb = 2\na = null\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    extension = "schepf" if example == "core0_15" else "sch"
+                    extension = "schepf" if example in {"core0_15", "core0_16"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
                     if example in {"core0_5", "core0_8", "core0_9"}:
@@ -399,6 +400,42 @@ class BootstrapTests(unittest.TestCase):
             self.link(match_ir, match_program)
             self.assertEqual(self.run_checked(match_program), b"7\n41\n42\n43\n")
 
+            scope_values = b"""
+                let select = function(firstFlag: Boolean, secondFlag: Boolean): Integer32 {
+                    return if firstFlag 1 else if secondFlag scope {
+                        yield 2;
+                    } else 3;
+                };
+                print(select(true, true));
+                print(select(false, true));
+                print(select(false, false));
+                let show = function(flag: Boolean): Integer32 {
+                    let value = scope {
+                        if flag { yield -3; }
+                    };
+                    print(value);
+                    return 0;
+                };
+                show(true);
+                show(false);
+                let value = scope {
+                    let inner = scope { yield 8; };
+                    yield if true inner + 1 else 0;
+                };
+                print(value);
+                while true {
+                    scope { break; };
+                }
+                scope { yield 10; };
+                if true 11 else 12;
+                print(null);
+            """
+            scope_ir = directory / "scope_values.ll"
+            scope_ir.write_bytes(self.run_checked(compiler_two, input=scope_values))
+            scope_program = directory / "scope_values"
+            self.link(scope_ir, scope_program)
+            self.assertEqual(self.run_checked(scope_program), b"1\n2\n3\n-3\nnull\n9\nnull\n")
+
             for invalid, diagnostic in (
                 (b"let number: Integer32 = ;", b":4\n"),
                 (b"let number: Integer32 = true;", b":6\n"),
@@ -463,6 +500,9 @@ class BootstrapTests(unittest.TestCase):
                 (union + b"let row: Row = Item { value: 1 }; "
                  b"let result = match getType(row) { Item { yield row.value; }, Empty { yield false; }, };", b":6\n"),
                 (b"yield 1;", b":8\n"),
+                (b"let value = if true { print(1); } else 2;", b":8\n"),
+                (b"let value = if true 1;", b":4\n"),
+                (b"let value: Integer32 = scope {};", b":6\n"),
                 (b"let uninitialized: Integer32;", b":4\n"),
                 (b"hold uninitialized: Integer32; print(uninitialized);", b":6\n"),
                 (record + b"hold uninitialized: Entry; print(uninitialized.count);", b":6\n"),
