@@ -3,6 +3,15 @@
 [schc.schepf](schc.schepf)는 Schepfung으로 작성한 단일 파일 컴파일러다.
 표준 입력에서 소스를 읽고 토큰화, 구문 분석, 타입 검사, LLVM IR 생성을 수행한다.
 진단은 표준 오류에 쓰고 종료 상태 1을 반환한다. 컴파일 검사가 끝난 뒤 LLVM IR을 표준 출력에 쓴다.
+이 직접 출력은 LLVM 최적화 전 IR이며 셀프호스팅 비교에 사용한다.
+
+## 최적화된 LLVM IR 출력
+
+[emit-llvm.sh](../scripts/emit-llvm.sh)는 컴파일러가 생성한 IR을 Clang의 `-O3`로 최적화하고 텍스트 IR을 표준 출력에 쓴다.
+
+```sh
+./scripts/emit-llvm.sh examples/core0_19.schepf > example.ll
+```
 
 ## LLVM IR로 빌드
 
@@ -42,7 +51,7 @@ Core 0.15부터 컴파일러의 소스는 새 `match` 문법을 사용하므로,
 `build/schc`다.
 
 ```sh
-build/schc < examples/core0_19.schepf > build/example.ll &&
+./scripts/emit-llvm.sh examples/core0_19.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```

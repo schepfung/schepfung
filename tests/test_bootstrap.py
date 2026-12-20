@@ -32,6 +32,29 @@ class BootstrapTests(unittest.TestCase):
             )
             compiler_two = directory / "schc"
 
+            driver_root = directory / "driver"
+            driver_scripts = driver_root / "scripts"
+            driver_scripts.mkdir(parents=True)
+            (driver_root / "build").symlink_to(directory, target_is_directory=True)
+            driver = driver_scripts / "emit-llvm.sh"
+            driver.write_bytes((ROOT / "scripts" / driver.name).read_bytes())
+            source = ROOT / "examples" / "core0_19.schepf"
+            optimized_ir = directory / "optimized.ll"
+            optimized_ir.write_bytes(self.run_checked("sh", driver, source))
+            self.assertNotIn(b"alloca", optimized_ir.read_bytes())
+            optimized_program = directory / "optimized"
+            self.link(optimized_ir, optimized_program)
+            self.assertEqual(self.run_checked(optimized_program), b"3\n22\n6\n12\n")
+
+            invalid_source = directory / "invalid.schepf"
+            invalid_source.write_bytes(b"print(1)")
+            rejected = subprocess.run(
+                ["sh", driver, invalid_source], cwd=ROOT, capture_output=True, timeout=30, check=False,
+            )
+            self.assertEqual(rejected.returncode, 1)
+            self.assertEqual(rejected.stdout, b"")
+            self.assertEqual(rejected.stderr, b"1:9: error: expected ';'\n")
+
             examples = (
                 ("core0", b"", b"42\ntrue\n-2147483648\n"),
                 ("core0_1", b"", b"42\n"),
