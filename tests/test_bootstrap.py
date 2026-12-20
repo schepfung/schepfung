@@ -58,6 +58,47 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
                     self.assertRegex(rejected.stderr, rb"type mismatch or invalid operation|missing match branch")
 
+    def test_negated_operators_and_else_if(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            ir = directory / "operators.ll"
+            program = directory / "operators"
+            source = (ROOT / "examples" / "core0_24.schepf").read_bytes()
+            source += b"""
+                let check = function(): Boolean { print(99); return false; };
+                print(false !&& check());
+                print(true !|| check());
+                print(true !&& check());
+                print(false !|| check());
+                print(compile false !&& check());
+                print(compile true !|| check());
+                print(compile true !&& false);
+                print(compile false !|| true);
+                print(4 !< 3 && 3 !<= 2 && 1 !> 1 && 1 !>= 2);
+                print(compile 4 !< 3 && 3 !<= 2 && 1 !> 1 && 1 !>= 2);
+                print(3 < 5 !== false);
+                print(true == false);
+                print(true !&& true && false);
+                print(false !|| true && false);
+                print(if false 1 else if true 2 else 3);
+            """
+            ir.write_bytes(self.run_checked(compiler, input=source))
+            self.link(ir, program)
+            self.assertEqual(
+                self.run_checked(program),
+                b"0\n1\n2\ntrue\ntrue\nfalse\n99\ntrue\n99\ntrue\n"
+                b"true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\n2\n",
+            )
+            for source in (b"print(1 != 2);", b"print(!!true);", b"print(1 !!= 2);"):
+                with self.subTest(source=source):
+                    rejected = subprocess.run(
+                        [compiler], input=source, capture_output=True, check=False, timeout=30,
+                    )
+                    self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
+                    self.assertIn(b"invalid character", rejected.stderr)
+
     def test_self_hosting_and_core_examples(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -125,7 +166,7 @@ class BootstrapTests(unittest.TestCase):
                     extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20", "core0_21", "core0_22"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
-                    if example in {"core0_6", "core0_20"}:
+                    if example in {"core0_6", "core0_7", "core0_20"}:
                         compiler = previous_compiler
                     if example in {"core0_5", "core0_8", "core0_9"}:
                         # The historical examples use the original implicit buffer borrowing rule.
@@ -188,10 +229,10 @@ class BootstrapTests(unittest.TestCase):
 
             comparisons = b"""
                 print(1 + 2 == 3);
-                print(!(-2147483648 != -2147483648));
-                print(2147483647 != -2147483648 && 0 == 0);
+                print(!(-2147483648 !== -2147483648));
+                print(2147483647 !== -2147483648 && 0 == 0);
                 print(2 == 3);
-                print(3 != 3);
+                print(3 !== 3);
             """
             comparison_ir = directory / "comparisons.ll"
             comparison_ir.write_bytes(self.run_checked(compiler_two, input=comparisons))
@@ -857,8 +898,8 @@ class BootstrapTests(unittest.TestCase):
                  b"let read = function(rows: Buffer<Entry>): Integer32 { return rows[0].count; }; "
                  b"let other = buffer<Other>(1); print(read(other));", rb"type mismatch or invalid operation"),
                 (b"let rows = buffer<Missing>(1);", rb"unknown name '[^'\n]+'"),
-                (b"print(true == false);", rb"type mismatch or invalid operation"),
-                (b"print(1 != true);", rb"type mismatch or invalid operation"),
+                (b"print(true < false);", rb"type mismatch or invalid operation"),
+                (b"print(1 !== true);", rb"type mismatch or invalid operation"),
                 (b"print(1 < 2 == 3);", rb"type mismatch or invalid operation"),
                 (b"print(true / 2);", rb"type mismatch or invalid operation"),
                 (b"print(2 % false);", rb"type mismatch or invalid operation"),
