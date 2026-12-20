@@ -527,7 +527,7 @@ let expectType = function(parser: &*ParserState,
 };
 
 let nodeIndex = function(node: Integer32): Integer32 {
-    return (node - 262144) / 6;
+    return (node - 131104) / 6;
 };
 
 let addNode = function(mem: &Buffer,
@@ -536,7 +536,7 @@ let addNode = function(mem: &Buffer,
         tokens: &Buffer<Token>, kind: Integer32, token: Integer32,
         first: Integer32, second: Integer32, third: Integer32): Integer32 {
     let slot = (*parser).nodeEnd;
-    if slot + 6 > 450000 { reject(tokens[token].byteOffset, 1); }
+    if slot + 6 > 360000 { reject(tokens[token].byteOffset, 1); }
     mem[slot] = kind;
     mem[slot + 1] = token;
     let index = nodeIndex(slot);
@@ -853,7 +853,7 @@ let parseSource = function(mem: &Buffer,
     let head: *Integer32 = 0;
     let tail: *Integer32 = 0;
     (*parser).tokenIndex = 1;
-    (*parser).nodeEnd = 262144;
+    (*parser).nodeEnd = 131104;
     while (current(parser, &tokens) != 256) {
         let node = parseStatement(&mem, parser, &syntax, &tokens, 0, 0);
         head = appendNode(&mem, head, tail, node);
@@ -1045,7 +1045,7 @@ let isBuffer = function(code: Integer32): Boolean {
 };
 
 let isAggregate = function(code: Integer32): Boolean {
-    return 262144 <= code && code < 1000000;
+    return 131104 <= code && code < 1000000;
 };
 
 let findFunction = function(mem: &Buffer,
@@ -2100,7 +2100,7 @@ let emitStatements = function(mem: &Buffer,
         if kind == 288 {
             let value = emitExpression(&mem, codegen, &syntax, &expressionInfo, &tokens, &bindings, first, 0);
             let unionType = expressionInfo[nodeIndex(first)].typeCode;
-            if unionType < 262144 || mem[unionType] != 1022 { reject(tokens[token].byteOffset, 6); }
+            if unionType < 131104 || mem[unionType] != 1022 { reject(tokens[token].byteOffset, 6); }
             let tag = extractCell(&mem, codegen, unionType, value, 0);
             let end = freshId(codegen);
             let bindingBase = (*codegen).bindingEnd;
@@ -2490,9 +2490,9 @@ let emitProgram = function(mem: &Buffer,
         expressionInfo: &Buffer<ExpressionInfo>,
         tokens: &Buffer<Token>,
         bindings: &Buffer<Binding>, head: Integer32, nodeEnd: Integer32): Integer32 {
-    (*codegen).outputEnd = 450000;
+    (*codegen).outputEnd = 360000;
     (*codegen).programHead = head;
-    let cursor: *Integer32 = 262144;
+    let cursor: *Integer32 = 131104;
     while cursor < nodeEnd {
         if mem[cursor] == 1004 && tokens[mem[cursor + 1]].kind == 290 {
             (*codegen).growUsedFlag = true;
@@ -2506,7 +2506,7 @@ let emitProgram = function(mem: &Buffer,
     (*codegen).outputEnd = copyBytes(&mem, (*codegen).outputEnd, b"@.false = private constant [6 x i8] c\"false\\00\"\n");
     (*codegen).outputEnd = copyBytes(&mem, (*codegen).outputEnd, b"declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n");
     let node: *Integer32 = head;
-    let base: *Integer32 = 262144;
+    let base: *Integer32 = 131104;
     while node > 0 {
         if mem[node] == 287 {
             let name = mem[node + 1];
@@ -2545,7 +2545,7 @@ let emitProgram = function(mem: &Buffer,
         node = mem[node + 5];
     }
     (*codegen).outputEnd = copyBytes(&mem, (*codegen).outputEnd, b"define i32 @main() {\n");
-    emitEntry(&mem, codegen, &syntax, &tokens, 262144, nodeEnd, true);
+    emitEntry(&mem, codegen, &syntax, &tokens, 131104, nodeEnd, true);
     (*codegen).returnType = 0;
     if emitStatements(&mem, codegen, &syntax, &expressionInfo, &tokens, &bindings, head, 0, 0, 0, true) {
         (*codegen).outputEnd = copyBytes(&mem, (*codegen).outputEnd, b"  ret i32 0\n");
@@ -2556,7 +2556,7 @@ let emitProgram = function(mem: &Buffer,
 
 let flushOutput = function(mem: &Buffer,
         codegen: &*CodegenState): Integer32 {
-    let slot: *Integer32 = 450000;
+    let slot: *Integer32 = 360000;
     while slot < (*codegen).outputEnd {
         if writeByte(mem[slot]) < 0 { fail(); }
         slot = slot + 1;
@@ -2565,16 +2565,16 @@ let flushOutput = function(mem: &Buffer,
 };
 
 let arena = buffer(1048576);
-let parserState: *ParserState = ParserState { tokenIndex: 1, nodeEnd: 262144 };
+let parserState: *ParserState = ParserState { tokenIndex: 1, nodeEnd: 131104 };
 let codegenState: *CodegenState = CodegenState {
-    outputEnd: 450000, nextRegister: 0, currentBlock: 0, bindingEnd: 1,
-    programHead: 0, visibleDeclaration: 0, returnType: 0, slotBase: 262144,
+    outputEnd: 360000, nextRegister: 0, currentBlock: 0, bindingEnd: 1,
+    programHead: 0, visibleDeclaration: 0, returnType: 0, slotBase: 131104,
     growUsedFlag: false, functionMark: 0,
 };
 let tokens = buffer<Token>(43681);
 let bindings = buffer<Binding>(8193);
-let syntax = buffer<SyntaxNode>(31310, EmptyNode { reserved: 0 });
-let expressionInfo = buffer<ExpressionInfo>(31310);
+let syntax = buffer<SyntaxNode>(38150, EmptyNode { reserved: 0 });
+let expressionInfo = buffer<ExpressionInfo>(38150);
 loadSource(&arena);
 tokenize(&arena, &tokens);
 let program = parseSource(&arena, &parserState, &syntax, &tokens);
