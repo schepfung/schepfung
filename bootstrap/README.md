@@ -15,8 +15,8 @@
 
 ## LLVM IR로 빌드
 
-[schc.ll](schc.ll)은 이 버전의 `schc.schepf`를 Schepfung 컴파일러 자체로 컴파일해
-얻은 LLVM IR이다. 64비트 POSIX 환경의 저장소 루트에서 Clang으로 빌드한다.
+[schc.ll](schc.ll)은 이 버전의 `schc.schepf`를 셀프호스팅한 IR에 LLVM의 `-O3`를 적용한 파일이다.
+특정 호스트의 타깃 트리플을 지정하지 않는다. 64비트 POSIX 환경의 저장소 루트에서 Clang으로 빌드한다.
 이 경로로 처음 빌드할 때도 Python은 필요 없다.
 
 ```sh
@@ -24,9 +24,15 @@ mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc
 ```
 
-태그별로 해당 버전의 컴파일러 소스와 `schc.ll`을 함께 관리한다. Core 0.14까지의 소스 이름은 `schc.sch`다. 컴파일러 소스를
-갱신할 때는 아래 셀프호스팅 검증을 통과한 실행 디렉터리의 `schc2.ll`을
-`bootstrap/schc.ll`에 복사하고 두 파일을 함께 반영한다.
+태그별로 해당 버전의 컴파일러 소스와 `schc.ll`을 함께 관리한다. Core 0.14까지의 소스 이름은 `schc.sch`다.
+소스를 갱신할 때는 아래 셀프호스팅 검증을 통과한 `schc2.ll`에 LLVM 20의 기본 `-O3` 파이프라인을 적용하고, 결과를 소스와 함께 반영한다.
+
+```sh
+opt -S -passes='default<O3>,verify' -o build/schc.optimized.ll < build/selfhost.XXXXXX/schc2.ll &&
+cp build/schc.optimized.ll bootstrap/schc.ll
+```
+
+`build/selfhost.XXXXXX`에는 셀프호스팅 스크립트가 출력한 경로를 넣는다.
 
 ## 역사적 부트스트랩 재현과 현재 컴파일러 셀프호스팅
 

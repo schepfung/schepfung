@@ -35,7 +35,7 @@ Core는 공개 배포 버전과 독립적으로 부트스트랩 컴파일러의 
 ```
 
 실행 파일 없이 LLVM IR을 저장하려면 [emit-llvm.sh](scripts/emit-llvm.sh)를 사용한다.
-스크립트는 Clang의 `-O3`를 적용한 LLVM IR을 표준 출력에 쓴다. `run.sh`도 같은 경로에서 IR을 얻는다.
+스크립트는 Clang의 `-O3`를 적용한 LLVM IR을 표준 출력에 쓴다.
 
 ```sh
 ./scripts/emit-llvm.sh examples/core0_19.schepf > example.ll

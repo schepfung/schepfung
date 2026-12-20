@@ -62,7 +62,8 @@ let calculate = function(n: PositiveInteger): Integer {
 | P3 | 셰풍 고유의 의미론에 기반한 최적화 |
 
 Clang을 거치는 [LLVM IR 출력 스크립트](../../scripts/emit-llvm.sh)는 `-O3`로 최적화한 텍스트 IR을 출력한다.
-사용자 발화 “`.ll` 출력할 때 O3으로 최적화”에서 이 출력 경로의 최적화 수준을 지정했다.
+후속 사용자 발화 “`schc.ll`이랑 `emit-llvm.sh`으로 만들어진 것들은 O3으로 최적화”에서
+최적화 범위를 저장소의 부트스트랩 IR과 이 스크립트의 출력으로 지정했다.
 앞선 피보나치 실험에서는 사용자 발화에 따르면 `-O1`로 충분했다.
 
 ## 미해결 문제
