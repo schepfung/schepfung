@@ -19,20 +19,19 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.18
+## Schepfung Core 0.19
 
 Core는 공개 배포 버전과 독립적으로 부트스트랩 컴파일러의 기능 구현 단계를 기록하는 버전이다.
 각 `core-0.x` 태그는 해당 단계에서 구현하고 검증한 기능 범위를 가리킨다.
 
-Core 0.18은 컴파일 오류에 줄, 칸, 오류 메시지를 표시한다.
-[Core 0.17 예제](examples/core0_17.schepf)로 현재 컴파일러의 일반 변수 선언과 확정 대입을 실행해 볼 수 있다.
+[Core 0.19 예제](examples/core0_19.schepf)는 함수 인수와 연산의 피연산자로 `if`, `match`, `scope`를 사용한다.
 
 64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
 `build/schc`가 있으면 재사용하고, 없으면 저장소의 LLVM IR에서 컴파일러를 임시로 빌드한다.
 프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
 
 ```sh
-./scripts/run.sh examples/core0_17.schepf
+./scripts/run.sh examples/core0_19.schepf
 ```
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
@@ -41,16 +40,16 @@ Core 0.18은 컴파일 오류에 줄, 칸, 오류 메시지를 표시한다.
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
-build/schc < examples/core0_17.schepf > build/example.ll &&
+build/schc < examples/core0_19.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```
 
 ```text
 3
+22
 6
-9
-6
+12
 ```
 
 컴파일 오류는 표준 오류에 표시한다. 다음 명령은 세미콜론이 빠진 위치를 보여 준다.

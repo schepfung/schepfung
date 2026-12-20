@@ -1,0 +1,21 @@
+let Number = record { value: Integer32; };
+let Empty = record { reserved: Integer32; };
+let Result = Number | Empty;
+
+let sum = function(left: Integer32, right: Integer32): Integer32 {
+    return left + right;
+};
+
+let readyFlag = true;
+let result: Result = Number { value: 6 };
+
+print(sum(if readyFlag 1 else 0, scope { yield 2; }));
+print(10 + (if readyFlag 3 else 9) * (scope { yield 4; }));
+print(match getType(result) {
+    Empty { yield result.reserved; },
+    Number { yield result.value; },
+});
+print(2 * (match getType(result) {
+    Empty { yield result.reserved; },
+    Number { yield result.value; },
+}));

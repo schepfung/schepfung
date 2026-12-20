@@ -42,7 +42,7 @@ Core 0.15부터 컴파일러의 소스는 새 `match` 문법을 사용하므로,
 `build/schc`다.
 
 ```sh
-build/schc < examples/core0_17.schepf > build/example.ll &&
+build/schc < examples/core0_19.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll -o build/example &&
 build/example
 ```

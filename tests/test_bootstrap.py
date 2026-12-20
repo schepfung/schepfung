@@ -52,12 +52,13 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_15", b"", b"7\n42\n0\nfound\n"),
                 ("core0_16", b"", b"a = 2\nb = 2\na = null\n"),
                 ("core0_17", b"", b"3\n6\n9\n6\n"),
+                ("core0_19", b"", b"3\n22\n6\n12\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17"} else "sch"
+                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
                     if example in {"core0_5", "core0_8", "core0_9"}:
@@ -519,11 +520,68 @@ class BootstrapTests(unittest.TestCase):
             self.link(assignment_ir, assignment_program)
             self.assertEqual(self.run_checked(assignment_program), b"3\n4\n5\n6\n7\n8\n9\n11\n2\n")
 
+            embedded_controls = union + b"""
+                let mark = function(value: Integer32): Integer32 { print(value); return value; };
+                let sum = function(left: Integer32, right: Integer32): Integer32 { return left + right; };
+                print(sum(if false mark(90) else mark(1), scope { yield mark(2); }));
+                let choose = function(row: Row): Integer32 {
+                    return match getType(row) {
+                        Item { yield row.value; },
+                        Empty { yield row.reserved; },
+                    };
+                };
+                print(choose(if true Item { value: 4 } else Empty { reserved: 5 }));
+                print((scope { yield Item { value: 5 }; }).value);
+                let take = function(flag: Boolean): Integer32 {
+                    return 100 + (if flag { return 8; } else 3);
+                };
+                print(take(true));
+                print(take(false));
+                let escaped = scope {
+                    print(1 + (if true { yield 7; } else 0));
+                    yield 99;
+                };
+                print(escaped);
+                let shortcut = scope {
+                    let choice = true || (if true { yield 98; } else { yield 99; });
+                    if choice { yield 6; }
+                    yield 0;
+                };
+                print(shortcut);
+                hold initialized: *Integer32;
+                print(if true scope { initialized = 7; yield 0; }
+                      else scope { initialized = 9; yield 0; });
+                print(initialized);
+                while true { print(scope { break; }); }
+                let pair = function(values: Buffer, number: Integer32): Integer32 {
+                    return values[0] + number;
+                };
+                let storage = buffer(16384);
+                hold index = 0;
+                hold total = 0;
+                while index < 256 {
+                    total = total + (scope {
+                        pair(storage, if true { yield 7; } else 3);
+                        yield 0;
+                    });
+                    index = index + 1;
+                }
+                print(total);
+            """
+            embedded_ir = directory / "embedded_controls.ll"
+            embedded_ir.write_bytes(self.run_checked(compiler_two, input=embedded_controls))
+            embedded_program = directory / "embedded_controls"
+            self.link(embedded_ir, embedded_program)
+            self.assertEqual(
+                self.run_checked(embedded_program), b"1\n2\n3\n4\n5\n8\n103\n7\n6\n0\n7\n1792\n",
+            )
+
             exact_diagnostics = (
                 (b"print(1)", b"1:9: error: expected ';'\n"),
                 (b"// heading\nprint(1)\nprint(2);\n", b"2:9: error: expected ';'\n"),
                 (b"let value = 1;\r\n\tprint(value)\r\n", b"2:14: error: expected ';'\n"),
                 (b"print((3);\n", b"1:10: error: expected ')'\n"),
+                (b"print(scope { yield 2 });\n", b"1:22: error: expected ';'\n"),
                 (b"// heading\nprint(missing);\n", b"2:7: error: unknown name 'missing'\n"),
                 (b"hold count: *Integer32;\nprint(count);\n", b"2:7: error: variable may be uninitialized\n"),
             )

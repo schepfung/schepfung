@@ -1,15 +1,15 @@
 # Schepfung Core 기능 명세
 
-이 문서는 부트스트랩 컴파일러가 지원하는 Core 기능의 범위를 정리한다. 정수 리터럴,
-타입 추론, 모듈 등 전체 언어 설계는 [설계 문서](../design/types.md)에서 다룬다.
+부트스트랩 컴파일러에서 사용할 수 있는 기능을 주제별로 정리한다. 소스 확장자는 `.schepf`다.
+전체 언어 설계는 [설계 문서](../design/types.md)에서 다룬다.
 
-## Core 0.18 컴파일러 진단
+## 컴파일러 진단
 
 컴파일 오류는 `줄:칸: error: 메시지`로 표시한다. 줄과 칸은 1부터 세며, 칸은 해당 줄의 바이트 인덱스에 1을 더한 값이다.
 세미콜론을 기대하는 자리에 세미콜론이 없으면 직전 토큰 끝에 `expected ';'`를 표시한다.
-[진단 예시와 기존 오류 코드](../../bootstrap/README.md#컴파일러-진단)
+[진단 예시](../../bootstrap/README.md#컴파일러-진단)
 
-## Core 0.17 일반 변수와 확정 대입
+## 일반 변수와 확정 대입
 
 [변수 선언 규칙](../design/memory.md#변수-선언과-초기화)을 일반 가변 및 불변 변수에 적용한다.
 타입 주석이 없으면 `let n = 3;`은 불변이고 `hold n = 3;`은 `*Integer32`로 추론한다.
@@ -18,36 +18,25 @@
 
 가변 선언은 명시적 타입과 함께 초기식을 생략할 수 있다. `if`와 `match` 분기, 값 스코프의 종료, 루프의 조건 실패와 `break`에서
 다음 코드로 도달하는 경로가 모두 대입했을 때 초기화가 확정된다. 단락 평가의 오른쪽 식에서만 대입하는 경우에는
-조건 결과에 따른 추가 상관관계를 추론하지 않는다. [Core 0.17 예제](../../examples/core0_17.schepf)
+조건 결과에 따른 추가 상관관계를 추론하지 않는다. [변수 선언 예제](../../examples/core0_17.schepf)
 
-`GuardedMutable`은 [동적 제약 명세](../design/memory.md#동적-제약)에서 다루며, 부트스트랩에는 아직 구현되어 있지 않다.
+## 값 스코프와 조건식
 
-## Core 0.16 값 스코프와 조건식
+[`scope`와 `if` 분기 규칙](../design/syntax.md#if-표현식)에 따라 실행한다. `scope`는 `yield`로 종료하거나 끝까지 실행해 `null`을 낸다. 값을 받는 `if`는 `else`가 필요하며 선택한 분기만 평가한다. 분기 안의 `yield`는 가장 가까운 값 스코프를 종료한다.
 
-[`scope`와 `if` 분기 규칙](../design/syntax.md#if-표현식)을 지원한다. 값 스코프는 `yield`로 종료하거나 끝까지 실행해 `null`을 낸다. [Core 0.16 예제](../../examples/core0_16.schepf)는 일반 분기 블록의 바깥 `yield`와 명시적 분기 스코프의 안쪽 `yield`를 보여 준다.
+`if`, `match`, `scope`는 함수 인수, 연산 피연산자, 변수 초기식, `return`·`yield`의 결과식으로 쓸 수 있다. 이들 표현식을 포함하는 문장은 바깥 문장의 종결 규칙을 따른다. [세미콜론 규칙](../design/syntax.md#값을-내는-스코프의-세미콜론)
 
-부트스트랩에서 값 제어식은 변수 초기식, `return`·`yield`의 결과식, 값 `if`의 분기식, 결과를 버리는 문장에 쓸 수 있다. 값을 받는 `if`에는 `else`가 있어야 하며, 일반 분기 블록이 그 자리에서 끝까지 실행되는 경로는 거부한다. 일반 분기 블록에서 `yield`나 `return`으로 빠져나가는 경로는 허용한다.
+```schepfung
+let readyFlag = true;
+print(if readyFlag 1 else 0);
+print(10 + (scope { yield 2; }));
+```
 
-결과 타입은 동일 타입, 주석으로 지정한 이름 있는 레코드 합집합, 또는 단일 값 타입과 `null`의 조합을 지원한다. `print`는 정수·불리언·`null`을 출력한다. 예제의 출력 접두어는 `Bytes`와 `writeByte`로 쓴다.
+예상 출력은 `1`과 `12`다. 결과 타입은 동일 타입, 타입 문맥에 이름이 지정된 레코드 합집합, 또는 단일 값 타입과 `null`의 조합을 지원한다. [표현식 조합 예제](../../examples/core0_19.schepf)
 
 ## 부트스트랩 컴파일러의 상수
 
 부트스트랩의 [컴파일 시점 평가](../design/syntax.md#컴파일-시점-평가)는 부호 있는 정수 리터럴을 지원한다. 먼저 선언한 최상위 `let NAME = compile 정수;` 상수는 함수에서 직접 읽거나 고정 버퍼 용량으로 쓸 수 있다.
-
-## Core 0.15 소스와 타입 분기
-
-새 소스 파일은 `.schepf`를 사용한다. Core 0.15에서 도입한 `hold name: T;` 표기와
-[`getType` 타입 분기](../design/syntax.md#gettype으로-타입-분기)는 [Core 0.15 예제](../../examples/core0_15.schepf)에서 실행할 수 있다.
-
-부트스트랩 컴파일러의 `getType`은 레코드 합집합을 대상으로 한 독립 `match`와 변수 선언의
-`match` 초기식에서 지원한다. 초기식에서 분기 밖으로 실행이 이어지는 경로는 `yield`로 값을 제공한다.
-초기식의 타입을 생략하려면 `yield` 값의 타입이 같아야 한다. 서로 다른 구성 레코드를 낼 때는
-변수에 이름 있는 합집합 타입을 주석으로 지정할 수 있다. 분기 안에서 좁혀진 구성 타입의 필드는 읽을 수 있다.
-이 예제의 `hold`는 기본 타입을 주석에 적는 부트스트랩 표기를 사용한다. 현행 설계는 [변수 선언과 초기화](../design/memory.md#변수-선언과-초기화)에 있다.
-Core 0.15의 초기화 검사는 서로 다른 제어 흐름에서의 첫 대입을 합쳐 판정하지 않았다.
-Core 0.15 컴파일러는 Core 0.10–0.14의 비표준 `match` 구문을 거부한다.
-[`match`의 세미콜론](../design/syntax.md#값을-내는-스코프의-세미콜론)은 현재 부트스트랩에서 검증한다.
-값을 내는 `while`과 `for`는 설계 단계다.
 
 ## 타입과 내장 호출 한눈에 보기
 
@@ -74,7 +63,7 @@ Core 0.15 컴파일러는 Core 0.10–0.14의 비표준 `match` 구문을 거부
 
 | 호출 | 동작과 결과 |
 | --- | --- |
-| `print(value)` | 문장으로 사용한다. `Integer32` 또는 `Boolean`을 표준 출력에 줄바꿈과 함께 쓴다. |
+| `print(value)` | 문장으로 사용한다. `Integer32`, `Boolean` 또는 `null`을 표준 출력에 줄바꿈과 함께 쓴다. |
 | `buffer(N)` | 각 칸이 0인 `Buffer`를 만든다. |
 | `buffer<T>(N)` | `T`가 레코드일 때 `Buffer<T>`를 만든다. 각 행의 정수 필드는 0, 불리언 필드는 `false`로 초기화된다. |
 | `buffer<T>(N, initial)` | `T`가 레코드 합집합일 때 `Buffer<T>`를 만든다. 초기값을 한 번 평가하고 모든 행에 복사한다. |
@@ -92,7 +81,7 @@ Core 0.15 컴파일러는 Core 0.10–0.14의 비표준 `match` 구문을 거부
 - `Integer32`는 부호 있는 32비트 정수다. `+`, `-`, `*`의 결과는 32비트 범위에서
   순환한다. `<`, `<=`, `>`, `>=`는 부호 있는 비교이며 결과는 `Boolean`이다.
 - `Boolean`은 `true`와 `false`를 갖는다. `!`는 논리 부정이고, `&&`와 `||`는
-  오른쪽 식을 평가하지 않고 결과를 정할 수 있다. `print`는 `Integer32`와 `Boolean`을
+  오른쪽 식을 평가하지 않고 결과를 정할 수 있다. `print`는 `Integer32`, `Boolean`, `null`을
   줄바꿈과 함께 출력한다.
 - `let`은 지역 이름을 선언한다. `let n: *Integer32 = 0;`으로 가변 정수 변수를
   만들고, `n = 1`로 값을 갱신한다. 대입식은 쓴 값을 반환한다.
@@ -181,7 +170,7 @@ print(rows[0].count);  // 42
 print(snapshot.count); // 41
 ```
 
-- `buffer<Entry>(N)`은 고정 용량 레코드 버퍼다. `N)은 양의 정수 리터럴이며,
+- `buffer<Entry>(N)`은 고정 용량 레코드 버퍼다. `N`은 양의 정수 리터럴 또는 상수이며,
   한 버퍼의 `N × 필드 수`는 1,048,576 이하여야 한다. 버퍼 선언을 실행할 때
   각 행의 정수 필드는 `0`, 불리언 필드는 `false`로 초기화한다.
 - `rows[i]`는 레코드 값을 복사해 읽는다. `rows[i] = entry`는 선언된 타입이
@@ -192,13 +181,11 @@ print(snapshot.count); // 41
   이름에 복사하거나 함수에서 반환하는 구문은 지원하지 않는다. 행을 읽어 얻은
   레코드 값은 이후 버퍼 갱신의 영향을 받지 않는다.
 
-[실행 예제](../../examples/core0_9.sch) · [부트스트랩 재현](../../bootstrap/README.md)
-
 ## 레코드 합집합과 합집합 버퍼
 
 ### 합집합 선언과 `match`
 
-아래 예시는 Core 0.10–0.14에서 사용한 비표준 표기다. 현재 표준은 [`getType`으로 타입 분기](../design/syntax.md#gettype으로-타입-분기)를 따른다.
+[`getType` 타입 분기](../design/syntax.md#gettype으로-타입-분기)는 레코드 합집합의 실제 구성 타입을 검사한다. 다음 예는 `42`를 출력한다.
 
 ```schepfung
 let Empty = record { reserved: Integer32; };
@@ -206,19 +193,19 @@ let Item = record { value: Integer32; };
 let Row = Empty | Item;
 
 let row: Row = Item { value: 42 };
-match row {
-    Empty(empty) { print(empty.reserved); }
-    Item(item) { print(item.value); }
-}
+print(match getType(row) {
+    Empty { yield row.reserved; },
+    Item { yield row.value; },
+});
 ```
 
 - 최상위 `let Name = A | B;`는 앞서 선언한 서로 다른 레코드 두 개 이상으로
   구성된 이름 있는 합집합을 선언한다. 구성 타입은 선언 이름으로 구분한다.
 - `let value: Name = expr;`에서 `expr`은 해당 합집합 값이거나 구성 레코드 값일
   수 있다. 구성 레코드 값은 이름과 필드 값을 보존한 채 합집합에 담긴다.
-- 문장형 `match expr { Record(binding) { ... } ... }`는 합집합 식을 한 번 평가하고
-  실제 구성 레코드에 해당하는 본문을 실행한다. 바인딩은 해당 본문에서만 유효하며
-  그 레코드의 타입을 갖는다.
+- `match getType(...)`은 합집합 식을 한 번 평가하고 실제 구성 레코드에 해당하는 분기만 실행한다.
+  분기에서는 검사한 변수의 구성 타입 필드를 읽을 수 있다. `getType(let name = expr)`에서 선언한 이름은 분기 안에서만 유효하다.
+- 값을 사용하는 `match`는 바깥으로 실행이 이어지는 경로마다 `yield`로 결과를 낸다.
 - 모든 구성 타입에 정확히 한 분기가 필요하다. 누락, 중복, 합집합에 속하지 않는
   타입의 분기, 합집합 값에서 분기 없이 직접 필드를 읽는 식은 컴파일 오류다.
 
@@ -229,7 +216,7 @@ let rows = buffer<Row>(2, Empty { reserved: 0 });
 rows[1] = Item { value: 42 };
 ```
 
-- `buffer<Name>(N, initial)`은 양의 정수 리터럴인 용량과 초기값 하나를 받는다.
+- `buffer<Name>(N, initial)`은 양의 정수 리터럴 또는 상수로 용량을 지정하고 초기값 하나를 받는다.
   초기값은 합집합 값 또는 구성 레코드 값이어야 한다. 선언을 실행할 때 한 번
   평가해서 모든 행에 값으로 복사한다.
 - 행의 인덱스는 0부터 시작한다. 읽으면 합집합 값의 복사본을 얻고, 쓸 때는
@@ -240,9 +227,6 @@ rows[1] = Item { value: 42 };
   빌리기, 읽기, 대입을 거쳐도 유지된다. 합집합 버퍼의 저장 한도는
   1,048,576칸이다. 한 행은 구성 레코드 중 가장 많은 필드 수에 태그 한 칸을 더한
   크기를 사용한다.
-
-[실행 예제](../../examples/core0_10.sch)
-
 
 ## 가변 레코드와 빌리기
 
@@ -373,10 +357,10 @@ let lookup = function(foundFlag: Boolean): Result {
     return Empty { reserved: 0 };
 };
 
-match lookup(true) {
-    Number(number) { print(number.value); } // 42
-    Empty(empty) { print(empty.reserved); }
-}
+match getType(let found = lookup(true)) {
+    Number { print(found.value); },
+    Empty { print(found.reserved); },
+};  // 42
 ```
 
 - 이름 있는 레코드를 반환하는 함수의 `return` 식은 선언된 레코드 타입과 일치해야
@@ -388,4 +372,4 @@ match lookup(true) {
 - 반환식의 타입과 반환 경로는 컴파일 시점에 검사한다. 버퍼와 빌린 참조는 반환
   타입으로 선언할 수 없다.
 
-[실행 예제](../../examples/core0_14.sch)
+[표현식 조합 예제](../../examples/core0_19.schepf)
