@@ -78,12 +78,13 @@ class BootstrapTests(unittest.TestCase):
                 ("core0_19", b"", b"3\n22\n6\n12\n"),
                 ("core0_20", b"", b"65\n64\nfalse\n"),
                 ("core0_21", b"", b"5\n0\n2\n1\n1\n3\n"),
+                ("core0_22", b"", b"20\n21\n20\n42\n14\n"),
             )
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20", "core0_21"} else "sch"
+                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20", "core0_21", "core0_22"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
                     compiler = compiler_two
                     if example in {"core0_5", "core0_8", "core0_9"}:
@@ -126,6 +127,24 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual(rejected.returncode, 1)
                     self.assertEqual(rejected.stdout, b"")
                     self.assertIn(diagnostic, rejected.stderr)
+
+            readable = b"let Readable = interface { let read: Method<Self> = method(n: Integer32): Integer32; }; "
+            invalid_objects = (
+                readable + b"let Counter = class @ Readable {};",
+                readable + b"let Counter = class @ Readable { public let read = method(x: Integer32): Integer32 { return x; }; };",
+                readable + b"let Counter = class @ Readable { let read = method(n: Integer32): Integer32 { return n; }; };",
+                b"let Counter = class { let count: Integer32 = 1; }; print(Counter().count);",
+                b"let Counter = class { public let add: Method<*Self> = method(): Integer32 { return 1; }; }; print(Counter().add());",
+                b"let Counter = class { public let count: Integer32 = 1; }; let c: *Counter = Counter(); c.count = 2;",
+            )
+            for program in invalid_objects:
+                with self.subTest(program=program):
+                    rejected = subprocess.run(
+                        [compiler_two], input=program, capture_output=True, timeout=30, check=False,
+                    )
+                    self.assertEqual(rejected.returncode, 1)
+                    self.assertEqual(rejected.stdout, b"")
+                    self.assertIn(b"type mismatch", rejected.stderr)
 
             comparisons = b"""
                 print(1 + 2 == 3);

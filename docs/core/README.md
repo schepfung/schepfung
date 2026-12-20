@@ -387,3 +387,23 @@ match getType(let found = lookup(true)) {
 지원한다. `String.length`는 코드 포인트를 세므로 `"가👩‍💻나".length`는 5다.
 문자열 인덱싱과 슬라이스는 후속 구현 범위다.
 [실행 예제](../../examples/core0_21.schepf) · [문자열 설계](../design/collections-and-generics.md#문자열-요소-인덱스)
+
+
+## 클래스와 인터페이스
+
+`let Counter = class { ... };`는 클래스 타입을 선언하고 `Counter()`는 선언된 필드
+초기값으로 인스턴스를 만든다. 인스턴스는 값으로 복사된다. 필드에는 `Integer32`와
+`Boolean`을 쓸 수 있고, 기본 접근 권한은 `private`다. 공개 멤버는 `public`으로 표시한다.
+메서드 본문에서 `this`를 사용하고, 인스턴스에서 `counter.read()`처럼 호출한다.
+`Method<*Self>`를 지정한 메서드는 가변 인스턴스에서 호출할 수 있고, `*Type`으로
+선언된 필드를 수정할 수 있다.
+
+`let Readable = interface { ... };`는 메서드 계약을 선언한다. 첫 Core에서는
+`class @ Readable`에 인터페이스 하나를 명시할 수 있다. 명시한 클래스의 공개 메서드가
+요구하는 매개변수 이름·타입, 반환 타입과 수신자 가변성에 맞는지 검사한다. 인터페이스
+메서드 선언은 `Method<Self>` 또는 `Method<*Self>`에 이어 `method(...): Type;`을 쓰고,
+본문을 제공하면 해당 메서드를 구현하지 않은 클래스의 기본 구현으로 쓴다.
+
+이 단계의 메서드 매개변수와 반환값은 `Integer32`와 `Boolean`을 지원한다. 클래스 상속,
+인터페이스 상속 및 제네릭 인터페이스는 후속 범위다.
+[실행 예제](../../examples/core0_22.schepf) · [객체 설계](../design/objects.md#객체와-접근-범위)

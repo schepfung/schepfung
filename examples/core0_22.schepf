@@ -1,0 +1,29 @@
+let Readable = interface {
+    let read: Method<Self> = method(): Integer32;
+    let doubled: Method<Self> = method(): Integer32 {
+        return this.read() * 2;
+    };
+};
+
+let Counter = class @ Readable {
+    let count: *Integer32 = 20;
+    public let read = method(): Integer32 {
+        return this.count;
+    };
+    public let add: Method<*Self> = method(amount: Integer32): Integer32 {
+        this.count = this.count + amount;
+        return this.count;
+    };
+};
+
+let Another = class @ Readable {
+    public let read = method(): Integer32 { return 7; };
+};
+
+let counter: *Counter = Counter();
+let copy = counter;
+print(counter.read());
+print(counter.add(1));
+print(copy.read());
+print(counter.doubled());
+print(Another().doubled());
