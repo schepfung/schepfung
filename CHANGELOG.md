@@ -1,5 +1,10 @@
 # 변경 이력
 
+## Core 0.25.1
+
+- `quit;`은 종료 상태 0으로 실행을 끝낸다. `quit 식;`은 `Byte`를 받고, `quit 1;`은 종료 상태 1이다. 기대 타입이 `Byte`인 정수 리터럴은 0–255 범위로 검사하므로 `quit 256;`은 컴파일 오류다.
+- 내장 `fail()`을 제거했다. 종료 상태 1이 필요한 경로에는 `quit 1;` 또는 `handle quit 1`을 쓴다. [실행 예제](examples/core0_25_1.schepf)
+
 ## Core 0.25
 
 - `File::open`, `File::openWrite`, `File::openReadWrite`로 POSIX 파일을 연다. 쓰기용 기본값은 없으면 생성하고 있으면 열 때 비우기다. 파일 존재 조건과 쓰기 방식을 별도 인자로 지정하며, `APPEND`는 매 쓰기를 끝에 추가한다.

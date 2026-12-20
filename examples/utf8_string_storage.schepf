@@ -7,16 +7,16 @@ let codePointWidth = function(bytes: Bytes, start: Integer32): Integer32 {
     if first >= 194 && first <= 223 { width = 2; }
     if first >= 224 && first <= 239 { width = 3; }
     if first >= 240 && first <= 244 { width = 4; }
-    if width == 0 || width > bytes.length - start { fail(); }
+    if width == 0 || width > bytes.length - start { quit 1; }
     let second = bytes[start + 1];
     if (first == 224 && second < 160) || (first == 237 && second >= 160)
         || (first == 240 && second < 144) || (first == 244 && second >= 144) {
-        fail();
+        quit 1;
     }
     let offset: *Integer32 = 1;
     while offset < width {
         let byte = bytes[start + offset];
-        if byte < 128 || byte > 191 { fail(); }
+        if byte < 128 || byte > 191 { quit 1; }
         offset = offset + 1;
     }
     return width;
@@ -35,7 +35,7 @@ let codePointLength = function(bytes: Bytes): Integer32 {
 let CodePointSpan = record { start: Integer32; width: Integer32; };
 
 let codePointSpan = function(bytes: Bytes, index: Integer32): CodePointSpan {
-    if index < 0 { fail(); }
+    if index < 0 { quit 1; }
     let position: *Integer32 = 0;
     let start: *Integer32 = 0;
     while start < bytes.length {
@@ -44,7 +44,7 @@ let codePointSpan = function(bytes: Bytes, index: Integer32): CodePointSpan {
         start = start + width;
         position = position + 1;
     }
-    fail();
+    quit 1;
 };
 
 // UTF-8 for 가, 👩, ZWJ, 💻, 나.

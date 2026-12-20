@@ -10,7 +10,7 @@
 [emit-llvm.sh](../scripts/emit-llvm.sh)는 컴파일러가 생성한 IR을 Clang의 `-O3`로 최적화하고 텍스트 IR을 표준 출력에 쓴다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_25.schepf > example.ll
+./scripts/emit-llvm.sh examples/core0_25_1.schepf > example.ll
 ```
 
 ## LLVM IR로 빌드
@@ -57,7 +57,7 @@ Core 0.15부터 컴파일러의 소스는 새 `match` 문법을 사용하므로,
 `build/schc`다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_25.schepf > build/example.ll &&
+./scripts/emit-llvm.sh examples/core0_25_1.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll runtime/file.c -o build/example &&
 printf 'Hello, Schepfung!\n' | build/example
 ```
@@ -96,8 +96,8 @@ printf 'Hello, Schepfung!\n' | build/example
 - 입력, 토큰, LLVM 출력 버퍼는 필요에 따라 힙에서 커진다. 입력 바이트 오프셋에는
   `Integer32`를 사용하며, 구문 트리와 심벌 테이블에는 고정 용량이 있다.
   파서는 구문 중첩에 제한을 둔다.
-- 정수 리터럴은 부호를 적용한 `Integer32` 범위에서 읽는다. Python 구현의
-  `LiteralNumber` 문맥 검사와 임의 정밀도 리터럴 연산을 그대로 재현하지 않는다.
+- 정수 리터럴은 일반 문맥에서 부호를 적용한 `Integer32` 범위로 읽고, 기대 타입이
+  `Byte`이면 0–255로 제한한다. Core 컴파일러의 리터럴 지원 범위는 이 두 정수 타입이다.
 
 ## 컴파일러 진단
 

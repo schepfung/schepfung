@@ -79,7 +79,7 @@ print(10 + (scope { yield 2; }));
 | `writeByte(byte)` | 표준 출력에 한 바이트를 쓴다. 성공하면 0, 실패하거나 값이 범위 밖이면 −2다. |
 | `writeErrorByte(byte)` | 표준 오류에 한 바이트를 쓴다. 반환 규칙은 `writeByte`와 같다. |
 | `copyBytes(&cells, start, b"…")` | `Buffer`에 바이트열을 복사하고 다음 인덱스를 반환한다. |
-| `fail();` | 문장으로 사용한다. 실행을 종료 상태 1로 끝낸다. |
+| `quit;`, `quit 상태;` | 실행을 종료한다. 기본 상태는 0이며, 상태 식은 `Byte`다. |
 
 ## 스칼라 연산과 제어 흐름
 
@@ -115,7 +115,7 @@ Core 0.24에서는 문장형 `if`의 블록을 `else if`로 연결할 수 있다
   [실행 예제](../../examples/core0_23.schepf) · [결정 근거](../design/source-review.md#core-023의-기존-입력-호출)
 - `writeByte`와 `writeErrorByte`는 각각 표준 출력과 표준 오류에
   바이트를 쓰고, 성공하면 `0`, 범위 밖 입력이나 쓰기 실패면 `-2`를 반환한다.
-  `fail();`은 실행을 종료 상태 1로 끝낸다.
+  실패 경로를 종료 상태 1로 끝내려면 `quit 1;`을 사용한다.
 
 ## 정수 비교·나눗셈과 바이트 리터럴
 
@@ -417,6 +417,17 @@ match getType(let found = lookup(true)) {
 인터페이스 상속 및 제네릭 인터페이스는 후속 범위다.
 [실행 예제](../../examples/core0_22.schepf) · [객체 설계](../design/objects.md#객체와-접근-범위)
 
+## 종료 상태
+
+Core 0.25.1에서 `quit;`과 `quit 0;`은 종료 상태 0이다. `quit 1;`은 종료 상태 1이다.
+`quit`은 `Byte`를 받으므로 정수 리터럴은 기대 타입에 따라 0–255 범위의 `Byte`로
+해석한다. `quit 256;`과 `Integer32` 값의 직접 전달은 컴파일 오류다.
+`let status: Byte = 1; quit status;`처럼 타입을 지정한 값도 쓸 수 있다.
+
+`handle quit`은 결점을 처리한 경로를 상태 0으로 끝낸다. 실패를 상태 1로 알리려면
+`handle quit 1`을 사용한다. 기존 내장 `fail()`은 Core 0.25.1에서 제거했다.
+[종료 상태 설계](../design/execution.md#종료-상태)
+
 ## 읽기 전용 파일 입출력
 
 64비트 POSIX 환경에서 [run.sh](../../scripts/run.sh)는 생성된 프로그램에 파일
@@ -426,14 +437,14 @@ match getType(let found = lookup(true)) {
 
 ```schepfung
 scope {
-    let file = File::open("examples/core0_24.schepf") handle (_: OpenError) quit;
+    let file = File::open("examples/core0_24.schepf") handle (_: OpenError) quit 1;
     let next = file.readByte();
     match getType(next) {
         Byte { print(next); },
         Null { print(null); },
-        ReadError { fail(); },
+        ReadError { quit 1; },
     };
-} handle (_: ScopeExit<CloseError>) quit;
+} handle (_: ScopeExit<CloseError>) quit 1;
 ```
 
 저장소 루트에서 실행하면 예제 파일의 첫 바이트를 십진수로 출력한다. 같은 스코프의
@@ -459,7 +470,7 @@ let readInput = function(): Null ! ScopeExit<CloseError> {
                 match getType(next) {
                     Byte { print(next); },
                     Null { print(null); },
-                    ReadError { fail(); },
+                    ReadError { quit 1; },
                 };
             },
             Null { print(null); },
@@ -496,7 +507,7 @@ result handle (error: ScopeExit<CloseError>) {
 ```schepfung
 let readNumber = function(): Integer32 ! ScopeExit<CloseError>, ReadError {
     return scope {
-        let file = File::open("examples/core0_24.schepf") handle quit;
+        let file = File::open("examples/core0_24.schepf") handle quit 1;
         let next = file.readByte();
         yield match getType(next) {
             Byte { yield 5; },
@@ -537,15 +548,15 @@ print(number);
 
 ```schepfung
 scope {
-    let input = File::open("examples/core0_24.schepf") handle quit;
-    let output = File::openWrite("output.bin") handle quit;
+    let input = File::open("examples/core0_24.schepf") handle quit 1;
+    let output = File::openWrite("output.bin") handle quit 1;
     let next = input.readByte();
     match getType(next) {
-        Byte { output.writeByte(next) handle quit; },
+        Byte { output.writeByte(next) handle quit 1; },
         Null { print(null); },
-        ReadError { fail(); },
+        ReadError { quit 1; },
     };
-} handle quit;
+} handle quit 1;
 ```
 
 저장소 루트에서 실행하면 `output.bin`을 만들거나 비우고, 입력 파일의 첫 바이트인
@@ -554,7 +565,7 @@ scope {
 ```schepfung
 let output = File::openWrite(
     "output.bin", File::FLAGS::CREATE_IF_MISSING, File::FLAGS::APPEND
-) handle quit;
+) handle quit 1;
 ```
 
 `writeByte`는 `Byte` 값 하나를 받아 자체 버퍼 없이 운영체제에 쓴다. 결과는
@@ -574,9 +585,9 @@ let copy = function(input: &Readable, output: &Writable): Null {
     while true {
         let next = input.readByte();
         match getType(next) {
-            Byte { output.writeByte(next) handle quit; },
+            Byte { output.writeByte(next) handle quit 1; },
             Null { return null; },
-            ReadError { fail(); },
+            ReadError { quit 1; },
         };
     }
 };
@@ -584,10 +595,10 @@ let copy = function(input: &Readable, output: &Writable): Null {
 copy(io::stdin(), io::stdout());
 
 scope {
-    let input = File::open("examples/core0_24.schepf") handle quit;
-    let output = File::openWrite("output.bin") handle quit;
+    let input = File::open("examples/core0_24.schepf") handle quit 1;
+    let output = File::openWrite("output.bin") handle quit 1;
     copy(&input, &output);
-} handle quit;
+} handle quit 1;
 ```
 
 표준 입력의 바이트를 표준 출력에 그대로 보내고, 이후 같은 복사 함수가 예제 파일을

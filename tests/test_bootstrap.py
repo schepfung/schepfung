@@ -39,22 +39,22 @@ let printFirst = function(file: &File): Null {{
     let next = file.readByte();
     match getType(next) {{
         Byte {{ print(next); }},
-        Null {{ fail(); }},
-        ReadError {{ fail(); }},
+        Null {{ quit 1; }},
+        ReadError {{ quit 1; }},
     }};
     return null;
 }};
 scope {{
-    let first = File::open("{first}") handle (_: OpenError) quit;
-    let second = File::open("{second}") handle quit;
+    let first = File::open("{first}") handle (_: OpenError) quit 1;
+    let second = File::open("{second}") handle quit 1;
     printFirst(&first);
     let nextSecond = second.readByte();
     match getType(nextSecond) {{
         Byte {{ print(nextSecond); }},
-        Null {{ fail(); }},
-        ReadError {{ fail(); }},
+        Null {{ quit 1; }},
+        ReadError {{ quit 1; }},
     }};
-}} handle (_: ScopeExit<CloseError>) quit;
+}} handle (_: ScopeExit<CloseError>) quit 1;
 print(999);
 """.encode()
             ir = directory / "file.ll"
@@ -98,6 +98,19 @@ int observe_close(int fd) {
             self.assertEqual(rejected.stdout, b"")
             self.assertIn(b"error:", rejected.stderr)
 
+            early_exit = f"""
+scope {{
+    let first = File::open("{first}") handle quit 1;
+    let second = File::open("{second}") handle quit 1;
+    quit 3;
+}} handle quit 1;
+""".encode()
+            ir.write_bytes(self.run_checked(compiler, input=early_exit))
+            exited_program = directory / "quit-with-files"
+            self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", exited_program)
+            exited = subprocess.run([exited_program], capture_output=True, check=False, timeout=30)
+            self.assertEqual((exited.returncode, exited.stdout, exited.stderr), (3, b"Q\nZ\n", b""))
+
             first.unlink()
             missing = subprocess.run([program], capture_output=True, check=False, timeout=30)
             self.assertEqual((missing.returncode, missing.stdout, missing.stderr), (1, b"", b""))
@@ -116,9 +129,9 @@ let closeFiles = function(): Null ! ScopeExit<CloseError> {{
     return scope {{
         let first = File::open("{first}") handle (error: OpenError) {{
             print(error.code);
-            quit;
+            quit 1;
         }};
-        let second = File::open("{second}") handle quit;
+        let second = File::open("{second}") handle quit 1;
         yield null;
     }};
 }};
@@ -182,10 +195,10 @@ scope {{
         print(error.code);
     }};
     match getType(file) {{
-        File {{ fail(); }},
+        File {{ quit 1; }},
         Null {{ print(777); }},
     }};
-}} handle quit;
+}} handle quit 1;
 """.encode()
             ir.write_bytes(self.run_checked(compiler, input=recovery))
             self.run_checked("clang", "-Wno-override-module", ir, ROOT / "runtime" / "file.c", "-o", program)
@@ -201,7 +214,7 @@ scope {{
             source = f"""
 let getNumber = function(): Integer32 ! ScopeExit<CloseError>, ReadError {{
     return scope {{
-        let file = File::open("{input_file}") handle quit;
+        let file = File::open("{input_file}") handle quit 1;
         let next = file.readByte();
         yield match getType(next) {{
             Byte {{ yield 5; }},
@@ -302,7 +315,7 @@ int observe_close(int fd) {
             scope_only = f"""
 let five = function(): Integer32 ! ScopeExit<CloseError> {{
     return scope {{
-        let file = File::open("{input_file}") handle quit;
+        let file = File::open("{input_file}") handle quit 1;
         yield 5;
     }};
 }};
@@ -351,19 +364,19 @@ define i32 @main() {{
             program = directory / "write"
             runtime_file = ROOT / "runtime" / "file.c"
 
-            def source(operation, before_write="", action="output.writeByte(next) handle quit;"):
+            def source(operation, before_write="", action="output.writeByte(next) handle quit 1;"):
                 return f"""
 scope {{
-    let input = File::open("{source_file}") handle quit;
-    let output = File::{operation} handle quit;
+    let input = File::open("{source_file}") handle quit 1;
+    let output = File::{operation} handle quit 1;
     {before_write}
     let next = input.readByte();
     match getType(next) {{
         Byte {{ {action} }},
-        Null {{ fail(); }},
-        ReadError {{ fail(); }},
+        Null {{ quit 1; }},
+        ReadError {{ quit 1; }},
     }};
-}} handle quit;
+}} handle quit 1;
 """.encode()
 
             def compile_program(text, *runtime):
@@ -392,8 +405,8 @@ scope {{
 let before = output.readByte();
 match getType(before) {
     Byte { print(before); },
-    Null { fail(); },
-    ReadError { fail(); },
+    Null { quit 1; },
+    ReadError { quit 1; },
 };
 """
             append_read_write = source(f'openReadWrite("{destination}", {existence}, {append})', read_first)
@@ -405,12 +418,18 @@ match getType(before) {
                 source(f'open("{destination}")'),
                 source(f'openWrite("{destination}")', read_first),
                 source(f'openWrite("{destination}", {append}, {existence})'),
-                source(f'openWrite("{destination}")', action="output.writeByte(255) handle quit;"),
+                source(f'openWrite("{destination}")', action="output.writeByte(256) handle quit 1;"),
+                source(f'openWrite("{destination}")', action="let code: Integer32 = 255; output.writeByte(code) handle quit 1;"),
             ):
                 rejected = subprocess.run([compiler], input=unwritable, capture_output=True, check=False, timeout=30)
                 self.assertEqual(rejected.returncode, 1)
                 self.assertEqual(rejected.stdout, b"")
                 self.assertIn(b"error:", rejected.stderr)
+
+            compile_program(source(f'openWrite("{destination}")',
+                                   action="output.writeByte(255) handle quit 1;"), runtime_file)
+            self.assertEqual(self.run_checked(program), b"")
+            self.assertEqual(destination.read_bytes(), b"\xff")
 
             probe = directory / "write-error.c"
             probe.write_text("""
@@ -449,9 +468,9 @@ let copy = function(input: &Readable, output: &Writable): Null {{
     while true {{
         let next = input.readByte();
         match getType(next) {{
-            Byte {{ output.writeByte(next) handle quit; }},
+            Byte {{ output.writeByte(next) handle quit 1; }},
             Null {{ return null; }},
-            ReadError {{ fail(); }},
+            ReadError {{ quit 1; }},
         }};
     }}
 }};
@@ -461,18 +480,18 @@ scope {{
     copy(io::stdin(), output);
 }};
 scope {{
-    let input = File::open("{input_file}") handle quit;
-    let output = File::openReadWrite("{output_file}") handle quit;
+    let input = File::open("{input_file}") handle quit 1;
+    let output = File::openReadWrite("{output_file}") handle quit 1;
     copy(&input, &output);
-}} handle quit;
+}} handle quit 1;
 scope {{
-    let input = File::open("{input_file}") handle quit;
+    let input = File::open("{input_file}") handle quit 1;
     copy(&input, io::stderr());
-}} handle quit;
+}} handle quit 1;
 scope {{
-    let input = File::open("{input_file}") handle quit;
+    let input = File::open("{input_file}") handle quit 1;
     copy(&input, io::stdout());
-}} handle quit;
+}} handle quit 1;
 copy(io::stdin(), io::stdout());
 """.encode()
             runtime = ROOT / "runtime" / "file.c"
@@ -487,7 +506,7 @@ copy(io::stdin(), io::stdout());
                              (0, b"9\n" + standard_bytes + file_bytes, file_bytes))
             self.assertEqual(output_file.read_bytes(), file_bytes)
 
-            example = ROOT / "examples" / "core0_25.schepf"
+            example = ROOT / "examples" / "core0_25_1.schepf"
             ir.write_bytes(self.run_checked(compiler, input=example.read_bytes()))
             self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
             self.assertEqual(self.run_checked(program, input=standard_bytes), standard_bytes)
@@ -503,11 +522,11 @@ let next = io::stdin().readByte();
 match getType(next) {
     Byte {
         io::stdout().writeByte(next) handle (_: WriteError) {
-            io::stderr().writeByte(next) handle quit;
+            io::stderr().writeByte(next) handle quit 1;
         };
     },
-    Null { fail(); },
-    ReadError { fail(); },
+    Null { quit 1; },
+    ReadError { quit 1; },
 };
 """
             ir.write_bytes(self.run_checked(compiler, input=broken_pipe))
@@ -530,6 +549,50 @@ let relay = function(output: &Writable, byte: Byte): Null ! WriteError {
             self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
             self.assertEqual(self.run_checked(program), b"")
 
+    def test_quit_uses_byte_exit_status(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            ir = directory / "quit.ll"
+            program = directory / "quit"
+            for source, expected in (
+                (b"quit;", 0),
+                (b"quit 0;", 0),
+                (b"quit 1;", 1),
+                (b"quit 255;", 255),
+                (b"let status: Byte = 17; quit status;", 17),
+                (b"let end = function(status: Byte): Null { quit status; }; end(19);", 19),
+            ):
+                with self.subTest(source=source):
+                    ir.write_bytes(self.run_checked(compiler, input=source))
+                    self.link(ir, program)
+                    result = subprocess.run([program], capture_output=True, check=False, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (expected, b"", b""))
+
+            for source, diagnostic in (
+                (b"quit 256;", b"outside the Byte range"),
+                (b"let status: Integer32 = 1; quit status;", b"type mismatch"),
+                (b"fail();", b"unknown name"),
+            ):
+                with self.subTest(source=source):
+                    rejected = subprocess.run([compiler], input=source, capture_output=True, check=False, timeout=30)
+                    self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
+                    self.assertIn(diagnostic, rejected.stderr)
+
+            path = directory / "missing"
+            for status, expected in (("", 0), (" 1", 1)):
+                with self.subTest(handler_status=status):
+                    source = f"""
+scope {{
+    let file = File::open("{path}") handle quit{status};
+}} handle quit 1;
+""".encode()
+                    ir.write_bytes(self.run_checked(compiler, input=source))
+                    self.run_checked("clang", "-Wno-override-module", ir, ROOT / "runtime" / "file.c", "-o", program)
+                    result = subprocess.run([program], capture_output=True, check=False, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (expected, b"", b""))
+
     def test_read_byte_result(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -537,7 +600,17 @@ let relay = function(output: &Writable, byte: Byte): Null ! WriteError {
             self.link(ROOT / "bootstrap" / "schc.ll", compiler)
             ir = directory / "read.ll"
             program = directory / "read"
-            source = (ROOT / "examples" / "core0_23.schepf").read_bytes()
+            source = b"""
+let read = function(): (Integer32 | Null) ! ReadError {
+    return readByte();
+};
+let next: (Integer32 | Null) ! ReadError = read();
+match getType(next) {
+    Integer32 { print(next); },
+    Null { print(null); },
+    ReadError { quit 1; },
+};
+"""
             ir.write_bytes(self.run_checked(compiler, input=source))
             self.link(ir, program)
             self.assertEqual(self.run_checked(program, input=b"\xff"), b"255\n")

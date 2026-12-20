@@ -26,7 +26,6 @@ let TOKEN_LESS_EQUAL = compile 277;
 let TOKEN_GREATER_EQUAL = compile 278;
 let TOKEN_BUFFER_TYPE = compile 279;
 let TOKEN_WRITE_ERROR_BYTE = compile 280;
-let TOKEN_FAIL = compile 281;
 let TOKEN_EQUAL = compile 282;
 let TOKEN_NOT_EQUAL = compile 283;
 let TOKEN_BYTE_LITERAL = compile 284;
@@ -221,6 +220,7 @@ let ERROR_COMPILE_RESULT = compile 16;
 let ERROR_UNDECLARED_SCOPE_EXIT = compile 17;
 let ERROR_KEEP_CONTEXT = compile 18;
 let ERROR_KEEP_REQUIRES_VALUE = compile 19;
+let ERROR_BYTE_RANGE = compile 20;
 
 // Integer, input, and allocation limits.
 let MAX_SOURCE_LENGTH = compile 2147483643;
@@ -388,6 +388,7 @@ let diagnosticMessage = function(code: Integer32): Bytes {
     if code == ERROR_UNDECLARED_SCOPE_EXIT { return b"return type does not declare ScopeExit<CloseError>"; }
     if code == ERROR_KEEP_CONTEXT { return b"keep requires a numeric error handler"; }
     if code == ERROR_KEEP_REQUIRES_VALUE { return b"keep requires an existing value or a remaining error; use keep else"; }
+    if code == ERROR_BYTE_RANGE { return b"integer literal is outside the Byte range (0 to 255)"; }
     return b"compiler error";
 };
 
@@ -395,7 +396,7 @@ let reject = function(source: &GrowBuffer<Integer32>, offset: Integer32, code: I
     diagnosticHeader(&source, offset);
     diagnosticText(diagnosticMessage(code));
     writeErrorByte(b'\n');
-    fail();
+    quit 1;
 };
 
 let rejectExpected = function(source: &GrowBuffer<Integer32>, offset: Integer32, kind: Integer32): Integer32 {
@@ -414,7 +415,7 @@ let rejectExpected = function(source: &GrowBuffer<Integer32>, offset: Integer32,
         diagnosticText(description);
     }
     writeErrorByte(b'\n');
-    fail();
+    quit 1;
 };
 
 let rejectUnknownName = function(source: &GrowBuffer<Integer32>, token: Token): Integer32 {
@@ -427,7 +428,7 @@ let rejectUnknownName = function(source: &GrowBuffer<Integer32>, token: Token): 
         index = index + 1;
     }
     diagnosticText(b"'\n");
-    fail();
+    quit 1;
 };
 
 let isDigit = function(byte: Integer32): Boolean {
@@ -490,7 +491,6 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"writeByte") { return TOKEN_WRITE_BYTE; }
     if matchesBytes(&source, start, size, b"Buffer") { return TOKEN_BUFFER_TYPE; }
     if matchesBytes(&source, start, size, b"writeErrorByte") { return TOKEN_WRITE_ERROR_BYTE; }
-    if matchesBytes(&source, start, size, b"fail") { return TOKEN_FAIL; }
     if matchesBytes(&source, start, size, b"copyBytes") { return TOKEN_COPY_BYTES; }
     if matchesBytes(&source, start, size, b"record") { return TOKEN_RECORD; }
     if matchesBytes(&source, start, size, b"match") { return TOKEN_MATCH; }
@@ -902,9 +902,9 @@ let nodePart = function(mem: &Buffer,
             if part == 0 { return entry.left; }
             return entry.right;
         },
-        ClassNode { fail(); },
-        ClassFieldNode { fail(); },
-        MethodNode { fail(); },
+        ClassNode { quit 1; },
+        ClassFieldNode { quit 1; },
+        MethodNode { quit 1; },
     };
 };
 
@@ -954,7 +954,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 expect(&source, parser, &tokens, b')');
             } else {
                 let nameFlag = (kind == TOKEN_IDENTIFIER) || (TOKEN_PRINT <= kind && kind <= TOKEN_WRITE_BYTE)
-                    || (kind == TOKEN_WRITE_ERROR_BYTE) || (kind == TOKEN_FAIL) || (kind == TOKEN_COPY_BYTES) || (TOKEN_GROW_BUFFER <= kind && kind <= TOKEN_APPEND_BYTES);
+                    || (kind == TOKEN_WRITE_ERROR_BYTE) || (kind == TOKEN_COPY_BYTES) || (TOKEN_GROW_BUFFER <= kind && kind <= TOKEN_APPEND_BYTES);
                 if !(nameFlag || (kind == TOKEN_DECIMAL) || (kind == TOKEN_TRUE) || (kind == TOKEN_FALSE)
                         || (kind == TOKEN_BYTE_LITERAL) || isTextLiteral(kind) || kind == TOKEN_NULL) {
                     reject(&source, tokens[token].byteOffset, ERROR_SYNTAX);
@@ -1079,7 +1079,14 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     expect(&source, parser, &tokens, b')');
                 }
                 if accept(parser, &tokens, TOKEN_QUIT) > 0 {
-                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_HANDLE_QUIT, handler, left, errorName, causeName);
+                    let next = current(parser, &tokens);
+                    hold status: *Integer32 = 0;
+                    if next !== b';' && next !== b')' && next !== b']' && next !== b'}' && next !== b','
+                            && next !== TOKEN_HANDLE && next !== TOKEN_ELSE && next !== TOKEN_END {
+                        status = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT + 1, depth + 1);
+                    }
+                    let contract = addNode(&source, &mem, parser, &syntax, &tokens, NODE_HANDLER, parameter, status, errorName, causeName);
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_HANDLE_QUIT, handler, left, contract, 0);
                 } else {
                     if parameter == 0 { reject(&source, tokens[handler].byteOffset, ERROR_SYNTAX); }
                     let body = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_BLOCK, PRECEDENCE_ASSIGNMENT, depth + 1);
@@ -1422,8 +1429,12 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     }
     if kind == TOKEN_QUIT {
         advance(parser);
+        hold status: *Integer32 = 0;
+        if current(parser, &tokens) !== b';' {
+            status = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+        }
         expect(&source, parser, &tokens, b';');
-        return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_QUIT, token, 0, 0, 0);
+        return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_QUIT, token, status, 0, 0);
     }
     if kind == TOKEN_RETURN || kind == TOKEN_YIELD {
         advance(parser);
@@ -1759,13 +1770,13 @@ let classInterface = function(syntax: &Buffer<SyntaxNode>, owner: Integer32): In
 let methodInfo = function(syntax: &Buffer<SyntaxNode>, methodNode: Integer32): MethodNode {
     match getType(let info = syntax[nodeIndex(methodNode)]) {
         MethodNode { return info; },
-        EmptyNode { fail(); },
-        IfNode { fail(); },
-        WhileNode { fail(); },
-        CallNode { fail(); },
-        BinaryNode { fail(); },
-        ClassNode { fail(); },
-        ClassFieldNode { fail(); },
+        EmptyNode { quit 1; },
+        IfNode { quit 1; },
+        WhileNode { quit 1; },
+        CallNode { quit 1; },
+        BinaryNode { quit 1; },
+        ClassNode { quit 1; },
+        ClassFieldNode { quit 1; },
     };
 };
 
@@ -1886,6 +1897,13 @@ let fileOpeningAccess = function(source: &GrowBuffer<Integer32>, tokens: &GrowBu
     if matchesBytes(&source, name.byteOffset, name.byteLength, b"openWrite") { return FILE_ACCESS_WRITE; }
     if matchesBytes(&source, name.byteOffset, name.byteLength, b"openReadWrite") { return FILE_ACCESS_READ_WRITE; }
     return -1;
+};
+
+let emitQuit = function(output: &GrowBuffer<Integer32>, codegen: &*CodegenState, status: Integer32): Integer32 {
+    appendBytes(&output, if (*codegen).fileUsedFlag b"  call void @sch.file.quit(i32 " else b"  call void @exit(i32 ");
+    if status == 0 { emitByte(&output, b'0'); }
+    else { emitRegister(&output, status); }
+    return appendBytes(&output, b")\n  unreachable\n");
 };
 
 let isNumberResult = function(code: Integer32): Boolean {
@@ -2708,7 +2726,7 @@ let evalConvert = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         return evaluated(expected, address);
     }
     reject(&source, tokens[token].byteOffset, ERROR_TYPE);
-    fail();
+    quit 1;
 };
 
 let evalBoolean = function(flag: Boolean): EvaluatedValue {
@@ -2733,7 +2751,7 @@ let evalBinary = function(source: &GrowBuffer<Integer32>, kind: Integer32, left:
     if kind == TOKEN_LESS_EQUAL || kind == TOKEN_NOT_GREATER { return evalBoolean(left <= right); }
     if kind == TOKEN_GREATER_EQUAL || kind == TOKEN_NOT_LESS { return evalBoolean(left >= right); }
     reject(&source, offset, ERROR_TYPE);
-    fail();
+    quit 1;
 };
 
 let evalAnnotation = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
@@ -2823,7 +2841,7 @@ let evalBytesPosition = function(source: &GrowBuffer<Integer32>, tokens: &GrowBu
     }
     if wantLength { return count; }
     reject(&source, tokens[token].byteOffset, ERROR_VALUE_RANGE);
-    fail();
+    quit 1;
 };
 
 // Interpret the same parsed nodes used by the runtime emitter. Non-local exits
@@ -3147,7 +3165,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
     if kind == NODE_CALL {
         let name = tokens[token].kind;
         if name == TOKEN_READ_BYTE || name == TOKEN_PRINT || name == TOKEN_WRITE_BYTE
-                || name == TOKEN_WRITE_ERROR_BYTE || name == TOKEN_FAIL {
+                || name == TOKEN_WRITE_ERROR_BYTE {
             reject(&source, offset, ERROR_RUNTIME_DEPENDENCY);
         }
         if name == TOKEN_BUFFER || name == TOKEN_GROW_BUFFER {
@@ -3333,7 +3351,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         }
     }
     reject(&source, offset, ERROR_TYPE);
-    fail();
+    quit 1;
 };
 
 let evaluateCompile = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
@@ -3606,7 +3624,12 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 return emitted(textLiteralType(kind), id);
             }
             if kind == TOKEN_NULL { return emitted(TOKEN_NULL, emitConstant(&mem, &output, codegen, 0)); }
-            if (kind == TOKEN_DECIMAL) { return emitted(TOKEN_INTEGER32, emitConstant(&mem, &output, codegen, integerLiteral(&source, &tokens, token, false))); }
+            if kind == TOKEN_DECIMAL {
+                let value = integerLiteral(&source, &tokens, token, false);
+                if expected == TOKEN_BYTE && value > 255 { reject(&source, tokens[token].byteOffset, ERROR_BYTE_RANGE); }
+                let type = if expected == TOKEN_BYTE TOKEN_BYTE else TOKEN_INTEGER32;
+                return emitted(type, emitConstant(&mem, &output, codegen, value));
+            }
             if (kind == TOKEN_TRUE) || (kind == TOKEN_FALSE) {
                 if (kind == TOKEN_TRUE) { return emitted(TOKEN_BOOLEAN, emitConstant(&mem, &output, codegen, 1)); }
                 return emitted(TOKEN_BOOLEAN, emitConstant(&mem, &output, codegen, 0));
@@ -3780,8 +3803,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         }
         if category == NODE_HANDLE_QUIT || category == NODE_HANDLE_BLOCK {
             let blockHandler = category == NODE_HANDLE_BLOCK;
-            let errorName = if blockHandler mem[second + NODE_SECOND] else second;
-            let causeName = if blockHandler mem[second + NODE_THIRD] else mem[node + NODE_THIRD];
+            let errorName = mem[second + NODE_SECOND];
+            let causeName = mem[second + NODE_THIRD];
+            let handlerBody = mem[second + NODE_FIRST];
             let directScope = mem[first] == TOKEN_SCOPE;
             let openHandler = !directScope && (*codegen).fileInitializer == node;
             hold value: *EmittedValue = emitted(0, 0);
@@ -3908,7 +3932,14 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                         (*codegen).bindingEnd = bindingBase;
                         if handled.typeCode !== TYPE_NO_FLOW { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); }
                     } else {
-                        appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
+                        hold status: *Integer32 = 0;
+                        if handlerBody > 0 {
+                            let evaluatedStatus = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
+                                &flows, &assignments, &evalHeap, handlerBody, EMIT_VALUE, depth + 1, TOKEN_BYTE);
+                            requireType(&source, evaluatedStatus, TOKEN_BYTE, tokens[token].byteOffset);
+                            status = evaluatedStatus.registerId;
+                        }
+                        emitQuit(&output, codegen, status);
                     }
                     finishAssignmentJoin(&source, &mem, codegen, &tokens, &bindings, &flows, &assignments, node);
                     let recovered = finishFlow(&source, &mem, &output, codegen, &tokens, &flows, node, false, false);
@@ -3996,7 +4027,14 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     emitRegister(&output, errorValue);
                     appendBytes(&output, b")\n");
                 }
-                appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
+                hold status: *Integer32 = 0;
+                if handlerBody > 0 {
+                    let evaluatedStatus = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
+                        &flows, &assignments, &evalHeap, handlerBody, EMIT_VALUE, depth + 1, TOKEN_BYTE);
+                    requireType(&source, evaluatedStatus, TOKEN_BYTE, tokens[token].byteOffset);
+                    status = evaluatedStatus.registerId;
+                }
+                emitQuit(&output, codegen, status);
             }
             emitLabel(&mem, &output, codegen, resume);
             return value;
@@ -4095,7 +4133,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             return emitted(TYPE_WRITE_RESULT, result);
         }
         if (category == NODE_CALL || category == NODE_METHOD_CALL) {
-            if kind == TOKEN_BUFFER || kind == TOKEN_FAIL || kind == TOKEN_GROW_BUFFER { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
+            if kind == TOKEN_BUFFER || kind == TOKEN_GROW_BUFFER { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
             if kind == TOKEN_APPEND || kind == TOKEN_APPEND_BYTES {
                 if first == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
                 let secondArg = mem[first + NODE_NEXT];
@@ -4668,20 +4706,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 bindings[slot] = binding;
             }
         }
-        if (kind == NODE_EXPRESSION_STATEMENT) {
-            if (mem[first] == NODE_CALL) && (tokens[mem[first + NODE_TOKEN]].kind == TOKEN_FAIL) {
-                if nodePart(&mem, &syntax, first, 0) > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
-                if (*codegen).fileUsedFlag {
-                    appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
-                } else {
-                    appendBytes(&output, b"  call void @exit(i32 1)\n  unreachable\n");
-                }
-                falls = 0;
-            } else {
-                let result = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
-                if result.typeCode == TYPE_NO_FLOW { return result; }
-                if isBorrow(result.typeCode) { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
-            }
+        if kind == NODE_EXPRESSION_STATEMENT {
+            let result = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
+            if result.typeCode == TYPE_NO_FLOW { return result; }
+            if isBorrow(result.typeCode) { reject(&source, tokens[token].byteOffset, ERROR_TYPE); }
         }
         if kind == NODE_KEEP {
             let owner = (*codegen).keepOwner;
@@ -4729,8 +4757,16 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             falls = 0;
         }
         if kind == TOKEN_QUIT {
-            if !(*codegen).fileUsedFlag { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); }
-            appendBytes(&output, b"  call void @sch.file.quit()\n  unreachable\n");
+            hold status: *Integer32 = 0;
+            if first > 0 {
+                let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    first, EMIT_VALUE, depth + 1, TOKEN_BYTE);
+                if value.typeCode == TYPE_NO_FLOW { return value; }
+                requireType(&source, value, TOKEN_BYTE, tokens[token].byteOffset);
+                status = value.registerId;
+            }
+            emitGrowRelease(&mem, &output, codegen, (*codegen).functionMark);
+            emitQuit(&output, codegen, status);
             falls = 0;
         }
         if kind == TOKEN_YIELD {
@@ -5361,7 +5397,7 @@ let emitProgram = function(mem: &Buffer,
     if fileCursor < nodeEnd {
         (*codegen).fileUsedFlag = true;
         appendBytes(&output, b"declare i32 @sch_file_open_core_string(ptr, i32, i32, i32)\ndeclare i32 @sch_file_write_core_byte(i32, i32)\ndeclare ptr @sch_file_scope_mark()\ndeclare ptr @sch_file_scope_release(ptr)\ndeclare void @sch_file_free_failures(ptr)\ndeclare void @sch_file_retain_failures(ptr)\ndeclare i32 @sch_file_failure_count(ptr)\ndeclare i32 @sch_file_failure_code_at(ptr, i32)\n");
-        appendBytes(&output, b"define internal void @sch.file.quit() {\n  %failures = call ptr @sch_file_scope_release(ptr null)\n  call void @sch_file_free_failures(ptr %failures)\n  call void @exit(i32 1)\n  unreachable\n}\n");
+        appendBytes(&output, b"define internal void @sch.file.quit(i32 %status) {\n  %failures = call ptr @sch_file_scope_release(ptr null)\n  call void @sch_file_free_failures(ptr %failures)\n  call void @exit(i32 %status)\n  unreachable\n}\n");
     }
     emitTextConstants(&source, &output, &tokens);
     appendBytes(&output, b"@.fmt = private constant [4 x i8] c\"%d\\0A\\00\"\n");
@@ -5472,7 +5508,7 @@ let emitProgram = function(mem: &Buffer,
 let flushOutput = function(output: &GrowBuffer<Integer32>): Integer32 {
     hold index: *Integer32 = 0;
     while index < output.length {
-        if writeByte(output[index]) < 0 { fail(); }
+        if writeByte(output[index]) < 0 { quit 1; }
         index = index + 1;
     }
     return 0;
