@@ -250,6 +250,8 @@ let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
     if isEqual(byte, 124) && isEqual(next, 124) { return 276; }
     if isEqual(byte, 60) && isEqual(next, 61) { return 277; }
     if isEqual(byte, 62) && isEqual(next, 61) { return 278; }
+    if isEqual(byte, 61) && isEqual(next, 61) { return 282; }
+    if isEqual(byte, 33) && isEqual(next, 61) { return 283; }
     if (40 <= byte && byte <= 45)
         || (58 <= byte && byte <= 62) || isEqual(byte, 33)
         || isEqual(byte, 91) || isEqual(byte, 93) || isEqual(byte, 123) || isEqual(byte, 125) {
@@ -292,7 +294,7 @@ let tokenize = function(mem: Buffer): Integer32 {
                     kind = punctuation(byte, next);
                     if isEqual(kind, 0) { reject(start, 3); }
                     offset = offset + 1;
-                    if 275 <= kind && kind <= 278 { offset = offset + 1; }
+                    if (275 <= kind && kind <= 278) || (282 <= kind && kind <= 283) { offset = offset + 1; }
                 }
             }
         }
@@ -362,7 +364,8 @@ let precedence = function(kind: Integer32): Integer32 {
     if isEqual(kind, 61) { return 1; }
     if isEqual(kind, 276) { return 2; }
     if isEqual(kind, 275) { return 3; }
-    if isEqual(kind, 60) || isEqual(kind, 62) || isEqual(kind, 277) || isEqual(kind, 278) { return 4; }
+    if isEqual(kind, 60) || isEqual(kind, 62) || isEqual(kind, 277) || isEqual(kind, 278)
+        || isEqual(kind, 282) || isEqual(kind, 283) { return 4; }
     if isEqual(kind, 43) || isEqual(kind, 45) { return 5; }
     if isEqual(kind, 42) { return 6; }
     return 0;
@@ -1093,6 +1096,20 @@ let emitExpression = function(mem: Buffer, node: Integer32, depth: Integer32): I
     requireType(mem, second, 269);
     let id = startInstruction(mem);
     if isEqual(precedence(kind), 4) {
+        if isEqual(kind, 282) {
+            // LLVM: 'icmp eq i32 '
+            emitText(mem, 105, 99, 109);
+            emitText(mem, 112, 32, 101);
+            emitText(mem, 113, 32, 105);
+            emitText(mem, 51, 50, 32);
+        }
+        if isEqual(kind, 283) {
+            // LLVM: 'icmp ne i32 '
+            emitText(mem, 105, 99, 109);
+            emitText(mem, 112, 32, 110);
+            emitText(mem, 101, 32, 105);
+            emitText(mem, 51, 50, 32);
+        }
         if isEqual(kind, 60) {
             // LLVM: 'icmp slt i32 '
             emitText(mem, 105, 99, 109);
