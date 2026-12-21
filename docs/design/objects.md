@@ -357,7 +357,37 @@ connect("localhost", 30);
 
 이름 있는 인수는 선언된 매개변수에 대응한다. 선언에 없는 이름 있는 인수를 가변 인수로 모으는 `kwargs` 기능은 두지 않는다 (명세 검토 대화).
 
+명시된 이름 있는 인수의 표현식은 호출의 인수 값을 구성할 때 호출에 적힌
+순서대로 평가한다. 매개변수 선언 순서에 맞게 이름을 대응시키더라도
+명시 인수 사이의 평가 순서는 바꾸지 않는다.
+[확정 근거](source-review.md#이름-있는-인수의-평가-순서)
+
+```text
+let mark = function(n: Integer): Integer {
+    print(n);
+    return n;
+};
+
+let f = function(a: Integer ?= mark(1), b: Integer ?= mark(2)): Integer {
+    return a + b;
+};
+
+f(b: mark(4), a: mark(8));  // 4, 8을 각각 출력하고 12를 반환
+```
+
+이 호출에서는 두 인수를 모두 명시했으므로 기본값 식은 평가하지 않는다.
+
 ## 매개변수 기본값
+
+기본값을 선언하지 않은 고정 매개변수는 기본값을 선언한 고정 매개변수보다
+앞에 둔다. 첫 `=` 또는 `?=` 기본값 매개변수 뒤에 기본값이 없는 고정
+매개변수가 나오는 선언은 허용하지 않는다.
+[확정 근거](source-review.md#기본값이-있는-매개변수의-선언-순서)
+
+```text
+let valid = function(a: Integer, b: Integer = 1, c: Integer ?= 2) {};
+let invalid = function(a: Integer ?= 1, b: Integer) {};  // 컴파일 오류
+```
 
 매개변수는 `x: Integer = 0`처럼 기본값을 선언할 수 있다. 일반 기본값 표현식은 함수 선언이 실행될 때 한 번 평가한다. 이후 같은 함수에서 인수를 생략하면 그렇게 정해진 기본값을 사용한다. [타입 기본값](memory.md#타입-기본값)과는 별개의 규칙이다 (명세 검토 대화).
 
@@ -377,17 +407,83 @@ let nullable = function(id: Integer | Null ?= nextId()) { print(id); };
 nullable(id: null);  // null을 전달하며 nextId()를 실행하지 않음
 ```
 
-`?=` 기본값 표현식은 같은 호출에서 이미 값이 정해진 앞쪽 매개변수를 읽을 수 있다. 선언상 뒤쪽 매개변수는 호출자가 그 인수를 명시했어도 읽을 수 없다. 평가할 기본값 표현식이 여러 개면 매개변수 선언 순서대로 왼쪽에서 오른쪽으로 평가한다. 이 순서는 `...args` 뒤의 매개변수에도 적용되며, 위치 인수를 오른쪽부터 배정하는 규칙과는 별개다 (명세 검토 대화).
+매개변수 이름은 함수 본문의 스코프에 속한다. `?=` 기본값 표현식은
+본문에 들어가기 전에 평가되고 그 매개변수 바인딩을 볼 수 없다. 따라서
+같은 함수의 다른 매개변수는 선언 순서나 해당 호출에서 값을 명시했는지와
+무관하게 참조할 수 없다.
+평가할 기본값 표현식이 여러 개면 매개변수 선언 순서대로 왼쪽에서 오른쪽으로
+평가한다. 이 순서는 `...args` 뒤의 매개변수에도 적용된다.
+[확정 근거](source-review.md#동적-기본값에서-동료-매개변수-참조)
 
 ```text
-let connect = function(host: String, port: Integer ?= defaultPortFor(host)) {
-    // ...
-};
+let invalid = function(a: Integer ?= b, b: Integer ?= a): Integer {
+    return a + b;
+};  // 컴파일 오류
 
-connect("localhost");  // host를 배정한 뒤 defaultPortFor(host)를 평가
+let alsoInvalid = function(a: Integer, b: Integer ?= a): Integer {
+    return a + b;
+};  // 컴파일 오류
 ```
 
-기본값 표현식의 결점에도 일반 결점 추적과 처리 의무가 적용된다. 컴파일러가 결점의 처리 또는 선언된 전파를 검사하며, 실제 결점에 대한 핸들러는 표현식을 평가하다 해당 결점이 발생했을 때 실행된다. `=`와 `?=`의 미처리 결점을 각각 어느 경계에서 전파하는지와 인수를 명시한 호출의 결점 타입은 미정이다.
+기본값 표현식의 결점에도 일반 결점 추적과 처리 의무가 적용된다. 컴파일러가 결점의 처리 또는 선언된 전파를 검사하며, 실제 결점에 대한 핸들러는 표현식을 평가하다 해당 결점이 발생했을 때 실행된다. `=` 기본값의 미처리 결점을 어느 경계에서 전파할지는 미정이다. `?=`의 전파는 아래 규칙을 따른다.
+
+#### 앞쪽 기본값과 뒤쪽 명시 인수의 평가
+
+호출할 함수와 인수 배정을 먼저 정한다. 앞쪽 매개변수의 `?=` 기본값은
+뒤쪽 매개변수의 명시 인수보다 먼저 평가한다.
+[결정 근거](source-review.md#앞쪽-기본값과-뒤쪽-명시-인수의-평가)
+
+```text
+let mark = function(n: Integer): Integer {
+    print(n);
+    return n;
+};
+
+let f = function(a: Integer ?= mark(1), b: Integer ?= 0): Integer {
+    return a + b;
+};
+
+f(b: mark(2));  // 1, 2를 각각 출력하고 3을 반환
+```
+
+명시 인수가 매개변수 선언 순서와 다르게 나열되고 그 사이에 기본값 평가도
+필요한 경우의 전체 평가 순서는 미정이다.
+
+#### 호출 시 기본값의 결점 선언
+
+매개변수에 선언한 결점은 함수 본문에서도 매개변수 타입의 일부다.
+인수를 생략해 `?=` 기본값 식을 평가하는 중에 처리하지 않은 결점이
+발생하면, 그 결점은 본문 실행에 앞서 호출의 결과로 전파된다.
+정상값을 명시적으로 전달하면 기본값 식을 평가하지 않는다.
+
+```text
+let selectPort = function(
+    port: Integer ! InvalidValueError ?= Integer.from(readLine())
+): Integer ! InvalidValueError {
+    return port;
+};
+
+let port: Integer ! InvalidValueError = selectPort();
+```
+
+본문에서 매개변수의 결점을 처리해 본문의 반환 타입을 `Integer`로
+선언할 수도 있다.
+
+```text
+let selectPort = function(
+    port: Integer ! InvalidValueError ?= Integer.from(readLine())
+): Integer {
+    return port handle (_: InvalidValueError) { yield 200; };
+};
+
+let explicit: Integer = selectPort(port: 8080);
+let omitted: Integer ! InvalidValueError = selectPort();
+```
+
+`explicit`에는 `8080`이 들어간다. `omitted`를 초기화할 때 입력이
+`oops`라면, 기본값 평가에서 발생한 결점이 본문 진입 전에 전파되므로
+본문의 핸들러는 실행되지 않는다.
+[결정 근거](source-review.md#호출-시-기본값의-결점-선언)
 
 다음 예에서는 동적 기본값을 만드는 변환 식에 핸들러를 붙인다. `port`를 생략하면 변환 결과가 정수일 때만 함수 본문으로 진행한다. 변환 오류가 나면 해당 핸들러가 실행된다 (명세 검토 대화).
 

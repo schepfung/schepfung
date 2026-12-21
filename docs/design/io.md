@@ -131,6 +131,21 @@ let ScopedResource = interface<E> {
 
 [사용자 결정](source-review.md#바이트-입출력-인터페이스)
 
+### 파일 열기 실패 원인
+
+파일 열기 연산이 경로의 부재로 실패하면 `OpenError`의 원인은 `Missing`이다.
+대상 파일이 없는 경우와 부모 디렉터리가 없는 경우에 같은 원인을 사용한다.
+예를 들어 `config/settings.schepf`를 읽기 전용으로 열 때 `config`는 있고
+`settings.schepf`가 없는 경우와 `config` 디렉터리가 없는 경우 모두
+`OpenError`의 원인이 `Missing`이다.
+[확정 근거](source-review.md#파일-열기-실패의-missing)
+
+## 미확정 제안
+
+디렉터리나 파일을 준비하는 연산이 필요해지면 `ensureDirectory`나 `touch` 같은
+함수를 검토할 수 있다. 함수 이름, 계약과 기존 원시 기능으로 표현할 수 있는 범위는
+후속 검토 사항이다. [제안 근거](source-review.md#파일-열기-실패의-missing)
+
 ## 미해결 문제
 
-결점 원인의 목록과 표현을 정해야 한다.
+`Missing` 외의 결점 원인 목록과 원인을 표현하고 읽는 방식은 미정이다.

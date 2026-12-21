@@ -270,6 +270,9 @@ let setReadyFlag = function(newReadyFlag: Boolean) {
 
 ## 연산자
 
+[`==`, `===`와 타입 값의 동등성 규칙](types.md#값과-타입의-동등성)은 자료형
+문서에서 다룬다.
+
 `A isnot B`는 `!(A is B)`와 같다. `is` 검사의 결과를 한 번 구한 뒤 논리 부정한다. [확정 근거](source-review.md#결점이-발생한-덧셈과-isnot)
 
 부정형 중위 연산은 대응하는 연산을 평가한 뒤 그 Boolean 결과를 논리 부정한다. 각 부정형의 우선순위와 결합 방향은 대응하는 연산과 같다. 기본 연산이 단락 평가를 하면 부정형도 같은 피연산자를 건너뛴다. [확정 근거](source-review.md#부정형-중위-표기-제안)
@@ -277,6 +280,7 @@ let setReadyFlag = function(newReadyFlag: Boolean) {
 | 부정형 | 대응하는 식 |
 | --- | --- |
 | `a !== b` | `!(a == b)` |
+| `a !=== b` | `!(a === b)` |
 | `a !&& b` | `!(a && b)` |
 | `a !\|\| b` | `!(a \|\| b)` |
 | `a !< b` | `!(a < b)` |

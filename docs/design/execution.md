@@ -28,6 +28,11 @@ let process = function(): Integer {
 
 ## 결점이 있는 결과에 대한 사후 처리
 
+`a`가 성공 타입 `A`의 값이고 `B`가 오류 타입이면, `let result: A ! B = a;`로
+결점 없이 초기화할 수 있다. `result`의 선언 타입은 `A ! B`이고, 담긴 결과는
+결점 없이 원래의 성공값 `a`를 가진다.
+[확정 근거](source-review.md#성공값을-결점-가능-타입에-담기)
+
 `T ! Error` 결과는 결점을 그 자리에서 처리하지 않고 같은 결점 타입의 변수에 저장할 수 있다. 이후 `result is InvalidValueError`처럼 오류 타입을 지정해 실제 결과가 그 오류 타입의 인스턴스인지 검사할 수 있다. 결점이 남은 결과를 성공 타입 `T`인 것으로 가정하는 연산은 허용하지 않는다 (§12, §26, 명세 검토 대화).
 
 함수 밖에서도 결점이 가능한 결과를 그대로 저장할 수 있다. 예를 들어 `parse()`의 반환 타입이 `Number ! Error`이면 `let parsed: Number ! Error = parse();`는 바깥 `handle` 없이 허용된다. 이후 `parsed + 1`처럼 성공값을 읽어 연산하는 곳에서 결점이 남아 있을 수 있으면, 적용 가능한 `handle`이 그 결점을 처리해야 한다. 처리할 핸들러가 없으면 그 읽기 시도가 컴파일 오류다. 타입 검사로 해당 경로에 결점이 남지 않음을 확인한 경우에는 성공값을 읽을 수 있다. [확정 근거](source-review.md#함수-밖에서의-결점-보관과-읽기)
@@ -165,6 +170,27 @@ let recovered = Integer.from(input()) handle {
 
 `handle quit`은 실패한 경로를 종료하므로 성공 타입에 `Null`을 추가하지 않는다.
 
+#### 한 줄 대체식 표기 제안
+
+기존 `handle`에서 결점 타입을 지정할지는 처리 대상의 범위를 정한다.
+그 선택과 별개로, 대체 값을 내는 블록을 한 줄 대체식으로 적는 방안이
+제안됐다. 아래의 한 줄 형태 두 가지는 후보 표기다.
+
+```text
+expression();
+expression() handle anotherExpression();
+expression() handle { yield anotherExpression(); };
+expression() handle (_: SomeError) anotherExpression();
+expression() handle (_: SomeError) { yield anotherExpression(); };
+```
+
+후보 표기에서 `handle anotherExpression()`은
+`handle { yield anotherExpression(); }`와 같은 대체 결과를 낸다.
+타입을 지정한 쌍에도 같은 대응을 적용한다. 대체식은 처리 대상 결점이
+발생했을 때만 평가한다. `handle { anotherExpression(); }`처럼
+`yield` 없이 끝나는 블록은 기존 규칙대로 `null`을 낸다.
+[제안 근거](source-review.md#한-줄-핸들러-대체식)
+
 ### 종료 상태
 
 `quit 식;`은 `Byte` 값을 종료 상태로 받는다. `quit;`은 종료 상태를 생략한
@@ -177,6 +203,65 @@ let recovered = Integer.from(input()) handle {
 주석으로도 숫자 리터럴의 기대 타입을 지정할 수 있다. 종료 상태 1이 필요하면
 `quit 1;`을 사용한다. Core 0.25.1에서 내장 `fail()`을 제거했다.
 [결정 근거](source-review.md#quit의-기본-종료-상태)
+
+### quit과 스코프 정리
+
+`quit`은 종료 상태 식을 먼저 평가한다. 이 식에 붙은 핸들러는 식의 결점을
+처리하고, 식에서 얻은 `Byte`를 종료 상태로 사용한다. 그 뒤 `quit`으로
+벗어나는 스코프의 자동 정리를 수행한다. 이 정리에서 발생한
+[`ScopeExit` 결점](io.md#자동-닫기-결점)은 `quit`에 붙은 핸들러로
+처리할 수 있다.
+
+```text
+scope {
+    let output = File::openWrite("report.bin") handle quit 1;
+    output.writeByte(65) handle quit 1;
+    quit 0 handle (_: ScopeExit<CloseError>) {
+        quit 1;
+    };
+};
+```
+
+파일 열기와 쓰기가 모두 성공한 경우, 닫기가 성공하면 종료 상태는 0이다.
+닫기가 실패하면 `quit`의 핸들러를 실행하고, 이 예제에서는 핸들러 안의
+`quit 1;`에 따라 상태 1로 종료한다. 핸들러가 끝까지 실행되면 별도의
+스코프 결과값 없이 원래 종료 상태로 종료를 계속한다.
+
+종료 상태 식과 `quit` 양쪽에 핸들러가 있는 예에서
+`quit expression() handle H1 handle H2;`는 먼저 `expression() handle H1`을
+평가해 종료 상태를 얻고, 정리 결점을 `H2`에서 처리한다는 의미를 보여 준다.
+`H1`과 `H2`는 핸들러의 자리표시자다.
+[확정 근거](source-review.md#quit의-스코프-정리와-핸들러)
+
+타입을 생략한 단일 `handle`은 종료 상태 식과 스코프 정리 양쪽에서 발생할 수
+있는 결점을 받는다. 예를 들어 `exitCode()`가 `Byte ! StatusError`를
+반환하고 파일을 닫는 스코프에서 `ScopeExit<CloseError>`가 발생할 수
+있다면, 다음 핸들러가 다루는 결과 타입은
+`Byte ! StatusError, ScopeExit<CloseError>`다.
+
+```text
+quit exitCode() handle {
+    // StatusError와 ScopeExit<CloseError>를 처리할 수 있다.
+};
+```
+
+이 타입은 핸들러가 받을 수 있는 결점의 범위를 나타낸다.
+[확정 근거](source-review.md#타입을-생략한-quit-핸들러)
+
+상태 식이 성공값 없이 결점만 반환하고 핸들러가 원래의 `quit`을 계속하는
+경로에서는, 핸들러가 대체 종료 상태인 `Byte`를 제공해야 한다.
+
+```text
+quit exitCode() handle (_: StatusError) {
+    yield 1;
+};
+```
+
+`exitCode()`가 `StatusError`만 반환하면 `yield 1;`이 상태 1을 제공한다.
+이 경로에서 상태를 제공하지 않고 핸들러 끝에 도달하면 컴파일 오류다.
+핸들러 안에서 새 `quit`을 실행해 제어를 종료하는 경로에는 원래 `quit`의
+상태를 제공할 의무가 없다.
+[확정 근거](source-review.md#상태-식에-성공값이-없는-경우)
 
 ### 기존 결과를 유지하는 핸들러
 
@@ -413,4 +498,9 @@ let outer = scope recovery {
 ## 미해결 문제
 
 - `exit`와 `handle pass`의 문법과 타입, `quit`의 종료 단위.
+- 종료 상태가 이미 있는 정리 결점 경로까지 포함해 `quit` 핸들러의 결과를
+  일반적인 `Byte` 계약으로 표현할 수 있는지는 미정이다. 정리 결점만 처리한
+  핸들러가 값 없이 끝나면 기존 상태로 종료를 계속한다.
+- 타입을 명시한 단일 `handle`의 소속을 판정하는 일반 규칙, 여러 스코프의
+  정리 결점을 종료 핸들러에 전달하는 단위, 처리되지 않은 종료 정리 결점의 동작.
 - 전용 `try/catch`는 선호하지 않았지만 모든 처리 문법의 구체적 경계는 남았다 (§12–14).
