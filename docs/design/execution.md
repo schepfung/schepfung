@@ -52,7 +52,7 @@ print("입력 처리 결과를 확인합니다.");
 if result is InvalidValueError {
     print("정수를 입력해야 합니다.");
     quit;
-}
+};
 
 print(result);  // 이 경로에서 result의 타입은 Integer
 ```
@@ -66,12 +66,12 @@ let response: Response ! NotConnectedError, InvalidValueError = send(message);
 
 if response is NotConnectedError {
     quit;
-}
+};
 
 // 여기서 response의 타입은 Response ! InvalidValueError.
 if response is InvalidValueError {
     quit;
-}
+};
 
 print(response);  // 이 경로에서 response의 타입은 Response
 ```
@@ -83,7 +83,7 @@ let response: Response ! NotConnectedError = send(message);
 
 if response is NotConnectedError {
     print(response);  // 이 경로에서 response는 NotConnectedError
-}
+};
 ```
 
 위 분기에서 `NotConnectedError`가 `Stringifiable`을 구현하면 오류 객체 자체를 `print`에 전달할 수 있다. 성공 타입과 남은 모든 오류 타입이 `Stringifiable`을 구현한다면, 분기 없이 결점 있는 결과를 `print`에 바로 전달할 수도 있다. 출력되는 것은 실제로 저장된 성공값 또는 오류 객체다. 출력 이후에도 저장된 값과 결점 타입은 유지된다 (명세 검토 대화).

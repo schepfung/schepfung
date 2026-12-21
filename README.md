@@ -20,28 +20,28 @@
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
 
-## Schepfung Core 0.25.1
+## Schepfung Core 0.25.2
 
 Core는 공개 배포 버전과 독립적으로 부트스트랩 컴파일러의 기능 구현 단계를 기록하는 버전이다.
 각 `core-0.x` 태그는 해당 단계에서 구현하고 검증한 기능 범위를 가리킨다.
 
-Core 0.25.1에서 `quit;`은 상태 0으로, `quit 1;`은 상태 1로 종료한다.
-[Core 0.25.1 예제](examples/core0_25_1.schepf)는 표준 입력을 표준 출력에 복사하고
-`quit;`으로 끝낸다. 읽기나 쓰기가 실패하면 `quit 1;`으로 종료한다.
+모든 문장은 표현식을 평가하고 결과를 버리는 세미콜론으로 끝난다. 블록형
+`if`와 `while`도 같은 규칙을 따른다. [Core 0.25.2 예제](examples/core0_25_2.schepf)는
+표준 입력을 표준 출력에 복사한다. 정상 종료 상태는 0이고 읽기 또는 쓰기 실패 시 상태는 1이다.
 
 64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
 `build/schc`가 있으면 재사용하고, 없으면 저장소의 LLVM IR에서 컴파일러를 임시로 빌드한다.
 스크립트는 POSIX 파일 런타임을 링크하고, 프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
 
 ```sh
-printf 'Hello, Schepfung!\n' | ./scripts/run.sh examples/core0_25_1.schepf
+printf 'Hello, Schepfung!\n' | ./scripts/run.sh examples/core0_25_2.schepf
 ```
 
 실행 파일 없이 LLVM IR을 저장하려면 [emit-llvm.sh](scripts/emit-llvm.sh)를 사용한다.
 스크립트는 Clang의 `-O3`를 적용한 LLVM IR을 표준 출력에 쓴다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_25_1.schepf > example.ll
+./scripts/emit-llvm.sh examples/core0_25_2.schepf > example.ll
 ```
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
@@ -51,7 +51,7 @@ printf 'Hello, Schepfung!\n' | ./scripts/run.sh examples/core0_25_1.schepf
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll -o build/schc &&
-./scripts/emit-llvm.sh examples/core0_25_1.schepf > build/example.ll &&
+./scripts/emit-llvm.sh examples/core0_25_2.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll runtime/file.c -o build/example &&
 printf 'Hello, Schepfung!\n' | build/example
 ```
@@ -63,11 +63,11 @@ Hello, Schepfung!
 컴파일 오류는 표준 오류에 표시한다. 다음 명령은 세미콜론이 빠진 위치를 보여 준다.
 
 ```sh
-printf 'print(1)\n' | build/schc
+printf 'if true { print(1); }\n' | build/schc
 ```
 
 ```text
-1:9: error: expected ';'
+1:22: error: expected ';'
 ```
 
 부트스트랩의 기본 출력 위치인 `build/`는 Git 추적에서 제외한다. 컴파일러는
@@ -86,6 +86,6 @@ printf 'print(1)\n' | build/schc
 python3 -B -m unittest discover -s tests -v
 ```
 
-테스트는 이전 버전 예제와 현재 기능의 실행 결과를 검증한다. 옛 바이트 읽기 규칙이나 `!=`를 쓰는 Core 0.6, 0.7 및 0.20 예제는 Core 0.22로 실행한다. Core 0.10 및 0.14의 `match` 예제는
+테스트는 이전 버전 예제와 현재 기능의 실행 결과를 검증한다. 이전 문장 종결 규칙을 쓰는 예제는 해당 구문을 지원하는 컴파일러로 실행한다. 옛 바이트 읽기 규칙이나 `!=`를 쓰는 Core 0.6, 0.7 및 0.20 예제는 Core 0.22로 실행한다. Core 0.10 및 0.14의 `match` 예제는
 Core 0.14로, 이전 `hold` 표기를 쓰는 Core 0.15 및 0.16 예제는 Core 0.16으로 실행한다.
 현재 컴파일러가 해당 이전 구문을 거부하는지도 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.

@@ -1,7 +1,13 @@
 # Schepfung Core 기능 명세
 
 부트스트랩 컴파일러에서 사용할 수 있는 기능을 주제별로 정리한다. 소스 확장자는 `.schepf`다.
-전체 언어 설계는 [설계 문서](../design/types.md)에서 다룬다.
+전체 언어 설계는 [설계 문서](../design/types.md)에서 다룬다. 이 문서에 연결된 과거 버전
+예제는 해당 버전의 구문을 지원하는 컴파일러로 실행할 수 있다.
+
+## 문장 종결
+
+Core 0.25.2는 [문장과 세미콜론 규칙](../design/syntax.md#값을-내는-스코프의-세미콜론)을
+적용한다. [실행 예제](../../examples/core0_25_2.schepf)
 
 ## 컴파일러 진단
 
@@ -22,9 +28,9 @@
 
 ## 값 스코프와 조건식
 
-[`scope`와 `if` 분기 규칙](../design/syntax.md#if-표현식)에 따라 실행한다. `scope`는 `yield`로 종료하거나 끝까지 실행해 `null`을 낸다. Core 0.24에서 값을 받는 `if`는 `else`가 필요하며 선택한 분기만 평가한다. 분기 안의 `yield`는 가장 가까운 값 스코프를 종료한다. 이후 표준에서 정한 `else` 생략 동작은 [설계 문서](../design/syntax.md#if-표현식)를 참조한다.
+[`scope`와 `if` 분기 규칙](../design/syntax.md#if-표현식)에 따라 실행한다. `scope`는 `yield`로 종료하거나 끝까지 실행해 `null`을 낸다. `if`는 선택한 분기만 평가한다. 분기 안의 `yield`는 가장 가까운 값 스코프를 종료한다.
 
-`if`, `match`, `scope`는 함수 인수, 연산 피연산자, 변수 초기식, `return`·`yield`의 결과식으로 쓸 수 있다. 이들 표현식을 포함하는 문장은 바깥 문장의 종결 규칙을 따른다. [세미콜론 규칙](../design/syntax.md#값을-내는-스코프의-세미콜론)
+`if`, `match`, `scope`, `while`은 함수 인수, 연산 피연산자, 변수 초기식, `return`·`yield`의 결과식으로 쓸 수 있다. 이들 표현식을 포함하는 문장은 바깥 문장의 종결 규칙을 따른다. [세미콜론 규칙](../design/syntax.md#값을-내는-스코프의-세미콜론)
 
 ```schepfung
 let readyFlag = true;
@@ -68,7 +74,7 @@ print(10 + (scope { yield 2; }));
 
 | 호출 | 동작과 결과 |
 | --- | --- |
-| `print(value)` | 문장으로 사용한다. `Integer32`, `Boolean` 또는 `null`을 표준 출력에 줄바꿈과 함께 쓴다. |
+| `print(value)` | `Integer32`, `Boolean` 또는 `null`을 표준 출력에 줄바꿈과 함께 쓰고 `null`을 반환한다. |
 | `buffer(N)` | 각 칸이 0인 `Buffer`를 만든다. |
 | `buffer<T>(N)` | `T`가 레코드일 때 `Buffer<T>`를 만든다. 각 행의 정수 필드는 0, 불리언 필드는 `false`로 초기화된다. |
 | `buffer<T>(N, initial)` | `T`가 레코드 합집합일 때 `Buffer<T>`를 만든다. 초기값을 한 번 평가하고 모든 행에 복사한다. |
@@ -83,7 +89,7 @@ print(10 + (scope { yield 2; }));
 
 ## 스칼라 연산과 제어 흐름
 
-Core 0.24에서는 문장형 `if`의 블록을 `else if`로 연결할 수 있다. 앞 조건이 거짓일 때만 다음 조건을 평가한다. [실행 예제](../../examples/core0_24.schepf)
+`if`의 분기를 `else if`로 연결하면 앞 조건이 거짓일 때만 다음 조건을 평가한다.
 
 - `Integer32`는 부호 있는 32비트 정수다. `+`, `-`, `*`의 결과는 32비트 범위에서
   순환한다. `<`, `<=`, `>`, `>=`는 부호 있는 비교이며 결과는 `Boolean`이다.
@@ -96,8 +102,9 @@ Core 0.24에서는 문장형 `if`의 블록을 `else if`로 연결할 수 있다
   선언한다. 스칼라, 바이트열, 레코드, 레코드 합집합과 버퍼는 값 인수로 전달한다.
   함수는 `Integer32`, `Boolean`, 레코드, 레코드 합집합, `Bytes`를 값으로 반환할 수 있다.
   [함수 인수의 복사와 빌리기](#함수-인수의-복사와-빌리기) · [함수의 값 반환](#함수의-값-반환)
-- 문장형 `if`·`else`와 `while`은 `Boolean` 조건을 받는다. 값 없는 `break;`와
+- `if`와 `while`은 `Boolean` 조건을 받는다. 값 없는 `break;`와
   `continue;`는 가장 가까운 반복문을 종료하거나 그 반복문의 조건 검사로 돌아간다.
+  `for`와 값을 전달하는 `break 식`은 [언어 설계](../design/syntax.md#값을-내는-반복문)에 정의되어 있다.
 
 ## 정수 버퍼와 바이트 입출력
 
@@ -367,7 +374,7 @@ let Empty = record { reserved: Integer32; };
 let Result = Number | Empty;
 
 let lookup = function(foundFlag: Boolean): Result {
-    if foundFlag { return Number { value: 42 }; }
+    if foundFlag { return Number { value: 42 }; };
     return Empty { reserved: 0 };
 };
 
@@ -484,7 +491,7 @@ result handle (error: ScopeExit<CloseError>) {
     while index < error.errors.length {
         print(error.errors[index].code);
         index = index + 1;
-    }
+    };
 };
 ```
 
@@ -589,7 +596,7 @@ let copy = function(input: &Readable, output: &Writable): Null {
             Null { return null; },
             ReadError { quit 1; },
         };
-    }
+    };
 };
 
 copy(io::stdin(), io::stdout());

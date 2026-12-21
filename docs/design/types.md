@@ -151,7 +151,7 @@ assert positive is Count handle quit;
 if readFlag() {
     flag = false handle quit;
     quit;
-}
+};
 
 let count: Count = positive;
 ```

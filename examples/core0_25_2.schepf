@@ -1,0 +1,13 @@
+let copy = function(input: &Readable, output: &Writable): Null {
+    while true {
+        let next = input.readByte();
+        match getType(next) {
+            Byte { output.writeByte(next) handle quit 1; },
+            Null { return null; },
+            ReadError { quit 1; },
+        };
+    };
+};
+
+copy(io::stdin(), io::stdout());
+quit;

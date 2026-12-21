@@ -472,7 +472,7 @@ let copy = function(input: &Readable, output: &Writable): Null {{
             Null {{ return null; }},
             ReadError {{ quit 1; }},
         }};
-    }}
+    }};
 }};
 print(9);
 scope {{
@@ -506,7 +506,7 @@ copy(io::stdin(), io::stdout());
                              (0, b"9\n" + standard_bytes + file_bytes, file_bytes))
             self.assertEqual(output_file.read_bytes(), file_bytes)
 
-            example = ROOT / "examples" / "core0_25_1.schepf"
+            example = ROOT / "examples" / "core0_25_2.schepf"
             ir.write_bytes(self.run_checked(compiler, input=example.read_bytes()))
             self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
             self.assertEqual(self.run_checked(program, input=standard_bytes), standard_bytes)
@@ -644,8 +644,20 @@ match getType(next) {
             self.link(ROOT / "bootstrap" / "schc.ll", compiler)
             ir = directory / "operators.ll"
             program = directory / "operators"
-            source = (ROOT / "examples" / "core0_24.schepf").read_bytes()
-            source += b"""
+            source = b"""
+                let describe = function(value: Integer32): Integer32 {
+                    if value !> 0 {
+                        return 0;
+                    } else if value !>= 10 {
+                        return 1;
+                    } else {
+                        return 2;
+                    };
+                };
+                print(describe(-1));
+                print(describe(5));
+                print(describe(10));
+                print(compile true !== false);
                 let check = function(): Boolean { print(99); return false; };
                 print(false !&& check());
                 print(true !|| check());
@@ -678,6 +690,89 @@ match getType(next) {
                     self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
                     self.assertIn(b"invalid character", rejected.stderr)
 
+    def test_statement_termination_and_discard(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link(ROOT / "bootstrap" / "schc.ll", compiler)
+            source = b"""
+                hold counter = 0;
+                let bump = function(value: Integer32): Integer32 {
+                    print(value);
+                    return value;
+                };
+                2 + bump(1);
+                let cells = buffer(1);
+                &cells;
+                let result = (let added: Integer32 = if true 2 else 0);
+                print(result + added);
+                if false {
+                    bump(99);
+                } else if true {
+                    scope {
+                        if true { counter = counter + 1; };
+                        yield 7;
+                    };
+                } else {
+                    bump(98);
+                };
+                print(while counter < 4 {
+                    counter = counter + 1;
+                    if counter == 2 { continue; };
+                    if counter == 3 { break; };
+                });
+                print(counter);
+                let value = readByte();
+                match getType(value) {
+                    Integer32 { bump(value); },
+                    Null { bump(0); },
+                    ReadError { quit 1; },
+                };
+                print(if true { bump(5); } else { bump(6); });
+                print(if false 9);
+                print(compile (let folded = 6) + folded);
+                print(compile while false {});
+                print(compile scope {
+                    let flag = true;
+                    while (let flag = false) {};
+                    yield flag;
+                });
+            """
+            ir = directory / "statements.ll"
+            ir.write_bytes(self.run_checked(compiler, input=source))
+            program = directory / "statements"
+            self.link(ir, program)
+            self.assertEqual(
+                self.run_checked(program, input=b"A"),
+                b"1\n4\nnull\n3\n65\n5\nnull\nnull\n12\nnull\ntrue\n",
+            )
+
+            for invalid in (
+                b"1 + 2",
+                b"let x = 1",
+                b"let x: *Integer32",
+                b"if true { print(1); }",
+                b"if true {} else {}",
+                b"if false {} else if false {} else {}",
+                b"if true { if false {} };",
+                b"while false {}",
+                b"while true { break };",
+                b"while true { continue };",
+                b"scope { yield 1 };",
+                b"let f = function(): Null { return null };",
+                b"scope {}",
+                b"let x = readByte(); match getType(x) { Integer32 {}, Null {}, ReadError {}, }",
+                b"quit",
+                b"if true {}; else {};",
+            ):
+                with self.subTest(source=invalid):
+                    rejected = subprocess.run(
+                        [compiler], input=invalid, capture_output=True, timeout=30, check=False,
+                    )
+                    self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
+                    if b"; else" not in invalid:
+                        self.assertRegex(rejected.stderr, rb"^1:[1-9][0-9]*: error: expected ';'\n$")
+
     def test_self_hosting_and_core_examples(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -689,6 +784,11 @@ match getType(next) {
             previous_ir.write_bytes(self.run_checked("git", "show", "core-0.22:bootstrap/schc.ll"))
             previous_compiler = directory / "schc-core0_22"
             self.link(previous_ir, previous_compiler)
+
+            pre_semicolon_ir = directory / "core0_25_1.ll"
+            pre_semicolon_ir.write_bytes(self.run_checked("git", "show", "core-0.25.1:bootstrap/schc.ll"))
+            pre_semicolon_compiler = directory / "schc-core0_25_1"
+            self.link(pre_semicolon_ir, pre_semicolon_compiler)
 
             driver_root = directory / "driver"
             driver_scripts = driver_root / "scripts"
@@ -737,35 +837,36 @@ match getType(next) {
                 ("core0_20", b"", b"65\n64\nfalse\n"),
                 ("core0_21", b"", b"5\n0\n2\n1\n1\n3\n"),
                 ("core0_22", b"", b"20\n21\n20\n42\n14\n"),
+                ("core0_24", b"", b"0\n1\n2\ntrue\n"),
             )
+            historical_failures = {
+                "core0_10": rb"expected 'getType'",
+                "core0_14": rb"expected ';'",
+                "core0_15": rb"expected ';'",
+                "core0_16": rb"hold requires a mutable type annotation[^\n]*",
+            }
             for example, data, expected in examples:
                 with self.subTest(example=example):
                     example_ir = directory / "example.ll"
                     executable = directory / "example"
-                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20", "core0_21", "core0_22"} else "sch"
+                    extension = "schepf" if example in {"core0_15", "core0_16", "core0_17", "core0_19", "core0_20", "core0_21", "core0_22", "core0_24"} else "sch"
                     program = (ROOT / "examples" / f"{example}.{extension}").read_bytes()
-                    compiler = compiler_two
+                    compiler = pre_semicolon_compiler
                     if example in {"core0_6", "core0_7", "core0_20"}:
                         compiler = previous_compiler
                     if example in {"core0_5", "core0_8", "core0_9"}:
                         # The historical examples use the original implicit buffer borrowing rule.
                         compiler = directory / "schc-borrow-bridge"
-                    if example in {"core0_10", "core0_14"}:
+                    if example in historical_failures:
                         rejected = subprocess.run(
                             [compiler_two], input=program, capture_output=True, timeout=30, check=False,
                         )
-                        self.assertEqual(rejected.returncode, 1)
-                        self.assertEqual(rejected.stdout, b"")
-                        self.assertRegex(rejected.stderr, rb"^\d+:\d+: error: expected 'getType'\n$")
-                        compiler = directory / "schc-core0_14"
-                    if example in {"core0_15", "core0_16"}:
-                        rejected = subprocess.run(
-                            [compiler_two], input=program, capture_output=True, timeout=30, check=False,
+                        self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
+                        self.assertRegex(
+                            rejected.stderr, rb"^\d+:\d+: error: " + historical_failures[example] + rb"\n$",
                         )
-                        self.assertEqual(rejected.returncode, 1)
-                        self.assertEqual(rejected.stdout, b"")
-                        self.assertRegex(rejected.stderr, rb"^\d+:\d+: error: hold requires a mutable type annotation")
-                        compiler = directory / "schc-core0_16"
+                        version = "0_14" if example in {"core0_10", "core0_14"} else "0_16"
+                        compiler = directory / f"schc-core{version}"
                     example_ir.write_bytes(self.run_checked(compiler, input=program))
                     self.link(example_ir, executable)
                     self.assertEqual(self.run_checked(executable, input=data), expected)
@@ -845,7 +946,7 @@ match getType(next) {
                 while index < 6 {
                     writeByte(cells[index]);
                     index = index + 1;
-                }
+                };
                 print(-2147483648 / -1);
                 print(-2147483648 % -1);
                 print(20 / 3 % 4);
@@ -869,7 +970,7 @@ match getType(next) {
                  b"", 1),
                 (b"let rows = buffer<Entry>(1); let index: *Integer32 = 0; "
                  b"while index < 2 { let local = buffer<Entry>(1); print(local[0].count); "
-                 b"local[0] = Entry { count: 7, readyFlag: false }; index = index + 1; }",
+                 b"local[0] = Entry { count: 7, readyFlag: false }; index = index + 1; };",
                  b"0\n0\n", 0),
             )
             for body, output, status in record_cases:
@@ -947,7 +1048,7 @@ match getType(next) {
                     print(value.count);
                     print(value.readyFlag = false);
                     index = index + 1;
-                }
+                };
             """
             mutable_ir = directory / "mutable_record.ll"
             mutable_ir.write_bytes(self.run_checked(compiler_two, input=mutable_record))
@@ -971,7 +1072,7 @@ match getType(next) {
                 while iteration < 100 {
                     read(cells, 0);
                     iteration = iteration + 1;
-                }
+                };
             """
             copy_ir = directory / "copy_order.ll"
             copy_ir.write_bytes(self.run_checked(compiler_two, input=copy_order))
@@ -1003,9 +1104,9 @@ match getType(next) {
                     let local = growBuffer<Integer32>();
                     append(&local, index);
                     index = index + 1;
-                    if index < 1000 { continue; }
+                    if index < 1000 { continue; };
                     break;
-                }
+                };
                 print(index);
             """
             grow_ir = directory / "grow.ll"
@@ -1072,7 +1173,7 @@ match getType(next) {
                     return saved;
                 };
                 let choose = function(count: Integer32): Result {
-                    if count > 0 { return choose(count - 1); }
+                    if count > 0 { return choose(count - 1); };
                     let result: Result = Value { count: 17 };
                     return result;
                 };
@@ -1113,7 +1214,7 @@ match getType(next) {
                                 let scratch = growBuffer<Integer32>();
                                 append(&scratch, next);
                                 yield scratch[0];
-                            }
+                            };
                             yield next + 1;
                         },
                     };
@@ -1143,7 +1244,7 @@ match getType(next) {
                 print(select(false, false));
                 let show = function(flag: Boolean): Integer32 {
                     let value = scope {
-                        if flag { yield -3; }
+                        if flag { yield -3; };
                     };
                     print(value);
                     return 0;
@@ -1157,7 +1258,7 @@ match getType(next) {
                 print(value);
                 while true {
                     scope { break; };
-                }
+                };
                 scope { yield 10; };
                 if true 11 else 12;
                 print(null);
@@ -1196,7 +1297,7 @@ match getType(next) {
                 let Item = record { value: Integer32; };
                 let Row = Empty | Item;
                 let sum = compile function(count: Integer32): Integer32 {
-                    if count == 0 { return 0; }
+                    if count == 0 { return 0; };
                     return count + sum(count - 1);
                 };
                 let change = compile function(row: &*Item): Integer32 {
@@ -1217,7 +1318,7 @@ match getType(next) {
                     while i < 2 {
                         total = total + cells[i];
                         i = i + 1;
-                    }
+                    };
                     return Item { value: total + scratch[1] };
                 };
                 let computed: Row = compile calculate();
@@ -1245,22 +1346,22 @@ match getType(next) {
             assignment_paths = union + b"""
                 let choose = function(flag: Boolean): Integer32 {
                     let result: *Integer32;
-                    if flag { return 3; } else { result = 4; }
+                    if flag { return 3; } else { result = 4; };
                     return result;
                 };
                 let afterLoop = function(flag: Boolean): Integer32 {
                     hold result: *Integer32;
                     while true {
-                        if flag { result = 5; break; }
+                        if flag { result = 5; break; };
                         result = 6;
                         break;
-                    }
+                    };
                     return result;
                 };
                 let afterScope = function(flag: Boolean): Integer32 {
                     hold result: *Integer32;
                     scope {
-                        if flag { result = 7; yield 0; }
+                        if flag { result = 7; yield 0; };
                         result = 8;
                     };
                     return result;
@@ -1317,7 +1418,7 @@ match getType(next) {
                 print(escaped);
                 let shortcut = scope {
                     let choice = true || (if true { yield 98; } else { yield 99; });
-                    if choice { yield 6; }
+                    if choice { yield 6; };
                     yield 0;
                 };
                 print(shortcut);
@@ -1325,7 +1426,7 @@ match getType(next) {
                 print(if true scope { initialized = 7; yield 0; }
                       else scope { initialized = 9; yield 0; });
                 print(initialized);
-                while true { print(scope { break; }); }
+                while true { print(scope { break; }); };
                 let pair = function(values: Buffer, number: Integer32): Integer32 {
                     return values[0] + number;
                 };
@@ -1338,7 +1439,7 @@ match getType(next) {
                         yield 0;
                     });
                     index = index + 1;
-                }
+                };
                 print(total);
             """
             embedded_ir = directory / "embedded_controls.ll"
@@ -1378,7 +1479,7 @@ match getType(next) {
                  b"let C = record { value: Integer32; }; let AB = A | B; "
                  b"let get = function(): AB { return C { value: 1 }; };", rb"type mismatch or invalid operation"),
                 (b"let Value = record { value: Integer32; }; "
-                 b"let get = function(flag: Boolean): Value { if flag { return Value { value: 1 }; } };", rb"invalid control flow"),
+                 b"let get = function(flag: Boolean): Value { if flag { return Value { value: 1 }; }; };", rb"invalid control flow"),
                 (b"let get = function(): Bytes { return 1; };", rb"type mismatch or invalid operation"),
                 (b'let get = function(): Integer32 { return b"x"; };', rb"type mismatch or invalid operation"),
                 (b"let get = function(): Missing { return 0; };", rb"unknown name '[^'\n]+'"),
@@ -1431,8 +1532,6 @@ match getType(next) {
                 (union + b"let row: Row = Item { value: 1 }; "
                  b"let result = match getType(row) { Item { yield row.value; }, Empty { yield false; }, };", rb"type mismatch or invalid operation"),
                 (b"yield 1;", rb"invalid control flow"),
-                (b"let value = if true { print(1); } else 2;", rb"invalid control flow"),
-                (b"let value = if true 1;", rb"(?:syntax error|expected [^\n]+)"),
                 (b"let value: Integer32 = scope {};", rb"type mismatch or invalid operation"),
                 (b"let ORDINARY = 3; let read = function(): Integer32 { return ORDINARY; };", rb"unknown name '[^'\n]+'"),
                 (b"let ORDINARY = 3; let values = buffer(ORDINARY);", rb"type mismatch or invalid operation"),
@@ -1444,7 +1543,7 @@ match getType(next) {
                 (b"let only = compile function(): Integer32 { return 2; }; print(only());",
                  rb"compile function must be called in a compile expression"),
                 (b"let VALUE = compile 1 / 0;", rb"division by zero during compile-time evaluation"),
-                (b"let VALUE = compile scope { while true {} yield 0; };",
+                (b"let VALUE = compile scope { while true {}; yield 0; };",
                  rb"compile-time evaluation limit exceeded"),
                 (b"let SIZE = compile 3; let read = function(SIZE: Integer32): Integer32 { "
                  b"let values = buffer(SIZE); return 0; };", rb"type mismatch or invalid operation"),
@@ -1455,11 +1554,11 @@ match getType(next) {
                 (record + b"hold uninitialized: *Entry; print(uninitialized.count);", rb"variable may be uninitialized"),
                 (b"hold maybe: *Boolean; let flag = false && (maybe = true); print(maybe);", rb"variable may be uninitialized"),
                 (b"let result: *Integer32; let flag = false; "
-                 b"if flag { result = 1; } print(result);", rb"variable may be uninitialized"),
+                 b"if flag { result = 1; }; print(result);", rb"variable may be uninitialized"),
                 (b"let result: *Integer32; let flag = false; "
-                 b"if flag { hold result = 1; } else { result = 2; } print(result);", rb"variable may be uninitialized"),
+                 b"if flag { hold result = 1; } else { result = 2; }; print(result);", rb"variable may be uninitialized"),
                 (b"hold result: *Integer32; let flag = false; "
-                 b"while flag { result = 1; } print(result);", rb"variable may be uninitialized"),
+                 b"while flag { result = 1; }; print(result);", rb"variable may be uninitialized"),
                 (union + b"let Bad = Item | Item;", rb"type mismatch or invalid operation"),
                 (union + b"let Bad = Row | Item;", rb"type mismatch or invalid operation"),
                 (b"let Empty = record {};", rb"type mismatch or invalid operation"),

@@ -10,7 +10,7 @@
 [emit-llvm.sh](../scripts/emit-llvm.sh)는 컴파일러가 생성한 IR을 Clang의 `-O3`로 최적화하고 텍스트 IR을 표준 출력에 쓴다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_25_1.schepf > example.ll
+./scripts/emit-llvm.sh examples/core0_25_2.schepf > example.ll
 ```
 
 ## LLVM IR로 빌드
@@ -57,7 +57,7 @@ Core 0.15부터 컴파일러의 소스는 새 `match` 문법을 사용하므로,
 `build/schc`다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_25_1.schepf > build/example.ll &&
+./scripts/emit-llvm.sh examples/core0_25_2.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll runtime/file.c -o build/example &&
 printf 'Hello, Schepfung!\n' | build/example
 ```
@@ -130,7 +130,8 @@ Core 0.17까지는 `바이트 오프셋:코드`를 표시했고 오프셋은 0�
 입력 바이트는 전용 `GrowBuffer<Integer32>`에 담고, 렉서는 해당 범위를
 키워드 `Bytes` 값과 비교한다. 별도의 `Buffer`는 구문 노드 헤더와 기존 노드용
 저장 칸을 담는다.
-`if`, `while`, 호출, 이항 연산의 데이터는 `Buffer<SyntaxNode>`에 저장한다.
+`while`, 호출, 이항 연산의 데이터는 `Buffer<SyntaxNode>`에 저장한다.
+`if`는 같은 표현식 노드로 조건과 두 분기 블록을 가리킨다.
 `emitNode`는 식의 타입과 LLVM 레지스터 번호를 `EmittedValue`로 반환한다.
 각 호출의 변환된 인수는 호출 명령을 생성할 때까지 지역 버퍼에 저장한다.
 `compile` 평가기는 같은 구문 트리에서 선택된 경로를 해석하고, 그 결과를 LLVM IR에 값으로 넣는다.

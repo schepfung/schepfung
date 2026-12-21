@@ -41,7 +41,7 @@ let PositiveInteger = Integer.where((x) => x > 0);
 let calculate = function(n: PositiveInteger): Integer {
     if n <= 0 {
         return 0;
-    }
+    };
 
     return n * 2;
 };

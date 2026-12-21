@@ -122,7 +122,7 @@ let NamedTuple = compile function(
 
     for name, type in nameAndTypes {
         classGenerator.addField(name, type);
-    }
+    };
 
     return classGenerator.generate();
 };

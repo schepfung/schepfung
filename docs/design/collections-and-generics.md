@@ -100,9 +100,9 @@ let Numbers = class @ List<T> {
     let getByIndex = method (index: Index): T ! InvalidIndexError {
         if index < 0 {
             return InvalidIndexError();
-        }
+        };
         return List<T>.getByIndex(index; this);
-    }
+    };
 };
 ```
 
