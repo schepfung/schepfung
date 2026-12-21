@@ -133,4 +133,8 @@ let ScopedResource = interface<E> {
 
 ## 미해결 문제
 
+전파된 정리 결점 목록의 저장 공간을 언제 회수할지는
+[회수 시점 제안](scope-error-lifetime-proposal.md)에서 검토한다. 현재 구현의 종료 시
+회수 방식을 승인된 언어 규칙으로 확정하지 않는다.
+
 결점 원인의 목록과 표현을 정해야 한다.
