@@ -134,3 +134,6 @@ let ScopedResource = interface<E> {
 ## 미해결 문제
 
 결점 원인의 목록과 표현을 정해야 한다.
+
+`quit` 중 자동 닫기가 실패할 때의 핸들러 실행과 종료 상태는
+[미확정 제안](quit-cleanup-proposal.md)에서 검토한다.
