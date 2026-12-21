@@ -35,6 +35,24 @@ let result = a + b;
 // Integer32 기본 산술에서 result는 -2147483648.
 ```
 
+## Core 1.0의 타입 범위
+
+| 영역 | Core 1.0에 포함 |
+| --- | --- |
+| 부재와 논리 | `Null`, `null`, `Boolean`, `false`, `true` |
+| 인터페이스 | 일급 `Interface` 값과 인터페이스 선언 |
+| 정수 | `IntegerType`, 부호 있는 이진·십진·십육진 정수 리터럴, `Byte`, `Integer8`, `UnsignedInteger16`, `Integer16`, `UnsignedInteger32`, `Integer32`, `UnsignedInteger64`, `Integer64` |
+| 부동소수점 | 부동소수점 리터럴, `Float32`, `Float64` |
+| 문자열 | `Bytes`와 바이트열 리터럴 `b"Hello"`, `String`과 UTF-8 문자열 리터럴 `"Hello. 😎"`, `Stringifiable` |
+| 구조와 제약 | `Record`, 레코드 타입 선언과 리터럴, 타입 합집합, 제약 타입 |
+
+합집합과 제약 타입은 기존의 타입 합집합 규칙과 [제약 선언](#제약-타입의-선언)을
+따른다. 임의 정밀도 `Integer`와 `Number`는 후속 범위다. 전체 언어의
+`Integer` 설계와 이미 정한 혼합 정수 비교 규칙은 후속 타입을 위한 규칙으로
+유지한다. 기본 타입의 합성, `FloatType`과 `NumeralType`, 개별 연산자와
+문자열화 인터페이스는 [기본 값의 인터페이스](value-interfaces.md)에서 다룬다.
+[확정 근거](source-review.md#core-10의-기본-타입과-인터페이스)
+
 ## 제약 타입의 선언
 
 기반 타입에 조건을 붙일 때 `Type.where(조건 함수)`를 사용한다. 조건 함수는 기반 타입의 값을 받아 `Boolean`을 반환한다. 이 표기는 매개변수를 파이프로 감싸던 제약 예제를 대체한다 (명세 검토 대화).
