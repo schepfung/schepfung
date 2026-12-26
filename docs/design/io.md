@@ -57,6 +57,12 @@
 
 ### 자원 반환 인터페이스
 
+[인터페이스 선언 초안](interfaces.schepf)은 열린 파일을
+`ScopedResource<CloseError>`와 읽기·쓰기 계약의 조합으로 표현한다.
+`File`, `ReadableFile`, `WritableFile`, `ReadWriteFile`의 합성 선언은
+후보다. 파일 열기 옵션과 기본값은 위 열기 규칙을, 표준 스트림의 공개
+함수는 [표준 스트림](#표준-스트림)을 따른다.
+
 ```schepfung
 let ScopedResource = interface<E> {
     let release = method() ! E;
@@ -95,6 +101,24 @@ let ScopedResource = interface<E> {
 닫기 실패가 한 건일 때도 같은 목록을 제공한다. 목록은 닫기를 시도한 순서를 보존한다.
 `ScopeExit<CloseError>`의 목록에서 꺼낸 각 값의 타입은 `CloseError`다.
 
+`ScopeExit<E>`는 정리 결점이 하나 이상일 때만 생긴다. `errors`는
+읽기 전용이며 길이가 양수임을 보장한다. 따라서
+[`List`의 조건부 인덱싱 계약](collections-and-generics.md#음수-요소-인덱스)에
+따라 `errors[0]`의 타입은 `E`이고 `EmptyListError`를 포함하지 않는다.
+[확정 근거](source-review.md#scopeexit의-비어-있지-않은-오류-목록)
+
+```text
+// result에 ScopeExit<CloseError> 결점이 포함될 수 있다고 가정한다.
+result handle (exitError: ScopeExit<CloseError>) {
+    let first: CloseError = exitError.errors[0];
+    print(first.code);
+};
+```
+
+정리에 실패하면 핸들러가 첫 정리 오류의 코드를 출력한다. 정리가 모두
+성공한 경로에는 이 스코프의 정리에서 생긴 `ScopeExit`이 없으므로,
+이 핸들러는 그 정리를 이유로 실행되지 않는다.
+
 스코프 내부의 호출이 반환한 `ScopeExit`에는 [일반 호출 결과의 처리와 폐기 규칙](execution.md)을
 적용한다. 호출 결과를 버리면 그 결점도 함께 버려진다. 호출 결과의 결점은 현재 스코프가
 소유한 파일을 자동으로 닫다가 생기는 결점과 별개다.
@@ -131,6 +155,61 @@ let ScopedResource = interface<E> {
 
 [사용자 결정](source-review.md#바이트-입출력-인터페이스)
 
+### Core 1 문자열 출력
+
+`print(content)`는 `Stringifiable` 값에서 얻은 문자열을 표준 출력에
+쓴다. `printLine(content)`은 같은 문자열 뒤에 `"\n"`을 붙인다.
+`printLine()`은 개행만 쓴다. `print("*"); printLine();`의 출력은
+`"*\n"`이다.
+
+두 함수는 `Writable`인 `stream` 인수를 받는다. 기본 스트림은
+`io::stdout()`이다. 표준 오류로 출력하려면
+`printLine(message, stream: io::stderr())`처럼 명시한다.
+`printLine(stream: io::stderr())`는 표준 오류에 개행만 쓴다.
+Core 1의 출력 API는 이 두 함수로 구성한다.
+[기본 동작의 근거](source-review.md#core-1-출력과-제어-흐름-및-연산자) · [일괄 승인 근거](source-review.md#core-1-일괄-검토-결과)
+
+문자열 출력 도중 쓰기에 실패하면 `WriteError`를 전파한다. 실패 전에
+이미 스트림에 기록한 부분은 남는다. `printLine`은 본문과 개행을
+모두 기록해야 성공한다. 본문을 쓴 뒤 개행 쓰기가 실패해도 호출 결과는
+`WriteError`를 포함한다. [두 번째 일괄 승인 근거](source-review.md#core-1-두-번째-일괄-검토-결과)
+
+### 줄 입력
+
+`inputLine()`은 `Readable`인 `stream` 인수를 받으며 기본값은
+`io::stdin()`이다. `inputLine(stream: file)`도 같은 줄 끝, EOF,
+결점 규칙을 적용한다. [네 번째 일괄 검토 결과](source-review.md#core-1-네-번째-일괄-검토-결과)
+
+`inputLine()`은 선택한 입력에서 다음 `\n`까지 읽고 그 `\n`을 결과에
+포함한다. 입력에 `\r\n`이 있으면 두 문자 모두 보존한다. 읽을 내용이
+없는 상태에서 EOF에 도달하면 `""`를 반환한다. 개행 없이 끝나는 마지막
+줄은 EOF까지 읽은 내용으로 반환하고, 다음 호출이 `""`를 반환한다.
+
+| 남은 입력 | `inputLine()` 반환값 |
+| --- | --- |
+| `"42\n"` | `"42\n"` |
+| `"42\r\n"` | `"42\r\n"` |
+| `"\n"` | `"\n"` |
+| 개행 없이 끝나는 `"42"` | `"42"`, 다음 호출은 `""` |
+| 읽을 내용이 없는 EOF | `""` |
+
+입력 스트림을 읽다가 실패하면 `ReadError`를 전파한다.
+`inputLine()`에서 발생한 `ReadError`의 `bytesRead: UnsignedInteger64`는
+이번 호출이 실패 전에 성공적으로 읽은 바이트 수다. 첫 바이트를 읽기
+전에 실패하면 0이고, 세 바이트를 읽은 뒤 실패하면 3이다.
+
+잘못된 UTF-8에는 `InvalidUTF8Error`를 반환한다. 그 결점의
+`byteOffset: UnsignedInteger64`는 이번 줄에서 첫 번째로 잘못되거나
+EOF에서 미완성으로 끝난 바이트열의 시작 위치이며, 줄의 첫 바이트가
+위치 0이다. 줄 읽기 자체가 성공하면 줄 전체를 읽은 뒤 UTF-8을
+검사한다. 잘못된 줄의 디코딩 결점을 호출자가 처리하면 다음 호출은
+다음 줄부터 읽는다. 표현 범위를 넘는 입력의 처리 정책과 위치 필드의
+임의 정밀도 타입 전환은 추가 검토 사항이다. [후속 사용자 결정](source-review.md#인덱싱종료입력의-후속-결정) [네 번째 일괄 검토 결과](source-review.md#core-1-네-번째-일괄-검토-결과)
+
+읽다가 실패하면 모은 일부를 성공한 줄로 반환하지 않고, 이미 읽은
+바이트를 되감지 않는다. `""`는 읽을 내용이 없는 EOF를 뜻한다.
+[줄 끝과 EOF 결정](source-review.md#inputline의-줄-끝과-eof) · [세 번째 일괄 승인 근거](source-review.md#core-1-세-번째-일괄-검토-결과)
+
 ### 파일 열기 실패 원인
 
 파일 열기 연산이 경로의 부재로 실패하면 `OpenError`의 원인은 `Missing`이다.
@@ -140,6 +219,20 @@ let ScopedResource = interface<E> {
 `OpenError`의 원인이 `Missing`이다.
 [확정 근거](source-review.md#파일-열기-실패의-missing)
 
+### 열기와 닫기 결점의 원인 타입
+
+`OpenError`와 `CloseError`의 원인을 각각 독립적인
+[`Enumeration`](types.md#enumeration) 값으로 표현한다.
+[선언 초안](interfaces.schepf)에서는 오류 객체와 이름을 구별해
+`OpenErrorReason`, `CloseErrorReason`을 사용하고, 각 오류 객체의
+`reason` 필드가 해당 값을 담는 방안을 제시한다.
+
+Core 1의 `OpenError.reason`에서 경로 부재는 `Missing`, 권한으로
+거부된 경우는 `PermissionDenied`, 나머지는 `Other`로 분류한다.
+호스트 오류 번호는 `OpenError.code`에 보존한다. 닫기 실패의 구체적인
+원인 목록과 운영체제 오류 번호의 분류는 미정이다. [세 번째 일괄 승인 근거](source-review.md#core-1-세-번째-일괄-검토-결과)
+[결정 근거](source-review.md#열기와-닫기-원인의-열거-타입)
+
 ## 미확정 제안
 
 디렉터리나 파일을 준비하는 연산이 필요해지면 `ensureDirectory`나 `touch` 같은
@@ -148,4 +241,4 @@ let ScopedResource = interface<E> {
 
 ## 미해결 문제
 
-`Missing` 외의 결점 원인 목록과 원인을 표현하고 읽는 방식은 미정이다.
+닫기 결점의 원인 목록과 호스트 오류 번호의 구체적인 분류표는 미정이다.

@@ -7,7 +7,7 @@
 - 예외를 유지하고 실행 중 검사도 허용한다. 예외 가능성을 반환 타입에 `!`로 표현하며 일반 합집합과 구분한다. 처리되지 않은 결점은 전파되고, 결점이 남은 값을 보통 값으로 읽는 연산은 제한된다. §7·§131의 사전 오류 배제 구상보다 구체적인 §11–16·§26의 결정이 우선한다.
 - `handle`은 처리한 오류를 이후 결과의 결점 목록에서 제거한다. `throw`와 `return`을 별개의 의미로 나누지 않기로 했다. 핸들러가 `yield`로 대체 값을 제공하는 예가 있다 (§12–15).
 - 함수가 반환 타입을 명시했다면 전파될 오류까지 명시해야 한다. 반환 타입이 생략되면 반환 표현식의 결점도 추론에 포함한다. 반환값이 없는 경우의 기본 반환형은 `Null`이며, 무한 실행은 유효한 동작이다 (§9, §15–17).
-- `GuardedMutable` 대입의 제약 위반은 `Fault`로 분류한다. 그 실패는 반드시 다뤄야 하며, 일반 결점 결과처럼 버릴 수 없다. [동적 제약](memory.md#동적-제약)
+- `GuardedMutual` 대입의 제약 위반은 `Fault`로 분류한다. 그 실패는 반드시 다뤄야 하며, 일반 결점 결과처럼 버릴 수 없다. [동적 제약](memory.md#동적-제약)
 
 ```text
 let number = Integer.from(input())
@@ -170,26 +170,25 @@ let recovered = Integer.from(input()) handle {
 
 `handle quit`은 실패한 경로를 종료하므로 성공 타입에 `Null`을 추가하지 않는다.
 
-#### 한 줄 대체식 표기 제안
+#### 한 줄 대체식과 축약 연산자
 
-기존 `handle`에서 결점 타입을 지정할지는 처리 대상의 범위를 정한다.
-그 선택과 별개로, 대체 값을 내는 블록을 한 줄 대체식으로 적는 방안이
-제안됐다. 아래의 한 줄 형태 두 가지는 후보 표기다.
+Core 1에서 `value handle fallback`은 결점이 발생했을 때만 대체식을
+평가한다. `value handle (_: SomeError) fallback`은 지정한 타입의
+결점을 처리한다. 두 형태의 대체식은 각각 `{ yield fallback; }`으로
+쓸 수 있다. `yield` 없이 정상 종료하는 핸들러 블록은 `null`을 낸다.
 
-```text
-expression();
-expression() handle anotherExpression();
-expression() handle { yield anotherExpression(); };
-expression() handle (_: SomeError) anotherExpression();
-expression() handle (_: SomeError) { yield anotherExpression(); };
-```
+`value !! fallback`은 타입 지정과 결점 바인딩을 생략한
+`value handle fallback`의 축약이다. `!! (_: Error)`처럼 결점 타입이나
+바인딩을 붙일 수 없다. 예를 들어 `value`가 `Integer32 ! Error`이면
+`value !! 42i32`는 성공값을 보존하고, 결점이 발생하면 42를 돌려준다.
+[결정 근거](source-review.md#core-1-출력과-제어-흐름-및-연산자)
 
-후보 표기에서 `handle anotherExpression()`은
-`handle { yield anotherExpression(); }`와 같은 대체 결과를 낸다.
-타입을 지정한 쌍에도 같은 대응을 적용한다. 대체식은 처리 대상 결점이
-발생했을 때만 평가한다. `handle { anotherExpression(); }`처럼
-`yield` 없이 끝나는 블록은 기존 규칙대로 `null`을 낸다.
-[제안 근거](source-review.md#한-줄-핸들러-대체식)
+같은 위치의 타입 지정 없는 `handle`과 `!!`는 결합과 처리 범위가
+같다. 두 표기를 섞어 붙이면 기존 [연속 핸들러 규칙](#연속-핸들러)에
+따라 왼쪽부터 적용한다. 예를 들어
+`a !! recover() handle (_: ReadError) 0`에서 마지막 핸들러는
+`recover()`가 새로 반환하는 `ReadError`도 처리할 수 있다.
+[두 번째 일괄 승인 근거](source-review.md#core-1-두-번째-일괄-검토-결과)
 
 ### 종료 상태
 
@@ -199,9 +198,10 @@ expression() handle (_: SomeError) { yield anotherExpression(); };
 `Byte` 범위인 0–255를 벗어나므로 컴파일 오류다. 이미 `Integer32`인 값은 종료
 상태로 전달하기 전에 명시적으로 `Byte`로 변환해야 한다.
 
-별도의 `Byte` 타입 숫자 리터럴 표기는 두지 않는다. `let status: Byte = 1;`처럼 타입
-주석으로도 숫자 리터럴의 기대 타입을 지정할 수 있다. 종료 상태 1이 필요하면
-`quit 1;`을 사용한다. Core 0.25.1에서 내장 `fail()`을 제거했다.
+Core 1.0에서는 [숫자 접미사](types.md#숫자-리터럴의-타입-접미사)를 사용한
+`quit 1u8;`도 종료 상태 1을 지정한다. `let status: Byte = 1;`처럼
+타입 주석으로 기대 타입을 지정하는 방식과 `quit 1;`의 문맥 해석도 유지한다.
+Core 0.25.1에서 내장 `fail()`을 제거했다.
 [결정 근거](source-review.md#quit의-기본-종료-상태)
 
 ### quit과 스코프 정리
@@ -233,8 +233,11 @@ scope {
 `H1`과 `H2`는 핸들러의 자리표시자다.
 [확정 근거](source-review.md#quit의-스코프-정리와-핸들러)
 
-타입을 생략한 단일 `handle`은 종료 상태 식과 스코프 정리 양쪽에서 발생할 수
-있는 결점을 받는다. 예를 들어 `exitCode()`가 `Byte ! StatusError`를
+단일 `handle`이 받을 수 있는 결점 타입은 종료 상태 식과 스코프
+정리 양쪽의 결점 타입을 합쳐 판정한다. 타입을 지정한 핸들러는
+그 타입에 맞는 결점을 처리하고, 타입을 생략하면 양쪽의 모든 결점
+타입을 처리 대상으로 삼는다. 결점 타입 목록의 나열 순서는
+핸들러의 대상을 바꾸지 않는다. 예를 들어 `exitCode()`가 `Byte ! StatusError`를
 반환하고 파일을 닫는 스코프에서 `ScopeExit<CloseError>`가 발생할 수
 있다면, 다음 핸들러가 다루는 결과 타입은
 `Byte ! StatusError, ScopeExit<CloseError>`다.
@@ -245,8 +248,11 @@ quit exitCode() handle {
 };
 ```
 
-이 타입은 핸들러가 받을 수 있는 결점의 범위를 나타낸다.
-[확정 근거](source-review.md#타입을-생략한-quit-핸들러)
+이 타입은 핸들러가 받을 수 있는 결점의 범위를 나타낸다. 예를 들어
+`quit exitCode() handle doSomething();`의 핸들러는 `StatusError`와
+`ScopeExit<CloseError>` 양쪽에 적용된다. 종료 상태 식이 성공값 없이
+실패하고 핸들러가 원래 종료를 계속하는 경로에는 아래의 `Byte` 대체값
+규칙을 적용한다. [기존 근거](source-review.md#타입을-생략한-quit-핸들러) · [후속 사용자 결정](source-review.md#인덱싱종료입력의-후속-결정)
 
 상태 식이 성공값 없이 결점만 반환하고 핸들러가 원래의 `quit`을 계속하는
 경로에서는, 핸들러가 대체 종료 상태인 `Byte`를 제공해야 한다.
@@ -262,6 +268,17 @@ quit exitCode() handle (_: StatusError) {
 핸들러 안에서 새 `quit`을 실행해 제어를 종료하는 경로에는 원래 `quit`의
 상태를 제공할 의무가 없다.
 [확정 근거](source-review.md#상태-식에-성공값이-없는-경우)
+
+종료 과정은 안쪽 스코프부터 바깥 스코프까지 자동 정리를 모두 시도한다.
+한 스코프에서 실패해도 다른 스코프의 정리를 계속한다. 정리를 마친 뒤
+실패한 스코프마다 [`ScopeExit`](io.md#자동-닫기-결점) 객체 하나를
+보존해 실제 스코프 종료 순서대로 종료 핸들러에 전달한다.
+
+처리되지 않은 정리 결점이 남아도 실행 환경에 돌려주는 종료 상태는
+원래 상태다. 원래 상태가 0이면 그대로 0이다. 컴파일러가 해당 종료
+경로에서 정리 결점이 처리되지 않고 남을 수 있다고 판단하면 해당
+`quit` 위치에 경고 한 건을 내고, 남을 수 있는 `ScopeExit` 타입을
+표시한다. [네 번째 일괄 검토 결과](source-review.md#core-1-네-번째-일괄-검토-결과) [세 번째 일괄 승인 근거](source-review.md#core-1-세-번째-일괄-검토-결과)
 
 ### 기존 결과를 유지하는 핸들러
 
@@ -320,12 +337,17 @@ let number: Integer32 = afterClose handle (_: ReadError) {
 
 ### Fault 처리
 
+`Defect`는 두 결점 범주를 함께 가리키는 타입 합집합
+`Fault | Error`다. 합집합으로 묶어도 `Fault`에 적용되는 처리 의무와
+함수 반환 제한은 유지된다.
+[확정 근거](source-review.md#defect-결점-범주의-합집합)
+
 `Fault`의 핸들러는 실패한 작업을 재시도하거나 해당 제어 흐름을 종료해야 한다. 진단 메시지를 출력하고 그대로 다음 문장으로 진행하는 것은 처리 의무를 충족하지 않는다 (명세 검토 대화).
 
 `Fault`는 함수의 반환값으로 호출자에게 넘길 수 없다. 함수 안에서 발생한 `Fault`는 그 함수 안에서 재시도하거나 해당 제어 흐름을 종료하여 처리한다. 함수의 반환 계약에 결점을 명시해 호출자에게 전파하는 규칙은 일반 `Error`에 적용한다 (명세 검토 대화).
 
 ```text
-let maximum: GuardedMutable<Integer> = 100;
+let maximum: GuardedMutual<Integer> = 100;
 let Limited = Integer.where((x) => x <= maximum);
 let number: Limited = 80;
 
@@ -337,7 +359,7 @@ maximum = 50 handle {
 이 예에서 실패한 대입은 확정되지 않아 `maximum`의 기존 값이 유지된다. 이 원자성 보장과 별개로 핸들러의 처리 의무가 적용된다. 후보 값을 바꿔 같은 변수에 다시 대입하는 것도 재시도다. 재대입이 성공하면 새 값이 확정되고 이후 문장으로 진행할 수 있다 (명세 검토 대화). [동적 제약](memory.md#동적-제약)
 
 ```text
-let maximum: GuardedMutable<Integer> = 100;
+let maximum: GuardedMutual<Integer> = 100;
 let Limited = Integer.where((x) => x <= maximum);
 let number: Limited = 80;
 
@@ -351,8 +373,8 @@ print(maximum);  // 85
 실패한 동시 대입을 재시도하려면 원래 대상 전체를 다시 하나의 동시 대입으로 갱신해야 한다. 대상 일부만 대입하면 그 대입이 성공해도 원래 `Fault`의 처리 의무는 남는다 (명세 검토 대화).
 
 ```text
-let minimum: GuardedMutable<Integer> = 0;
-let maximum: GuardedMutable<Integer> = 100;
+let minimum: GuardedMutual<Integer> = 0;
+let maximum: GuardedMutual<Integer> = 100;
 let Limited = Integer.where((x) => minimum <= x && x <= maximum);
 let number: Limited = 90;
 
@@ -406,7 +428,7 @@ minimum, maximum = (20, 80) handle {
 | 표기 | 결합 |
 | --- | --- |
 | `a + f() handle H` | `(a + f()) handle H` |
-| `if ready f() else g() handle H` | `(if ready f() else g()) handle H` |
+| `if ready then f() else g() handle H` | `(if ready then f() else g()) handle H` |
 
 여러 `handle`을 붙이면 왼쪽부터 적용한다. 각 핸들러는 바로 앞 식의 결과를 처리한다. 그 결과의 결점에는 앞에서 처리하지 않은 기존 결점과 복구 스코프가 새로 반환할 수 있는 결점이 포함된다 (명세 검토 대화).
 
@@ -501,6 +523,4 @@ let outer = scope recovery {
 - 종료 상태가 이미 있는 정리 결점 경로까지 포함해 `quit` 핸들러의 결과를
   일반적인 `Byte` 계약으로 표현할 수 있는지는 미정이다. 정리 결점만 처리한
   핸들러가 값 없이 끝나면 기존 상태로 종료를 계속한다.
-- 타입을 명시한 단일 `handle`의 소속을 판정하는 일반 규칙, 여러 스코프의
-  정리 결점을 종료 핸들러에 전달하는 단위, 처리되지 않은 종료 정리 결점의 동작.
 - 전용 `try/catch`는 선호하지 않았지만 모든 처리 문법의 구체적 경계는 남았다 (§12–14).
