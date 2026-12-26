@@ -1,0 +1,83 @@
+# Schepfung 결정 데이터베이스
+
+[결정 및 변경 이력](source-review.md)은 설계 근거를 모아 둔 기록이다. 아래에서 관심 주제의
+현재 규칙을 찾거나, 대화 목록에서 원문을 열어 제안과 승인 순서를 확인할 수 있다.
+
+| 주제 | 현재 규칙 |
+| --- | --- |
+| 선언, 제어 흐름, 연산자 | [구문과 제어 흐름](syntax.md) |
+| 수치, 리터럴, 타입 변환 | [자료형과 값](types.md) |
+| 초기화, 가변성, 복사, 참조 | [가변성, 복사와 수명](memory.md) |
+| 결점, 핸들러, 스코프 정리, 종료 | [실행과 실패](execution.md) |
+| 컬렉션, 인덱싱, 순회 | [컬렉션과 인덱싱](collections-and-generics.md) |
+| 객체, 인터페이스, 제네릭 | [객체, 인터페이스와 제네릭](objects.md), [기본 값 인터페이스](value-interfaces.md) |
+| 파일, 모듈, 바이트 입출력 | [모듈과 이름공간](modules.md), [바이트 입출력](io.md) |
+| 컴파일러, LLVM | [컴파일러와 LLVM의 책임](compiler.md) |
+
+## 대화 목록
+
+[Codex 대화 차례별 결정 단위](codex-turns.md)에서 사용자 발화와 후속 응답을
+한 건씩 찾아볼 수 있다.
+
+2026-12-23 기준으로 로컬 Codex에서 이 저장소를 작업 디렉터리로 기록한 대화
+16개를 확인했다. 초기 문서화에 사용한 이전 작업 디렉터리 `sch`의 대화 2개도
+확인해 함께 등록했다. 보관된 대화와 연결된 하위 대화도 포함했다. 날짜는 로컬 생성일이다.
+Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기록 칸의 빈 표시는
+대화와 개별 결정의 연결을 확인하기 전이라는 뜻이다.
+
+| 대화 | 위치 | 결정 기록 또는 확인 범위 |
+| --- | --- | --- |
+| 초기 설계 내보내기 | [§1–182 개별 발화 색인](initial-conversation.md) | 과거 열람 기록에서 확보한 발화별 식별 문구. [원문 검토 범위](source-review.md#검토-범위와-인용-방법)와 함께 참조한다. |
+| 초기 설계 공유본 | [ChatGPT 공유 대화](https://chatgpt.com/share/6b2624ff-059c-83ec-b06d-5e8b9006bced) | [공유 대화 보조 근거](source-review.md#공유-대화-보조-근거). 기존 검토에서 일부 메시지만 읽을 수 있었다. |
+| 초기 설계 문서화 | [2026-12-19 · Codex](codex://threads/01a28d01-0cde-74b2-bd18-4ceebf707114) · [261건](codex-turns.md#thread-01a28d01-0cde-74b2-bd18-4ceebf707114) | — |
+| 초기 설계 문서화 | [2026-12-19 · Codex](codex://threads/01a28ebc-1a85-7473-a298-2f33c9441b6b) · [0건](codex-turns.md#thread-01a28ebc-1a85-7473-a298-2f33c9441b6b) | — |
+| 셀프호스팅 빌드 방식 확인 | [2026-12-20 · Codex](codex://threads/01a29138-637e-7151-afb8-4f89845ec0b1) · [17건](codex-turns.md#thread-01a29138-637e-7151-afb8-4f89845ec0b1) | — |
+| 부트스트랩 컴파일러 제작 | [2026-12-20 · Codex](codex://threads/01a29160-1d69-78a2-89d4-183d6e023a4e) · [44건](codex-turns.md#thread-01a29160-1d69-78a2-89d4-183d6e023a4e) | — |
+| LLVM 최적화에 맞게 IR 설계 (보관됨) | [2026-12-20 · Codex](codex://threads/01a2920c-f019-71f0-8b03-013c90cdd3be) · [2건](codex-turns.md#thread-01a2920c-f019-71f0-8b03-013c90cdd3be) | [LLVM 최적화에 대한 후속 결정](source-review.md#llvm-최적화에-대한-후속-결정) |
+| 변수 선언 키워드 규칙 반영 | [2026-12-20 · Codex](codex://threads/01a29217-d4d8-7f12-b7be-589e94d6305f) · [2건](codex-turns.md#thread-01a29217-d4d8-7f12-b7be-589e94d6305f) | [let과 hold의 선언 범위](source-review.md#let과-hold의-선언-범위) |
+| 정의 Iterable 인터페이스 초안 | [2026-12-20 · Codex](codex://threads/01a292fb-aad4-76a2-aa48-5664c74ba3b3) · [26건](codex-turns.md#thread-01a292fb-aad4-76a2-aa48-5664c74ba3b3) | — |
+| 언어 표준에 필요한 항목 정리 | [2026-12-20 · Codex](codex://threads/01a29343-8f3a-7f41-8300-2614b8f9321b) · [43건](codex-turns.md#thread-01a29343-8f3a-7f41-8300-2614b8f9321b) | — |
+| 레포 분리 시점 검토 | [2026-12-21 · Codex](codex://threads/01a2941f-d721-7e60-8d5d-2432c4b98c3e) · [102건](codex-turns.md#thread-01a2941f-d721-7e60-8d5d-2432c4b98c3e) | — |
+| Unify semicolon termination rules | [2026-12-21 · Codex](codex://threads/01a295c7-3326-7821-9319-0dbc7557340c) · [2건](codex-turns.md#thread-01a295c7-3326-7821-9319-0dbc7557340c) | [Core 0.25.2 문장 종결](source-review.md#core-0252-문장-종결) |
+| 설계 Codex 자동 유지보수 실행기 | [2026-12-21 · Codex](codex://threads/01a296c2-7fab-7933-b18d-2fa623d98b8c) · [21건](codex-turns.md#thread-01a296c2-7fab-7933-b18d-2fa623d98b8c) | — |
+| quit 자동 정리 실패 정책 검토 | [2026-12-21 · Codex](codex://threads/01a29747-bc68-7f42-b07e-9a84f3f17686) · [1건](codex-turns.md#thread-01a29747-bc68-7f42-b07e-9a84f3f17686) | 유지보수 제안 논의 |
+| 정리 결점 목록 회수 제안 검토 | [2026-12-21 · Codex](codex://threads/01a2975c-642e-75a0-bfec-73072f4553ee) · [1건](codex-turns.md#thread-01a2975c-642e-75a0-bfec-73072f4553ee) | 유지보수 제안 논의 |
+| schepfung-maintainer 잠금 해결 | [2026-12-21 · Codex](codex://threads/01a29830-57ea-7890-acaa-c61f51fb6b4c) · [4건](codex-turns.md#thread-01a29830-57ea-7890-acaa-c61f51fb6b4c) | — |
+| quit 중 자동 정리 실패의 처리 정책 결정 제안 | [2026-12-21 · Codex](codex://threads/01a29883-f0a4-7002-ad1f-1373d356b4e7) · [28건](codex-turns.md#thread-01a29883-f0a4-7002-ad1f-1373d356b4e7) | 유지보수 제안 논의 |
+| Schepfung 표준 구현 현황과 논의 주제 파악 | [2026-12-21 · Codex](codex://threads/01a298ae-5118-75f3-b263-5c9456709f73) · [225건](codex-turns.md#thread-01a298ae-5118-75f3-b263-5c9456709f73) · [숫자 리터럴 타입 문맥](types.md#숫자-리터럴의-바인딩과-타입-문맥) | [부동소수점 연산 표준](types.md#ieee-754-부동소수점-연산) · [혼합 덧셈의 명시적 변환](source-review.md#integer64와-float64-덧셈의-명시적-변환) |
+| Schepfung 표준 구현 현황과 논의 주제 파악 | [2026-12-21 · Codex](codex://threads/01a298d8-3980-7283-936b-a32072b5ccef) · [0건](codex-turns.md#thread-01a298d8-3980-7283-936b-a32072b5ccef) | [상위 대화](codex://threads/01a298ae-5118-75f3-b263-5c9456709f73)에 연결된 하위 대화 |
+| 대화 기록 데이터베이스 만들기 | [2026-12-23 · Codex](codex://threads/01a2a1a3-7f11-7072-9d93-ad49ecd1d522) · [4건](codex-turns.md#thread-01a2a1a3-7f11-7072-9d93-ad49ecd1d522) | [결정 데이터베이스 운영](#갱신-방법) |
+| Core 1 출력·제어 흐름·연산자 | [Codex 원문](codex://threads/01a2b283-3cb6-7c01-94a3-88f5c807ec76) · [49건](codex-turns.md#thread-01a2b283-3cb6-7c01-94a3-88f5c807ec76) | [결정 및 변경 이력](source-review.md#core-1-출력과-제어-흐름-및-연산자) · [임의 정밀도 수](arbitrary-precision.md) |
+| 표준 제안 일괄 검토 | [Codex 원문](codex://threads/01a2b315-0562-7fc1-928e-d85ad2d93013) · [8건](codex-turns.md#turn-bulk-standard-67-76) | [분수와 구간 67–76](source-review.md#bulk-standard-67-76) · [모듈과 이름공간 77–84](source-review.md#bulk-standard-77-84) · [검토 결과](source-review.md#module-standard-review-77-84) · [후속 결정](source-review.md#module-standard-followup-78-83) · [컬렉션 인덱싱 85–92](source-review.md#bulk-standard-85-92) · [인덱싱 검토](source-review.md#indexing-review-85-92) · [맵 쓰기 후속 결정](source-review.md#map-write-followup-89-92) · [일괄 갱신 철회](source-review.md#index-update-withdrawal-91-92) |
+
+다른 작업 디렉터리의 대화와 로컬에 없는 대화는 이 목록의 확인 범위 밖이다.
+다른 위치에서 이루어진 설계·제안 논의를 확인하면 같은 목록에 추가한다.
+
+## 갱신 방법
+
+1. 이 저장소에서 진행한 대화는 목록에 날짜, 제목, 원문 링크 또는 원문 식별자를 남긴다.
+   같은 대화에 결정이 추가되면 기존 행의 링크를 갱신한다. 구현이나 확인만 한 대화도
+   목록에서 찾을 수 있게 기록한다. 사용자 발화 한 개와 그 뒤의 최종 응답을
+   [차례별 결정 단위](codex-turns.md)에 한 건으로 등록한다. 중간 진행 안내는
+   생략하고 사용자 발화 식별자로 링크를 유지한다. 원문이나 적용 조건과 예외를
+   보존한 요지를 함께 남긴다.
+2. 설계 논의의 결정, 제안, 남은 질문을 [결정 및 변경 이력](source-review.md)에
+   기록한다. 출처는 대화 링크나 파일명·제안 ID와 함께 발화 순서, 문단 또는 짧은 인용으로
+   특정한다. 직접 제시, 명시적 승인, 수정, 철회를 구별한다.
+3. 채택 여부를 확인한 결정에 **확정**, 승인 근거를 확인하지 못한 안에
+   **미확정 제안**, 남아 있는 질문에 **미해결 문제**를 표시한다. 후속 결정으로
+   대체하거나 철회하면 이전 기록을 보존하고 양쪽 기록을 연결한다.
+4. 적용되는 규칙은 주제별 문서의 해당 절에 반영하고 결정 기록에서 링크한다.
+   대화 원문은 기존 위치에 두고 결정에 필요한 인용만 남긴다.
+
+새 기록은 다음 형식을 사용한다.
+
+```markdown
+### <결정 제목>
+
+- 상태 — <확정 / 미확정 제안 / 미해결 문제>
+- 근거 — <대화 링크와 발화 위치 또는 짧은 인용>
+- 내용 — <결정과 적용 범위 또는 남은 질문>
+- 문서 — <관련 주제 문서의 절>
+- 이력 — <대체하거나 철회한 결정의 링크가 있을 때 기록>
+```

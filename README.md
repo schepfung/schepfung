@@ -15,7 +15,7 @@
 | [모듈과 이름공간](docs/design/modules.md)                  | 파일, 가져오기, 공개 범위           |
 | [컬렉션과 인덱싱](docs/design/collections-and-generics.md) | 반복자, 슬라이스, 재귀 인덱싱       |
 | [컴파일러와 LLVM의 책임](docs/design/compiler.md)         | 백엔드 위임, IR 생성, 구현 우선순위  |
-| [원문 검토 기록](docs/design/source-review.md)             | 출처, 변경 이력, 확인이 필요한 발화 |
+| [결정 데이터베이스](docs/design/decisions.md)              | 대화 목록, 설계 결정과 변경 이력    |
 | [문서 관리 원칙](AGENTS.md)                                | 승인 근거와 예제 관리               |
 
 예제는 규칙을 설명하는 코드 조각이다. 후보 문법과 해석이 남은 동작은 각 주제 문서에 표시했다.
