@@ -175,13 +175,13 @@ print(n);  // 42
 
 ## 동적 제약
 
-- 타입 선언에서 사용하는 변수는 불변 변수 또는 `GuardedMutable`이어야 한다. 이 규칙은 제약식과 기본값 표현식에 모두 적용된다. 불변 주소 값이 가리키는 `GuardedMutable` 저장 공간을 참조하는 경우에도 그 대상에 종속된다 (§15–16, §21–25, 명세 검토 대화).
-- `GuardedMutable`에 대입할 때 그 변수에 종속된 타입 선언을 후보 값으로 다시 평가한다. 기본값 표현식이 그 변수에 종속되면 함께 다시 평가한다. 후보 타입 조건에 대해 기본값이 있다면 먼저 검증하고, 기존의 해당 타입 값도 검증한다 (§16, §23, 명세 검토 대화).
+- 타입 선언에서 사용하는 변수는 불변 변수 또는 `GuardedMutual`이어야 한다. 이 규칙은 제약식과 기본값 표현식에 모두 적용된다. 불변 주소 값이 가리키는 `GuardedMutual` 저장 공간을 참조하는 경우에도 그 대상에 종속된다 (§15–16, §21–25, 명세 검토 대화).
+- `GuardedMutual`에 대입할 때 그 변수에 종속된 타입 선언을 후보 값으로 다시 평가한다. 기본값 표현식이 그 변수에 종속되면 함께 다시 평가한다. 후보 타입 조건에 대해 기본값이 있다면 먼저 검증하고, 기존의 해당 타입 값도 검증한다 (§16, §23, 명세 검토 대화).
 - 검증 중에는 저장 공간에 기존 값이 유지된다. 종속 타입의 재평가에서는 대입할 후보 값을 사용한다. 검증에 성공하면 대입과 종속 타입 변경을 함께 확정한다. 실패하면 대입에서 예외가 발생하고 기존 저장값과 타입 정의가 유지된다 (명세 검토 대화).
-- `GuardedMutable` 대입에서 발생할 수 있는 제약 위반은 반드시 다뤄야 하는 `Fault`다. 대입 결과를 버리거나 함수의 반환값으로 호출자에게 넘길 수 없다. 아래 예제는 검증 실패 지점만 보여 주며, `Fault`의 구체적인 타입 이름은 미정이다. [Fault 처리](execution.md#fault-처리)
+- `GuardedMutual` 대입에서 발생할 수 있는 제약 위반은 반드시 다뤄야 하는 `Fault`다. 대입 결과를 버리거나 함수의 반환값으로 호출자에게 넘길 수 없다. 아래 예제는 검증 실패 지점만 보여 주며, `Fault`의 구체적인 타입 이름은 미정이다. [Fault 처리](execution.md#fault-처리)
 
 ```text
-let maximum: GuardedMutable<Integer> = 100;
+let maximum: GuardedMutual<Integer> = 100;
 
 let newValue: Integer.where(function(x: Integer): Boolean { return x <= maximum; }) = 80;
 
@@ -197,8 +197,8 @@ maximum = 50;  // 여기서 오류 발생
 오른쪽 식들은 소스에 적힌 순서대로 왼쪽부터 각각 한 번씩 평가한다. 오른쪽 식에서 처리되지 않은 결점이 나오면 이후 오른쪽 식은 평가하지 않으며, 후보 값은 확정되지 않는다. 후보 값이 모두 준비되면 동시 대입에 대한 제약 검사를 시작한다 (명세 검토 대화). [대입의 핸들러 범위](execution.md#대입의-핸들러-범위)
 
 ```text
-let minimum: GuardedMutable<Integer> = 0;
-let maximum: GuardedMutable<Integer> = 100;
+let minimum: GuardedMutual<Integer> = 0;
+let maximum: GuardedMutual<Integer> = 100;
 
 let LimitedNumber = Integer.where(function(x: Integer): Boolean { return minimum <= x && x <= maximum; });
 let number: LimitedNumber = 90;
@@ -216,8 +216,8 @@ let reportAndReturn = function(x: Integer): Integer {
     return x;
 };
 
-let minimum: GuardedMutable<Integer> = 0;
-let maximum: GuardedMutable<Integer> = 100;
+let minimum: GuardedMutual<Integer> = 0;
+let maximum: GuardedMutual<Integer> = 100;
 
 let LimitedNumber = Integer.where(function(x: Integer): Boolean { return minimum <= x && x <= maximum; });
 let number: LimitedNumber = 90;
@@ -254,8 +254,8 @@ minimum, maximum = (reportAndReturn(20), reportAndReturn(80)) handle {
 다음 예에서는 `number`도 가변형으로 선언하여 같은 대입에서 갱신한다.
 
 ```text
-let minimum: GuardedMutable<Integer> = 0;
-let maximum: GuardedMutable<Integer> = 100;
+let minimum: GuardedMutual<Integer> = 0;
+let maximum: GuardedMutual<Integer> = 100;
 
 let LimitedNumber = Integer.where(function(x: Integer): Boolean { return minimum <= x && x <= maximum; });
 let number: *LimitedNumber = 90;
@@ -292,12 +292,49 @@ print(*safe);  // 0
 
 ## 미확정 제안과 미해결 문제
 
+### 수명을 검사하는 주소 제안
+
+`scope` 안의 지역 변수 `b`와 바깥 변수 `a` 중 어느 쪽 주소가
+반환될지 실행 시점에 결정되면, 그 결과를 보통 주소로 스코프 밖에 남기는
+것은 컴파일 오류다. 기존 [주소 수명 규칙](#바깥-저장-공간에-남는-주소)을
+적용한다.
+
+이 경우를 표현할 방법으로 `GuardedPointer`와 `guardedPointerTo`가
+제안됐다. 역참조할 때마다 대상이 살아 있는지 검사하고, 수명이 끝났으면
+`DanglingPointerError`를 처리할 수 있도록 하는 방향이다. `a`만
+가리키는 일반 주소는 이 검사가 필요 없지만, 두 후보를 담는 하나의
+결과를 모두 가드된 주소로 다루는 방안이 제시됐다. 사용자 예제는 스코프
+안에서 이미 값을 읽어 정수를 반환하므로 탈출 후 역참조를 보여 주려면
+가드된 주소를 먼저 반환해야 한다. 공개 타입과 생성·역참조 구문,
+일반 주소와의 합류 방식과 Core 1 포함 여부는 미정이다.
+[결정 근거](source-review.md#core-1-출력과-제어-흐름-및-연산자)
+
+`&Integer32!`는 대화에서 결점 가능 주소를 설명하는 데 쓴 표기다.
+Schepfung 구문에는 이 후행 `!` 표기를 도입하지 않는다. 이 예의
+결점 가능 주소 타입은 기존 문법대로 `&Integer32 ! DanglingPointerError`로 쓴다.
+[표기 정정](codex-turns.md#turn-pointer-notation-clarification)
+
+사용자는
+`let &result = scope { … };`로 주소가 가리키는 변수의 별칭을 만들고자
+했다. 성공 경로의 별칭 대상은 선택한 저장 공간이다. 사용자는
+`scope`가 끝나 `b`의 저장 공간이 해제되면 바깥의 참조나 별칭으로
+그 저장 공간에 접근할 수 없어야 한다고 명시했다. 이 조건은 기존 일반
+별칭의 수명 규칙과 일치한다. 후속 발화에서는 가드된 참조를 역참조할 때마다
+`DanglingPointerError`가 발생할 수 있다는 방향을 선호했다. 이 방향에서는
+별칭을 통해 대상을 읽거나 쓰는 것도 역참조에 해당한다. 대상이 살아
+있으면 접근하고, 수명이 끝났으면 접근 전에 결점을 낸다. 결점 가능 주소를
+만드는 식의 평가와 역참조 검사를 연결하는 타입 규칙은 미정이다. [역참조 검사 검토](source-review.md#가드된-참조의-역참조-검사)
+[사용자 정정](codex-turns.md#turn-guarded-pointer-alias-correction) ·
+[수명 조건](source-review.md#스코프-종료-뒤의-별칭-접근)
+
+### 그 밖의 문제
+
 - 동시 대입 핸들러에 오류 객체를 바인딩하고 `e.isCausedBy(&minimum)`처럼 대입 대상의 주소로 원인을 질의하는 API가 제안됐다. 여러 변경이 함께 실패를 일으킬 때의 귀속, 반환 조건과 정확한 API는 미정이다.
 - `LiteralPointer`가 `nowhere` 외에 어떤 값을 갖는지와 그런 값의 구체적인 주소 타입 적용 규칙은 미정이다. `nowhere`의 물리적 표현도 미정이다.
 - `LiteralPointer`는 대상 타입이나 크기를 정하지 않고 시작 위치를 나타내는 개념으로 구상됐다 (명세 검토 대화). 타입 있는 주소에서 변환하는 경로 없이, 실제 위치를 나타내는 값을 어떤 방식으로 생성할지와 역참조 요건은 미정이다.
 - OS 등 저수준 용도로 원시 메모리 연산을 별도로 제공할지 미정이다. 앞서 제안한 특별한 메모리 접근에 필요한 권한, 주소를 얻는 경로, 읽기·쓰기 및 수명 규칙은 결정되지 않았다.
 - 개별 내장 타입이 제공하는 기본값, 사용자 정의 기본값의 선언 구문과 최초 평가 시점, 클래스 생성 시 기본값을 덮어쓰는 범위는 확인이 필요하다 (§11·§13, §16, §18, §95–97).
-- 이번 발화의 `GuardedMutual`과 기존 문서의 `GuardedMutable` 중 공개 타입에 어떤 철자를 쓸지 확인이 필요하다. 가드가변의 공개 구문, 검사 순서 및 깊이 제한의 구성 방식. 약 1,000단계 한도를 선호했고 순환 자체를 금지할지는 확정되지 않았다 (§17–20). `GuardedMutableAccess`와 별도의 `Access` 제약은 후보 단계다 (§53–55, §104).
+- 가드가변의 공개 구문, 검사 순서 및 깊이 제한의 구성 방식. 약 1,000단계 한도를 선호했고 순환 자체를 금지할지는 확정되지 않았다 (§17–20). `GuardedMutableAccess`와 별도의 `Access` 제약은 후보 단계다 (§53–55, §104).
 - 참조 개수 추적과 탐색 없는 회수를 선호했다. §34의 ‘2번’이 가리키는 방식은 첨부본에서 확인할 수 없다. 스코프 소유의 지역 변수 외에 별도 공유 소유권을 제공할지, 제공한다면 회수 시점과 순환을 어떻게 처리할지는 남아 있다 (§9, §28, §33–35).
 - 얕은 복사를 별도로 제공할지, 중첩 가변성 및 참조의 세부 타입 규칙도 남아 있다.
 - 함수가 바깥 변수를 [값으로 읽는 경우](#함수가-바깥-지역-변수의-값을-읽는-경우)와 원래 저장 공간을 주소로 읽는 경우를 구분하는 표기 및 혼용 규칙은 검토 중이다.

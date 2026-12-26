@@ -23,10 +23,10 @@ let calculate = function(a: Integer): Integer {
 
 ```text
 let movedTo = match direction {
-    "north" move(0, 1),
-    "south" move(0, -1),
-    "east" move(1, 0),
-    "west" move(-1, 0),
+    "north" then move(0, 1),
+    "south" then move(0, -1),
+    "east" then move(1, 0),
+    "west" then move(-1, 0),
 };
 ```
 
@@ -89,11 +89,11 @@ if ready {
 } else {
     print(0);
 };
-let value = (let initial = if ready 2 else 3);
+let value = (let initial = if ready then 2 else 3);
 print(value);
 ```
 
-이 프로그램은 `1`과 `2`를 출력한다. 바깥 `if`의 닫는 중괄호 뒤에서 세미콜론을
+이 Core 1 예제는 `12`를 출력한다. 바깥 `if`의 닫는 중괄호 뒤에서 세미콜론을
 빼면 컴파일 오류다.
 
 ## 값을 내는 조건문과 반복문
@@ -106,7 +106,7 @@ print(value);
 
 가능한 값의 범위는 선언 타입과 구별한다. 변수에 다시 대입하면 이전 범위를 버리고 새 값의 가능한 범위로 갱신한다. 별칭을 통해 그 값을 바꿀 수 있는 호출 뒤에는 해당 값의 기존 범위 정보를 버린다. `if`와 `else`의 제어 흐름이 합류하면 합류 지점에 도달하는 각 경로의 가능한 값 범위를 합집합으로 합친다. [확정 근거](source-review.md#가능한-값-범위의-갱신)
 
-**검토 중.** `assert`와 분기 조건에서 어떤 범위 정보를 얻을 수 있는지, 호출이 별칭을 통해 값을 변경할 수 있는지를 어떻게 판정할지는 별도로 정한다. [타입 단언과 명시적 축소](types.md#타입-단언과-명시적-축소)
+직접 비교 단언 `assert list.length > 0 handle quit;`을 통과한 경로에서는 길이가 양수라는 사실을 이후 호출의 계약 검사에 쓸 수 있다. 단언부터 호출까지 대입이나 별칭이 그 사실을 무효화할 수 없어야 한다. 실패 핸들러가 호출에 도달할 수 있으면 그 경로에서도 조건을 따로 증명해야 한다. 더 일반적인 조건식의 분석 범위와 별칭 변경의 판정 방식은 미정이다. [일괄 승인 근거](source-review.md#core-1-일괄-검토-결과) · [타입 단언과 명시적 축소](types.md#타입-단언과-명시적-축소)
 
 예를 들어 `readyFlag`가 `Boolean`이고 `value`가 `Integer`일 때, `scope { if readyFlag { yield value; }; }`는 조건이 참이면 `value`, 거짓이면 `null`을 내므로 결과 타입은 `Integer | Null`이다.
 
@@ -146,21 +146,21 @@ let firstLarge = for number in [3, 7, 12, 15] {
 
 ### `if` 표현식
 
-`if 조건식 참분기식 else 거짓분기식`은 하나의 표현식이다. 조건식은 `Boolean`이어야 하며, 선택한 분기식만 평가해 그 값을 결과로 돌려준다. 각 분기식 자리에 `scope` 표현식을 쓸 수 있다. 세미콜론은 [표현식을 담는 문장의 종결 규칙](#값을-내는-스코프의-세미콜론)을 따른다. [근거](source-review.md#if-표현식과-분기-표기)
+`if 조건식 then 참분기식 else 거짓분기식`은 하나의 표현식이다. 조건식은 `Boolean`이어야 하며, 선택한 분기식만 평가해 그 값을 결과로 돌려준다. 각 분기식 자리에 `scope` 표현식을 쓸 수 있다. 세미콜론은 [표현식을 담는 문장의 종결 규칙](#값을-내는-스코프의-세미콜론)을 따른다. [근거](source-review.md#if-표현식과-분기-표기)
 
 ```text
 let readyFlag: Boolean = true;
-let shortLabel = if readyFlag "ready" else "waiting";  // "ready"
-let label = if readyFlag scope {
+let shortLabel = if readyFlag then "ready" else "waiting";  // "ready"
+let label = if readyFlag then scope {
     yield "ready";
 } else scope {
     yield "waiting";
 };  // "ready"
 ```
 
-값을 내는 `if`에서도 `else`를 생략할 수 있다. 조건이 거짓이면 결과는 `null`이다. 예를 들어 `readyFlag`가 거짓이면 `let label = if readyFlag "ready";`에서 `label`에 `null`이 저장된다. [확정 근거](source-review.md#else-생략과-반복문의-정상-종료)
+값을 내는 `if`에서도 `else`를 생략할 수 있다. 조건이 거짓이면 결과는 `null`이다. 예를 들어 `readyFlag`가 거짓이면 `let label = if readyFlag then "ready";`에서 `label`에 `null`이 저장된다. [확정 근거](source-review.md#else-생략과-반복문의-정상-종료)
 
-`if`의 결과 타입은 `match`와 같이 각 분기가 식의 결과로 내는 타입을 소스 순서대로 합집합으로 만든다. `else`를 생략하면 거짓 분기의 타입으로 `Null`을 포함한다. 예를 들어 `a`의 타입이 `Integer`이고 `b`의 타입이 `Boolean`이면 `if readyFlag a else b`의 결과 타입은 `Integer | Boolean`이고, `if readyFlag a`의 결과 타입은 `Integer | Null`이다. [확정 근거](source-review.md#if의-결과-타입)
+`if`의 결과 타입은 `match`와 같이 각 분기가 식의 결과로 내는 타입을 소스 순서대로 합집합으로 만든다. `else`를 생략하면 거짓 분기의 타입으로 `Null`을 포함한다. 예를 들어 `a`의 타입이 `Integer`이고 `b`의 타입이 `Boolean`이면 `if readyFlag then a else b`의 결과 타입은 `Integer | Boolean`이고, `if readyFlag then a`의 결과 타입은 `Integer | Null`이다. [확정 근거](source-review.md#if의-결과-타입)
 
 함수 호출은 `if`의 조건식과 분기식을 구분하기 전에 결합한다. `if f(x)(y) else 0`의 조건식 자리는 `f(x)(y)`이고 참 분기식이 빠져 있으므로 컴파일 오류다. 또한 `f(x)`의 타입이 `Boolean`이면 그 결과를 `(y)`로 호출할 수 없다. [확정 근거](source-review.md#반복문의-결과-타입과-if에서의-호출)
 
@@ -169,7 +169,7 @@ let label = if readyFlag scope {
 ```text
 let readyFlag: Boolean = false;
 let queuedFlag: Boolean = true;
-let label = if readyFlag "ready" else if queuedFlag "queued" else "waiting";  // "queued"
+let label = if readyFlag then "ready" else if queuedFlag then "queued" else "waiting";  // "queued"
 ```
 
 #### 분기 블록과 `yield`의 대상
@@ -212,25 +212,51 @@ print("a = ${a}");  // a = null
 
 #### 중첩된 `if`에서 `else`의 소속
 
-중첩된 `if`에서 하나의 `else`가 둘 이상의 `if`에 붙을 수 있으면 중괄호로 분기의 경계를 명시해야 한다. `if a if b 1 else 2`는 경계가 모호하므로 컴파일 오류다. `else`의 소속이 명확한 짧은 분기에는 중괄호를 요구하지 않는다. [확정 근거](source-review.md#모호한-else의-분기-경계)
+중첩된 `if`에서 하나의 `else`가 둘 이상의 `if`에 붙을 수 있으면 중괄호로 분기의 경계를 명시해야 한다. `if a then if b then 1 else 2`는 경계가 모호하므로 컴파일 오류다. `else`의 소속이 명확한 짧은 분기에는 중괄호를 요구하지 않는다. [확정 근거](source-review.md#모호한-else의-분기-경계)
 
 `a`가 참이고 `b`가 거짓이면 다음 첫 식은 `2`, 둘째 식은 `null`을 낸다. 두 예제는 바깥 참 분기에 `scope`를 사용해 안쪽 `if`의 값을 그 분기의 결과로 전달한다.
 
 ```text
-let innerElse = if a scope {
-    yield if b 1 else 2;
+let innerElse = if a then scope {
+    yield if b then 1 else 2;
 };
 
-let outerElse = if a scope {
-    yield if b 1;
+let outerElse = if a then scope {
+    yield if b then 1;
 } else 2;
 ```
 
 #### 조건식과 참 분기식의 경계
 
-조건식과 참 분기식의 경계가 모호하면 명시해야 한다. `if x < y -1 -2 else 0`에서는 `-1`이 조건의 뺄셈에 쓰이는지 참 분기를 시작하는지 표시해야 한다. 조건 전체를 묶은 `if (x < y-1) -2 else 0`은 참 분기가 `-2`라는 뜻이다. 조건을 `x < y`로 끝내고 참 분기에서 `-1 - 2`의 값 `-3`을 내는 데는 `if x < y scope { yield -1 - 2; } else 0`을 쓸 수 있다. [확정 근거](source-review.md#조건과-분기의-경계-및-블록의-마지막-식)
+Core 1부터 `if`의 조건 뒤와 `match`의 분기 값 또는 타입 뒤에서
+본문이 `{`로 시작하지 않으면 `then`을 쓴다. 중괄호 블록 앞에서는
+`then`을 써도 된다. `if x < y then -1 - 2 else 0`에서 참 분기의
+값은 -3이다. `scope { … }`는 `scope`로 시작하는 분기식이므로 앞에
+`then`을 쓴다. [결정 근거](source-review.md#core-1-출력과-제어-흐름-및-연산자)
 
-`if x < y (-1 - 2) else 0`에서는 호출 결합 규칙에 따라 `y(-1 - 2)`가 조건식에 들어간다. `else` 앞에 참 분기식이 없으므로 컴파일 오류다. [확정 근거](source-review.md#조건과-분기의-경계-및-블록의-마지막-식)
+### 반복문 본문과 빈 본문
+
+Core 1의 `while`과 `for`에서 본문이 `{`로 시작하지 않으면 `do`를
+쓴다. 중괄호 블록 앞에서는 `do`를 써도 된다. `for 원소 in 순회식`은
+원소를 바인딩하고, `for 순회식`은 원소를 바인딩하지 않고 끝까지 순회한다.
+두 형태 모두 [`Iterable<T>` 또는 `Enumeratable<T>` 순회 계약](collections-and-generics.md#반복자의-순회-종료)을
+따른다.
+
+본문을 통째로 생략하는 `if 조건;`, `while 조건;`, `for 순회식;`에서는
+조건 평가와 순회가 그대로 일어난다. `if`는 조건을 한 번 평가하고,
+`while`은 조건이 참인 동안 반복하며, `for`는 종료될 때까지 원소를
+소비한다. 이 형태에서는 구분자 없이 세미콜론으로 문장을 끝낸다.
+
+```schepfung
+for i in inclusiveRange(1, 3) {
+    for rangeTo(i) do print("*");
+    printLine();
+};
+```
+
+별을 한 개, 두 개, 세 개씩 출력하고 각 줄을 개행한다.
+[범위 반복자](collections-and-generics.md#범위-반복자) ·
+[결정 근거](source-review.md#core-1-출력과-제어-흐름-및-연산자)
 
 ## 이름 컨벤션
 
@@ -270,10 +296,27 @@ let setReadyFlag = function(newReadyFlag: Boolean) {
 
 ## 연산자
 
+중위 덧셈과 뺄셈은 시프트 `<<`, `>>`, `>>>`보다 강하게
+결합한다. 예를 들어 `1u8 << 2u8 + 1u8`은
+`1u8 << (2u8 + 1u8)`로 묶이며 결과는 `8u8`이다.
+[확정 근거](source-review.md#덧셈과-시프트의-우선순위)
+[C 표준의 시프트 문법](https://www.open-std.org/JTC1/SC22/wg14/www/docs/n3088.pdf#page=103)
+
+정수의 접두 `~`는 [비트 반전](types.md#정수의-비트-반전)을 수행한다.
+
 [`==`, `===`와 타입 값의 동등성 규칙](types.md#값과-타입의-동등성)은 자료형
 문서에서 다룬다.
 
-`A isnot B`는 `!(A is B)`와 같다. `is` 검사의 결과를 한 번 구한 뒤 논리 부정한다. [확정 근거](source-review.md#결점이-발생한-덧셈과-isnot)
+Core 1부터 `A !is B`는 `!(A is B)`와 같다. `is` 검사의 결과를 한 번 구한 뒤 논리 부정한다. 이전 표기 `isnot`은 제거한다.
+
+`a ?? fallback`은 `a`의 값을 한 번 구해 `Null`이 아닌 값을 그대로 돌려준다. 값이 `Null`이면 `fallback`을 평가해 그 결과를 돌려준다. 예를 들어 `a`가 `Integer32 | Null`이고 대체값이 `42i32`라면 결과는 `Integer32`이며, `a`가 `null`일 때만 42가 된다. [Core 1 사용자 발화](source-review.md#core-1-출력과-제어-흐름-및-연산자)
+
+`??`는 오른쪽부터 결합한다. `a ?? b ?? c`는 `a ?? (b ?? c)`다.
+왼쪽 식의 평가 중 결점이 전파되면 대체식을 평가하지 않는다.
+`??`는 `||`보다 약하고 대입과 `handle`보다 강하게 결합한다.
+`value = a ?? b handle H`는 `(value = (a ?? b)) handle H`로
+묶어 핸들러가 [대입 전체](execution.md#대입의-핸들러-범위)를 처리한다.
+[세 번째 일괄 승인 근거](source-review.md#core-1-세-번째-일괄-검토-결과)
 
 부정형 중위 연산은 대응하는 연산을 평가한 뒤 그 Boolean 결과를 논리 부정한다. 각 부정형의 우선순위와 결합 방향은 대응하는 연산과 같다. 기본 연산이 단락 평가를 하면 부정형도 같은 피연산자를 건너뛴다. [확정 근거](source-review.md#부정형-중위-표기-제안)
 
@@ -288,7 +331,8 @@ let setReadyFlag = function(newReadyFlag: Boolean) {
 | `a !> b` | `!(a > b)` |
 | `a !>= b` | `!(a >= b)` |
 
-`!==`가 기존 `!=`를 대체한다. `!=`, `!!=`, `!!`는 연산자로 정의하지 않는다. 대입 `=`에는 부정형이 없다. 두 번 논리 부정하려면 `! !flag`처럼 두 접두 연산자를 따로 쓴다.
+`!==`가 기존 `!=`를 대체한다. `!=`와 `!!=`는 연산자로 정의하지 않는다. Core 1의 `!!`는
+[핸들러 축약](execution.md#한-줄-대체식과-축약-연산자)으로 사용한다. 대입 `=`에는 부정형이 없다. 두 번 논리 부정하려면 `! !flag`처럼 두 접두 연산자를 따로 쓴다.
 
 기본 값 연산의 우선순위는 강한 쪽부터 다음과 같다. [확정 근거](source-review.md#기본-값-연산의-우선순위)
 
@@ -298,10 +342,20 @@ let setReadyFlag = function(newReadyFlag: Boolean) {
 | 2 | 접두 연산 | |
 | 3 | `*`, `/`, `%` | 왼쪽부터 |
 | 4 | `+`, `-` | 왼쪽부터 |
-| 5 | `<`, `<=`, `>`, `>=`, `==`, `!==`, `!<`, `!<=`, `!>`, `!>=` | 왼쪽부터 |
-| 6 | `&&`, `!&&` | 왼쪽부터 |
-| 7 | `\|\|`, `!\|\|` | 왼쪽부터 |
-| 8 | 대입 `=` | 오른쪽부터 |
+| 5 | `<<`, `>>`, `>>>` | 왼쪽부터 |
+| 6 | `<`, `<=`, `>`, `>=`, `==`, `!==`, `!<`, `!<=`, `!>`, `!>=` | 왼쪽부터 |
+| 7 | 값의 `&` | 왼쪽부터 |
+| 8 | 값의 `^` | 왼쪽부터 |
+| 9 | 값의 `\|` | 왼쪽부터 |
+| 10 | `&&`, `!&&` | 왼쪽부터 |
+| 11 | `\|\|`, `!\|\|` | 왼쪽부터 |
+| 12 | `??` | 오른쪽부터 |
+| 13 | 대입 `=` | 오른쪽부터 |
+
+시프트, 비교, 이항 비트 연산, 논리 연산의 상대 순서는
+[일괄 승인 근거](source-review.md#시프트-이후의-우선순위와-수치-규칙-일괄-승인)를
+따른다. 예를 들어 `a & b == c`는 `a & (b == c)`로 묶이며, 타입
+검사는 이 묶음에 적용한다. 마스크의 결과를 비교하려면 `(a & b) == c`로 쓴다.
 
 예를 들어 `flag = a + b * c < limit && ready || fallback`에서 대입의 오른쪽은 `(((a + (b * c)) < limit) && ready) || fallback`으로 묶는다. `a / b * c`는 `(a / b) * c`로, `a && b && c`는 `(a && b) && c`로, `a = b = c`는 `a = (b = c)`로 묶는다. [결합 방향의 확정 근거](source-review.md#기본-중위-연산의-결합-방향) · [연쇄 대입의 동작](memory.md#확정)
 
@@ -320,6 +374,14 @@ public infix <+> = method (other: Self): Self @ precedence {
     // 사용자 정의 구현
 }
 ```
+
+### 음수 리터럴과 뺄셈
+
+피연산자가 시작하는 위치에서 숫자에 붙은 `-`는 음수 숫자
+리터럴의 부호다. 같은 위치에서 `-x`처럼 부호를 숫자 리터럴에
+붙일 수 없으면 접두 부정이다. 왼쪽 피연산자 뒤에서 `a-1`처럼
+사용하는 `-`는 공백이 없어도 중위 뺄셈이다.
+[확정 근거](source-review.md#리터럴-부호와-접두-부정-뺄셈의-구분)
 
 ## 익명 함수
 
@@ -411,6 +473,14 @@ let result = compile quadruple(21);  // 84로 고정
 컴파일 중에 일반 함수값을 만들어도 그 함수가 호출될 평가 시점은 바뀌지 않는다. 반환하는 함수도 컴파일 시점 전용이라면 그 호출 계약을 반환 타입에 보존한다. [컴파일 시점 호출 계약](objects.md#컴파일-시점-호출-계약) · [NamedTuple의 생성 예제](objects.md#namedtuple의-생성-예제)
 
 컴파일 시점 평가 안에서 만들고 그 평가 안에서만 사용하는 임시 객체는 변경할 수 있다. 이 객체의 가변 상태는 실행 시점에 전달하지 않으며, 평가가 돌려준 결과만 상수로 고정한다. 예를 들어 임시 `ClassGenerator`에 필드를 차례로 추가할 수 있고, 결과로 반환하는 `Type` 값이 상수로 남는다 (명세 검토 대화).
+
+## 선언 문서 주석 제안
+
+선언에 붙은 `/** ... */` 블록에 YAML로 설명을 작성하는 안을 검토한다.
+블록의 내용과 선언을 연결하는 규칙, 필드와 추출 방식은
+[선언 문서 작성 규약 초안](documentation.md)에서 다룬다. 기존 일반
+주석을 문서에 연결하는 안도 검토했다.
+[제안 근거](source-review.md#선언-문서-주석)
 
 ## 미확정 제안과 미해결 문제
 

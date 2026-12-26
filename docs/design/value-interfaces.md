@@ -7,103 +7,34 @@
 
 ## 개별 연산 계약
 
-```text
-let Addable: Interface = interface<A, R> {
-    let infix + = method(another: A): R;
-};
-
-let Multipliable: Interface = interface<A, R> {
-    let infix * = method(another: A): R;
-};
-
-let Subtractable: Interface = interface<A, R> {
-    let infix - = method(another: A): R;
-};
-
-let Divisible: Interface = interface<A, R> {
-    let infix / = method(another: A): R;
-};
-
-let Modulable: Interface = interface<A, R> {
-    let infix % = method(another: A): R;
-};
-
-let RightLogicalShiftable: Interface = interface<A, R> {
-    let infix >>> = method(another: A): R;
-};
-
-let RightShiftable: Interface = interface<A, R> {
-    let infix >> = method(another: A): R;
-};
-
-let LeftShiftable: Interface = interface<A, R> {
-    let infix << = method(another: A): R;
-};
-
-let Intersectable: Interface = interface<A, R> {
-    let infix & = method(another: A): R;
-};
-
-let Unionable: Interface = interface<A, R> {
-    let infix | = method(another: A): R;
-};
-
-let Andable: Interface = interface<A, R> {
-    let infix && = method(another: A): R;
-};
-
-let Orable: Interface = interface<A, R> {
-    let infix || = method(another: A): R;
-};
-
-let Invertible: Interface = interface<R> {
-    let prefix ! = method(): R;
-};
-
-let Equatable: Interface = interface<A, R> {
-    let infix == = method(another: A): R;
-
-    let infix !== = method(another: A): R {
-        return !(this == another);
-    };
-};
-
-let StrictEquatable: Interface = interface<A, R> {
-    let infix === = method(another: A): R;
-
-    let infix !=== = method(another: A): R {
-        return !(this === another);
-    };
-};
-
-let Comparable: Interface = interface<A, R> {
-    let infix < = method(another: A): R;
-    let infix > = method(another: A): R;
-    let infix <= = method(another: A): R;
-    let infix >= = method(another: A): R;
-
-    let infix !< = method(another: A): R {
-        return !(this < another);
-    };
-    let infix !> = method(another: A): R {
-        return !(this > another);
-    };
-    let infix !<= = method(another: A): R {
-        return !(this <= another);
-    };
-    let infix !>= = method(another: A): R {
-        return !(this >= another);
-    };
-};
-
-let Stringifiable: Interface = interface {
-    let toString = method(): String;
-};
-```
+[연산자와 문자열화의 인터페이스 선언 초안](interfaces.schepf)
 
 부정 비교의 기본 구현은 양의 비교 결과를 뒤집는 [기존 부정형 규칙](syntax.md#연산자)을
 사용한다. `R`은 제안에 나온 결과 매개변수다. 비교 결과의 부정이 항상 성립하도록
 `R`을 `Boolean`으로 고정할지, 어떤 제약을 둘지는 결정해야 한다.
+
+## 기본 분류와 컬렉션 계약
+
+[인터페이스 선언 초안](interfaces.schepf)은 `Error`, `Fault`, `Class`,
+`Record`를 필수 멤버 없는 분류 계약으로 제안한다.
+`Error`와 `Fault` 사이의 상속은 이 초안에서 정하지 않는다. 각각
+[반환 가능한 결점](execution.md#결점이-있는-결과에-대한-사후-처리)과
+[현재 함수 안에서 처리해야 하는 실패](execution.md#fault-처리)의 규칙을
+따른다. `Class`와 `Record`가 어떤 값이나 타입 정의를 분류하는지, 선언이
+어떻게 해당 계약을 얻는지는 미정이다.
+
+`Indexable<K, R>`은 키 타입 `K`와
+읽기 결과 타입 `R`을 받는 후보로, 특정 종류의 키나 결점을 모든
+구현에 요구하지 않는다. 표준 목록에서 길이 조건에 따라 빈 목록 결점을
+제외하는 계약은 [단일 요소 인덱싱](collections-and-generics.md#음수-요소-인덱스)을
+따른다. 이전 예제의 결점 없는 `Indexable<T>`와 이 일반 계약 사이의
+이름과 관계는 미정이다.
+
+`Enumeratable<T>`는 `getIterator()`로 `Iterable<T>`을 제공한다.
+`Iterable<T>.getNext()`는 가변 수신자를 사용하고 원소를 값으로
+반환한다. 두 인터페이스와 `Indexable<K, R>`은 서로의 상속을
+요구하지 않는다.
+[반복자의 순회 종료](collections-and-generics.md#반복자의-순회-종료)
 
 ## 기본 타입의 계약 합성
 
@@ -128,7 +59,9 @@ let Stringifiable: Interface = interface {
 - 정수 진법과 부동소수점 리터럴의 정확한 표기, 부호의 위치, 타입 문맥과 범위 검사.
 - 각 고정 폭 정수의 산술 경계, 시프트의 횟수와 범위, 나눗셈과 나머지의 결점 계약.
   기존 `Integer32`의 규칙은 [자료형과 값](types.md)에 있다.
-- `Float32`·`Float64`의 반올림, 특수값, 비교 및 나머지 계약.
+- `Float32`·`Float64`의
+  [IEEE 754 산술 계약](types.md#ieee-754-부동소수점-연산)을 인터페이스의
+  타입 인수와 혼합 수치 연산에 연결하는 방식.
 - `&&`·`||`의 기존 단락 평가와 인터페이스 메서드의 오른쪽 인수 평가를
   어떻게 통합할지, 시프트 및 비트 연산자의 우선순위, 연산자 기호가 값과
   타입 식에 모두 등장할 때의 해석.

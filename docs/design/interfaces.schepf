@@ -1,0 +1,235 @@
+// Core 1.0 인터페이스 선언 초안.
+// 세부 의미와 승인 범위는 이 디렉터리의 설계 문서에 있다.
+// /** ... */ 문서 블록과 그 안의 YAML은 후보 표기다.
+// Error, Fault, Class, Record의 분류 방식과 아래 컬렉션 시그니처는 후보이다.
+
+// 내장 분류의 선언 초안. 구현 관계는 각 타입의 표준 규칙으로 정한다.
+// Type은 타입 정의 값을 담는다. Error는 Type만 선언한 변수에 담지 않는다.
+let Type: Interface = interface {};
+
+// 모든 일반 값의 공통 목적지다. 결과에 남은 결점은 !에 계속 표시한다.
+let Universal: Interface = interface {};
+
+// 타입을 분류하는 계약. 공통 필드나 메서드는 이 초안에서 요구하지 않는다.
+// Error는 함수 반환 계약에 명시해 호출자에게 전달할 수 있다.
+let Error: Interface = interface {};
+// Fault는 발생한 함수에서 재시도하거나 제어 흐름을 종료하여 처리한다.
+let Fault: Interface = interface {};
+
+let Defect: Type = Fault | Error;
+// Universal ! Defect는 최상위 타입이다. Fault는 함수 반환 계약에 넣을 수 없다.
+
+let Class: Interface = interface {};
+let Record: Interface = interface {};
+let Enumeration: Interface = interface {};
+
+/**
+ * description: |
+ *   성공한 import가 제공하는 모듈의 공통 타입이다.
+ *   가져온 모듈 값은 Module 타입의 변수에 담을 수 있다.
+ *   let selected = config 선언은 내용이 같은 새 모듈을 정적으로 복사한다.
+ *   let &selected = &config 선언은 기존 모듈을 가리키는 별칭을 만든다.
+ *   모듈별 공개 멤버와 타입은 각 모듈의 공개 계약에서 확인한다.
+ *   실행 중 변수나 함수 멤버를 읽고, 추가하고, 수정할 수 있다.
+ *   멤버를 삭제할 수는 없다.
+ *   이 편집은 현재 프로세스의 모듈 인스턴스에만 적용된다.
+ */
+let Module: Interface = interface {};
+
+// 호출 계약. Parameter의 구체적인 타입 생성 표기는 검토 중이다.
+let Parameter: Interface = interface {};
+
+let Callable: Interface = interface<P @ Parameter, R> {};
+
+let Method: Interface = interface<S, P @ Parameter, R> @ Callable<P, R> {};
+
+// 위치 읽기, 순회 상태, 순회 상태를 제공하는 원본의 계약.
+let Indexable: Interface = interface<K, R> {
+    let getByIndex = method(index: K): R;
+};
+
+let Iterable: Interface = interface<T> {
+    let getNext = mutualMethod(): T ! IterationEndError;
+};
+
+let Enumeratable: Interface = interface<T> {
+    let getIterator = method(): Iterable<T>;
+};
+
+/**
+ * description: 길이가 바뀔 수 있는 목록. 인덱스 타입은 후보다.
+ */
+let List: Interface = interface<T>
+    @ Indexable<Integer64, T ! EmptyListError>, Enumeratable<T> {
+    /**
+     * description: |
+     *   목록에서 한 원소를 위치로 읽는다.
+     * parameters:
+     *   - index: 0부터 세는 위치. 비어 있지 않은 목록에서는 환형으로 해석한다.
+     * return: 해당 위치의 원소 값.
+     * error:
+     *   - EmptyListError: |
+     *       빈 목록에서는 `EmptyListError`가 생긴다.
+     *       호출 시 길이가 양수임이 보장되면 반환 타입에 이 결점이 포함되지 않는다.
+     * example:
+     *   - |
+     *       `[10, 20, 30, 40][4]`는 `10`이고, `[][0]`은 `EmptyListError`다.
+     */
+    let getByIndex = method(index: Integer64):
+        if this.length > 0 then T else (T ! EmptyListError);
+};
+
+/**
+ * description: |
+ *   길이가 고정된 원소 저장 공간이다. T는 버퍼에 담는 원소의 타입이다.
+ *   가변 버퍼에서는 원소를 수정할 수 있다. 쓰기 후에도 길이는 유지된다.
+ *   위치 읽기와 쓰기의 상세 계약은 검토 중이다.
+ */
+let Buffer: Interface = interface<T> {};
+
+// 키로 값을 읽는 계약. 키 부재 결점의 이름은 후보다.
+let Map: Interface = interface<K, V>
+    @ Indexable<K, V ! MissingKeyError> {};
+
+// 값의 연산과 문자열화.
+let Addable: Interface = interface<A, R> {
+    let infix + = method(another: A): R;
+};
+
+let Multipliable: Interface = interface<A, R> {
+    let infix * = method(another: A): R;
+};
+
+let Subtractable: Interface = interface<A, R> {
+    let infix - = method(another: A): R;
+};
+
+let Divisible: Interface = interface<A, R> {
+    let infix / = method(another: A): R;
+};
+
+let Modulable: Interface = interface<A, R> {
+    let infix % = method(another: A): R;
+};
+
+let RightLogicalShiftable: Interface = interface<A, R> {
+    let infix >>> = method(another: A): R;
+};
+
+let RightShiftable: Interface = interface<A, R> {
+    let infix >> = method(another: A): R;
+};
+
+let LeftShiftable: Interface = interface<A, R> {
+    let infix << = method(another: A): R;
+};
+
+let Intersectable: Interface = interface<A, R> {
+    let infix & = method(another: A): R;
+};
+
+let Unionable: Interface = interface<A, R> {
+    let infix | = method(another: A): R;
+};
+
+let Andable: Interface = interface<A, R> {
+    let infix && = method(another: A): R;
+};
+
+let Orable: Interface = interface<A, R> {
+    let infix || = method(another: A): R;
+};
+
+let Invertible: Interface = interface<R> {
+    let prefix ! = method(): R;
+};
+
+// 고정 폭 정수에서는 R이 피연산자와 같은 타입이다. 인터페이스 이름은 후보다.
+let BitwiseInvertible: Interface = interface<R> {
+    let prefix ~ = method(): R;
+};
+
+let Equatable: Interface = interface<A, R> {
+    let infix == = method(another: A): R;
+
+    let infix !== = method(another: A): R {
+        return !(this == another);
+    };
+};
+
+let StrictEquatable: Interface = interface<A, R> {
+    let infix === = method(another: A): R;
+
+    let infix !=== = method(another: A): R {
+        return !(this === another);
+    };
+};
+
+let Comparable: Interface = interface<A, R> {
+    let infix < = method(another: A): R;
+    let infix > = method(another: A): R;
+    let infix <= = method(another: A): R;
+    let infix >= = method(another: A): R;
+
+    let infix !< = method(another: A): R {
+        return !(this < another);
+    };
+    let infix !> = method(another: A): R {
+        return !(this > another);
+    };
+    let infix !<= = method(another: A): R {
+        return !(this <= another);
+    };
+    let infix !>= = method(another: A): R {
+        return !(this >= another);
+    };
+};
+
+let Stringifiable: Interface = interface {
+    let toString = method(): String;
+};
+
+// 바이트 입출력과 스코프 정리. 수신자의 가변성 표기는 별도 검토한다.
+let Readable: Interface = interface {
+    let readByte = method(): (Byte | Null) ! ReadError;
+};
+
+let Writable: Interface = interface {
+    let writeByte = method(byte: Byte): Null ! WriteError;
+};
+
+let ScopedResource: Interface = interface<E> {
+    let release = method(): Null ! E;
+};
+
+// 열기 실패 원인 분류는 확정했다. 열거 선언 표기와 닫기 원인 목록은 후보다.
+let OpenErrorReason: Enumeration = enumeration {
+    Missing,
+    PermissionDenied,
+    Other,
+};
+
+let CloseErrorReason: Enumeration = enumeration {
+    Other,
+};
+
+// 오류 객체의 원인 필드 계약 초안.
+// OpenError.reason: OpenErrorReason
+// CloseError.reason: CloseErrorReason
+
+// 파일 열기 성공값의 공통 계약. 구체적인 파일 타입과 아래 합성 이름은 후보다.
+let File: Interface = interface @ ScopedResource<CloseError> {};
+let ReadableFile: Interface = interface @ File, Readable {};
+let WritableFile: Interface = interface @ File, Writable {};
+let ReadWriteFile: Interface = interface @ File, Readable, Writable {};
+
+// 다음은 파일 열기와 내장 모듈 io의 공개 API를 설명하는 시그니처다.
+// 정적 멤버와 모듈 인터페이스의 선언 문법은 설계 문서에서 다룬다.
+//
+// File::open(path: String): ReadableFile ! OpenError
+// File::openWrite(path: String, 존재 조건, 쓰기 방식): WritableFile ! OpenError
+// File::openReadWrite(path: String, 존재 조건, 쓰기 방식): ReadWriteFile ! OpenError
+//
+// io::stdin(): &Readable
+// io::stdout(): &Writable
+// io::stderr(): &Writable
