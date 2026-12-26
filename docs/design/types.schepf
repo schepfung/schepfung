@@ -1,0 +1,215 @@
+// Core 1.0의 값과 타입을 코드로 보여 주는 설계 원고.
+// 규칙, 승인 범위, 미해결 문제는 types.md에서 관리한다.
+// 내장 타입과 인터페이스 선언은 interfaces.schepf를 참고한다.
+// 아래 예제는 Core 1.0의 계약을 설명한다. 현재 컴파일러용 테스트는 아니다.
+
+// 기본값과 리터럴.
+let absence: Null = null;
+let untypedNumeral = 1;  // LiteralNumber: 숫자 표기. 정확한 산술은 Fraction으로 해석한다.
+// let explicitLiteral: LiteralNumber = 1;  // LiteralNumber는 컴파일러가 부여한다.
+let numeralType = getType(untypedNumeral);  // Fraction
+let enabled: Boolean = true;
+let disabled: Boolean = false;
+let bytes: Bytes = b"Hello";
+let greeting: String = "Hello. 😎";
+
+// 고정 폭 정수와 부동소수점. 음수 부호는 정수 리터럴의 일부다.
+// 부동소수점 리터럴의 상세 문법은 미정이다.
+let byte: Byte = 1;
+let explicitPositive = +1;  // 1과 같은 리터럴 값
+let signedSumWraps: Integer8 = 127i8 + 1i8;  // -128
+let byteSumWraps: Byte = 255u8 + 1u8;  // 0
+let minimumQuotient: Integer8 = -128i8 / -1i8;  // -128
+let minimumRemainder: Integer8 = -128i8 % -1i8;  // 0
+// 7i8 / 0i8과 7i8 % 0i8은 DivisionByZeroError를 반환한다.
+let byteLiteral = 10u8;  // Byte
+// 256u8은 Byte 범위를 벗어나므로 컴파일 오류.
+let signedLiteral = 10i32;  // Integer32
+let unsignedLiteral = 10u32;  // UnsignedInteger32
+let floatLiteral = 10f32;  // Float32
+let explicitFloat64 = 10f64;  // Float64
+let groupedFraction = 1.0_5;  // 정확히 1.05
+let groupedExponent = 1e1_0;  // 정확히 1e10
+let rationalDivision: Fraction = 1 / 2;  // 정확히 1/2
+let rationalRemainder = 7 % -4;  // 몫 -1을 사용해 정확히 3
+// 1 / 0과 7 % 0은 컴파일 오류다.
+let rationalDifference = 0.3 - 0.1;  // 정확히 1/5
+let rationalProduct = 0.1 * 3;  // 정확히 3/10
+let hexadecimalSigned = 0x10i32;  // Integer32의 16
+let exponentFloat32 = 7e-3f32;
+// 1e9i32는 허용하지 않는다. e는 부동소수점 지수 표기다.
+// 1.0i32도 허용하지 않는다. 소수점이 있는 리터럴에 정수 접미사를 붙일 수 없다.
+let hexadecimalFloat64 = 0xc_a.bp-11f64;  // 0xCA.B × 2⁻¹¹ = 0.098968505859375
+let hexadecimalFractionWithoutExponent: Float64 = 0x1.8;  // 1.5
+let hexadecimalFractionWithLetters = 0x1.face;
+// (0x1).face는 정수 0x1의 face 멤버에 접근하는 표기다.
+let hexadecimalImplicitExponent = 0x1p;  // 0x1p0과 같은 1.0
+let hexadecimalPositiveExponent = 0x1p+3;  // 8.0
+// 0x1p+는 허용하지 않는다. 지수 부호 뒤에 자릿수가 필요하다.
+let hexadecimalDigitsOnly = 0x10f32;  // 십육진 정수 69426
+let hexadecimalFloatWithSuffix = 0x10pf32;  // Float32의 16.0
+let binaryByte: Byte = 0b1000_0000;  // 128
+let decimalByte: Byte = 0128;  // 128
+let hexadecimalByte: Byte = 0x80;  // 128
+let groupedInteger: Integer32 = 1_000_000;
+let repeatedGrouping: Integer32 = 1__0;  // 10
+let groupedLeadingZero: Byte = 0__1;  // 01과 같은 십진수 1
+let groupedBinaryPrefix: Byte = 0b_1000_0000;  // 128
+let groupedHexadecimalPrefix: Byte = 0x_FF;  // 255
+let _1: Byte = 1;  // _1은 변수 이름이다.
+// 1_은 허용하지 않는다. _0x1은 정수 리터럴이 아니다.
+let signed8: Integer8 = -1;
+let signed8Minimum: Integer8 = -128;
+let signedHexMinimum: Integer8 = -0x80;  // -128
+// let belowSigned8Minimum: Integer8 = -129;  // 범위 오류
+// -128의 -는 리터럴 부호, -a의 -는 접두 부정, a-1의 -는 뺄셈이다.
+let unsigned16: UnsignedInteger16 = 1;
+let signed16: Integer16 = -1;
+let unsigned32: UnsignedInteger32 = 1;
+let signed32: Integer32 = -1;
+let unsigned64: UnsignedInteger64 = 1;
+let signed64: Integer64 = -1;
+let float32: Float32 = 1.5;
+let float64: Float64 = 1.5;
+let fractionOnly: Float64 = .5;  // 0.5
+let wholeWithPoint: Float64 = 1.;  // 1.0
+// 1.foo는 정수 리터럴 1의 foo 멤버 접근이다.
+let wholeWithExponent: Float64 = 1e3;  // 1000
+let wholeWithImplicitExponent = 1e;  // 1e0과 같은 1.0
+// 1e-는 허용하지 않는다. 지수 부호 뒤에 자릿수가 필요하다.
+let fractionWithExponent: Float64 = .5e1;  // 5
+let exactLiteralSum = 0.1 + 0.2;  // Fraction의 정확한 3/10
+let exactLiteralSumEqual: Boolean = exactLiteralSum === 0.3;  // true: 양쪽이 Fraction
+let negativeExponent: Float64 = .5e-2;  // 0.005
+// 1.e3은 정수 리터럴 1의 e3 멤버 접근이다.
+// 각각 정확한 1/10에서 목적지 타입으로 한 번만 반올림한다.
+let tenth32: Float32 = 0.1;
+let tenth64: Float64 = 0.1;
+let differentFloatFormats: Boolean = tenth32 !=== tenth64;  // true: 타입이 다르다.
+let differentRoundedTenths: Boolean = tenth32 !== tenth64;  // true: 수치가 다르다.
+let roundedFloat32IsLarger: Boolean = tenth32 > tenth64;  // true
+let half32: Float32 = 0.5;
+let half64: Float64 = 0.5;
+let exactlyEqualHalves: Boolean = half32 == half64;  // true
+let twoTenths64: Float64 = 0.2;
+let threeTenths64: Float64 = 0.3;
+let sixTenths32: Float32 = 0.6;
+let sevenTenths32: Float32 = 0.7;
+let roundedSumDiffers64: Boolean = (tenth64 + twoTenths64) !=== threeTenths64;  // true
+let roundedSumDiffers32: Boolean = (tenth32 + sixTenths32) !=== sevenTenths32;  // true
+let negativeZero: Float32 = -0.0;
+let positiveZero: Float32 = 0.0;
+let numericallyEqualZeros: Boolean = positiveZero == negativeZero;  // true
+let strictlyEqualZeros: Boolean = positiveZero === negativeZero;  // false
+// IEEE 754 기본 부동소수점 산술과 비교.
+let largeFloat: Float32 = 3.4e38;
+let floatOverflow: Float32 = largeFloat + largeFloat;  // 양의 무한대
+let oneFloat: Float32 = 1.0;
+let dividedByNegativeZero: Float32 = oneFloat / negativeZero;  // 음의 무한대
+let invalidResult: Float32 = positiveZero / positiveZero;  // indeterminate
+let numericallyEqualInvalidResults: Boolean = invalidResult == invalidResult;  // false
+let indeterminate32: Float32 = indeterminate;
+let indeterminate64: Float64 = indeterminate;
+let positiveInfinity: Float64 = infinity;
+let negativeInfinity: Float64 = -infinity;
+let sameTypeIndeterminate: Boolean = invalidResult === indeterminate32;  // true
+let differentTypeIndeterminate: Boolean = indeterminate32 === indeterminate64;  // false
+let sevenFloat: Float64 = 7.0;
+let fourFloat: Float64 = 4.0;
+let floatRemainder: Float64 = sevenFloat % fourFloat;  // 3.0
+let negativeHalf: Float64 = -0.5;
+let powerOfTwo54: Float64 = 18014398509481984.0;
+let roundedRemainder: Float64 = negativeHalf % powerOfTwo54;  // 제수와 같은 값
+let negativeHundredFloat: Float64 = -100.0;
+let remainderWithNegativeDivisor: Float64 = sevenFloat % negativeHundredFloat;  // -93.0
+let eightFloat: Float64 = 8.0;
+let negativeFourFloat: Float64 = -4.0;
+let negativeZeroRemainder: Float64 = eightFloat % negativeFourFloat;  // -0.0
+let remainderByInfinity: Float64 = sevenFloat % positiveInfinity;  // 7.0
+let remainderByNegativeInfinity: Float64 = sevenFloat % negativeInfinity;  // -infinity
+let infinityRemainder: Float64 = positiveInfinity % fourFloat;  // indeterminate
+let twoInfinitiesRemainder: Float64 = positiveInfinity % positiveInfinity;  // indeterminate
+let remainderByZero: Float32 = oneFloat % positiveZero;  // indeterminate
+let remainderOfIndeterminate: Float64 = indeterminate64 % fourFloat;  // indeterminate
+let remainderByIndeterminate: Float64 = sevenFloat % indeterminate64;  // indeterminate
+let mixedFloatSum: Float64 = oneFloat + fourFloat;  // 5.0
+let reverseMixedFloatSum: Float64 = fourFloat + oneFloat;  // 5.0
+let mixedFloatDifference: Float64 = oneFloat - fourFloat;  // -3.0
+let mixedFloatProduct: Float64 = fourFloat * oneFloat;  // 4.0
+let mixedFloatQuotient: Float64 = oneFloat / fourFloat;  // 0.25
+let mixedIntegerInput: Integer32 = 2147483647;
+let integerFloatSum: Float64 = mixedIntegerInput + float32;  // 2147483648.5
+let integerFloatQuotient: Float64 = 7i32 / 2f32;  // 3.5
+let wideIntegerInput: Integer64 = 9007199254740993;
+// wideIntegerInput + float64;  // 명시적 변환 없이 호출하면 컴파일 오류.
+let exactIntegerInput: Integer64 = 9007199254740992;
+let exactFloatConversion = Float64.from(exactIntegerInput);  // 9007199254740992.0
+let inexactFloatConversion = Float64.from(wideIntegerInput);  // 값 보존 실패 결점.
+let nearbyFloat: Float64 = 9007199254740992.0;
+let mixedNumericalEquality: Boolean = wideIntegerInput == nearbyFloat;  // false
+let mixedNumericalOrder: Boolean = wideIntegerInput > nearbyFloat;  // true
+// 정확한 리터럴 값이 목적지의 유한 범위를 넘으면 반올림 전에 거부한다.
+// 유한 범위 안에서 가장 가까운 표현 가능 값이 0이면 0으로 반올림한다.
+
+// 레코드 타입 선언과 레코드 리터럴.
+let Entry = record {
+    count: Integer32;
+    ready: Boolean;
+};
+let entry = Entry { count: 3, ready: true };
+let optionalEntry: Entry | Null = entry;
+
+// 열거 선언과 구성원 접근은 설명용 표기다.
+let Direction: Enumeration = enumeration {
+    North,
+    East,
+    South,
+    West,
+};
+let north = Direction::North;
+let sameDirection: Boolean = north === Direction::North;  // true
+let otherDirection: Boolean = north === Direction::East;  // false
+
+// 제약 선언과 기반 타입으로의 확대.
+let NonNegative = Integer32.where(function(value: Integer32): Boolean {
+    return value >= 0;
+});
+let small: NonNegative = 3;
+let large: NonNegative = 4;
+let sum: Integer32 = small + large;  // 7. 기반 Integer32의 +를 사용한다.
+let widened: Integer32 = small;
+
+// 고정 폭 정수의 덧셈과 비교.
+let signedMaximum: Integer8 = 127;
+let forward: Integer8 = signedMaximum + byte;  // -128
+let reverse: Integer8 = byte + signedMaximum;  // -128
+
+let maximumByte: Byte = 255;
+let mixedWidth: Integer16 = maximumByte + signed16;  // 254
+let signedIsSmaller: Boolean = signed8 < maximumByte;  // true
+let numericallyEqual: Boolean = byte == unsigned16;  // true
+let strictlyEqual: Boolean = byte === unsigned16;  // false
+
+// 비트 연산과 폭 이상의 시프트.
+let invertedByte: Byte = ~byte;  // 254
+let invertedSigned: Integer8 = ~signed8;  // 0
+let shiftedLeft = byte << 8;  // 0
+let shiftedAfterAddition = 1u8 << 2u8 + 1u8;  // 8: 1u8 << (2u8 + 1u8)
+let chainedShift = 64u8 >> 2u8 >> 1u8;  // 8: (64u8 >> 2u8) >> 1u8
+let shiftedRight = byte >>> 8;  // 0
+let negative: Integer8 = -2;
+let signShift = negative >> 1;  // -1
+let signShiftPastWidth = negative >> 8;  // -1
+let logicalShiftPastWidth = negative >>> 8;  // 0
+let negativeLeftCount = negative << (-8);  // -1: negative >> 8
+let negativeRightCount = byte >> (-1);  // 2: byte << 1
+let negativeLogicalCount = byte >>> (-1);  // 2: byte << 1
+// byte & signed8;  // 오류: 이항 비트 연산은 부호 여부가 같아야 한다.
+
+// 타입 값과 결점 가능 결과.
+let recordType: Type = Entry;
+let generalValue: Universal = entry;
+let possibleError: Integer32 ! Error = signed32;  // 성공값 -1을 보관한다.
+// Universal ! Defect는 최상위 타입이다. 함수 반환에는 Error만 전파할 수 있다.
+// let errorType: Type = Error;  // 허용하지 않는다.
+let errorOrType: Type | Error = Error;
