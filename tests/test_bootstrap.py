@@ -626,6 +626,202 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
 
+    def test_core1_nullable_scalars_cross_runtime_function_boundaries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nullable-scalar-contracts.schepf"
+            program = directory / "nullable-scalar-contracts"
+            source.write_text("""
+                let number = function(value: Integer32 | Null): (Integer32 | Null) { return value; };
+                let flag = function(present: Boolean): Boolean | Null {
+                    if present { return false; };
+                    return null;
+                };
+                let flip = function(value: (Boolean | Null)): Boolean | Null {
+                    return match getType(value) { Boolean then !value, Null then null, };
+                };
+                let byte = function(present: Boolean, value: Byte | Null): Byte | Null {
+                    return if present then value else null;
+                };
+                let literalByte = function(): Byte | Null { return 255; };
+                hold n: *Integer32 | Null;
+                n = number(null);
+                printLine(n) handle quit 9;
+                n = number(0);
+                printLine(n) handle quit 9;
+                n = number(n);
+                printLine(n ?? 42) handle quit 9;
+                let yes: Boolean | Null = true;
+                hold b: *(Boolean | Null) = flag(true);
+                printLine(match getType(b) { Boolean then b, Null then true, }) handle quit 9;
+                b = flag(false);
+                printLine(b) handle quit 9;
+                b = yes;
+                printLine(b) handle quit 9;
+                printLine(flip(b)) handle quit 9;
+                printLine(flip(null)) handle quit 9;
+                let max: Byte | Null = byte(true, 255);
+                hold result: *Byte | Null = byte(false, 0);
+                printLine(result) handle quit 9;
+                result = max;
+                printLine(result) handle quit 9;
+                result = 0;
+                printLine(match result { 0 then 8, null then 9, otherwise 7, }) handle quit 9;
+                printLine(literalByte()) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"null\n0\n0\nfalse\nnull\ntrue\nfalse\nnull\nnull\n255\n8\n255\n")
+
+            for invalid, diagnostic in (
+                (b"let x: Byte | Null = 256;", b"outside the Byte range"),
+                (b"hold x: *Integer32 | Null; printLine(x);", b"variable may be uninitialized"),
+                (b"let x: Integer32 | Null = true;", b"type mismatch"),
+                (b"let x: Integer32 = 7; let y: Byte | Null = x;", b"type mismatch"),
+                (b"hold x: *Boolean | Null = true; x = 0;", b"type mismatch"),
+                (b"let f = function(): Boolean | Null { return 1; };", b"type mismatch"),
+                (b"let f = function(x: Boolean | Null): Null { return null; }; f(0);", b"type mismatch"),
+                (b"let f = function(x: Integer32 | Null): Integer32 { return x; };", b"type mismatch"),
+                (b"let R = record { x: Byte | Null; };", b"type mismatch"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
+    def test_core1_compile_nullable_scalar_contracts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-nullable.schepf"
+            program = directory / "compile-nullable"
+            source.write_text("""
+                let number = compile function(x: Integer32 | Null): Integer32 | Null {
+                    hold copy: *Integer32 | Null;
+                    copy = x;
+                    return copy;
+                };
+                let text = function(x: String | Null): String | Null { return x; };
+                let numberOr = compile function(x: Integer32 | Null): Integer32 {
+                    return x ?? (1 / 0);
+                };
+                let describe = compile function(x: Boolean | Null): Integer32 {
+                    return match getType(x) {
+                        Boolean then if x then 1 else 2,
+                        Null then 3,
+                    };
+                };
+                let absent: Integer32 | Null = compile number(null);
+                let zero = compile number(0);
+                let first = compile numberOr(zero);
+                let second = compile (absent ?? 7);
+                let empty = compile text("");
+                let absentText = compile text(null);
+                let textChecks = compile (empty === "" && absentText !== empty && absentText == null);
+                let typeChecks = compile (getType(zero) == Integer32 && getType(absent) == Null);
+                let valueCase = compile scope {
+                    let flag: Boolean | Null = false;
+                    yield match flag { true then 1, false then 2, null then 3, };
+                };
+                let snapshotCase = compile scope {
+                    hold current: *Integer32 | Null = 4;
+                    let snapshot = current;
+                    current = null;
+                    yield match getType(let result = snapshot) {
+                        Null then 10,
+                        otherwise result ?? 11,
+                    };
+                };
+                printLine(first) handle quit 9;
+                printLine(second) handle quit 9;
+                printLine(zero) handle quit 9;
+                printLine(absent) handle quit 9;
+                printLine(empty) handle quit 9;
+                printLine(absentText) handle quit 9;
+                printLine(textChecks) handle quit 9;
+                printLine(typeChecks) handle quit 9;
+                printLine(compile describe(false)) handle quit 9;
+                printLine(compile describe(null)) handle quit 9;
+                printLine(valueCase) handle quit 9;
+                printLine(snapshotCase) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n7\n0\nnull\n\nnull\ntrue\ntrue\n2\n3\n2\n4\n")
+
+            for invalid, diagnostic in (
+                (b"let x: Boolean | Null = compile 1;", b"type mismatch"),
+                (b"let f = compile function(x: Integer32 | Null): Integer32 { return x; }; "
+                 b"let y = compile f(0);", b"type mismatch"),
+                (b"let x: Boolean | Null = compile true; "
+                 b"let y = compile match getType(x) { Boolean then 1, };", b"missing match branch"),
+                (b"let x: Boolean | Null = compile null; "
+                 b"let y = compile match getType(x) { Boolean then 1, Boolean then 2, Null then 3, };", b"type mismatch"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
+    def test_core1_compile_nullable_byte_contracts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-nullable-byte.schepf"
+            program = directory / "compile-nullable-byte"
+            source.write_text("""
+                let copy = compile function(value: Byte | Null): Byte | Null {
+                    hold result: *Byte | Null = 255;
+                    result = value;
+                    return result;
+                };
+                let pick = compile function(present: Boolean): Byte | Null {
+                    return if present then 255 else null;
+                };
+                let unwrap = compile function(value: Byte | Null): Byte {
+                    return match getType(value) { Byte then value, Null then 42, };
+                };
+                let zero = compile copy(0);
+                let missing = compile copy(null);
+                let maximum = compile pick(true);
+                let fromScope: Byte | Null = compile scope { yield 1; };
+                let ordinary: Byte = compile match true { true then 5, false then 6, };
+                let fallback = compile (missing ?? 7);
+                let notMissing = compile (zero ?? (1 / 0));
+                let strict = compile (zero === notMissing && zero !=== 0 && missing == null);
+                printLine(zero) handle quit 9;
+                printLine(missing) handle quit 9;
+                printLine(maximum) handle quit 9;
+                printLine(fromScope) handle quit 9;
+                printLine(ordinary) handle quit 9;
+                printLine(compile (getType(fallback) == Byte)) handle quit 9;
+                printLine(fallback) handle quit 9;
+                printLine(strict) handle quit 9;
+                printLine(compile unwrap(pick(false))) handle quit 9;
+                printLine(compile unwrap(maximum)) handle quit 9;
+                printLine(compile match zero { 0 then 8, null then 9, otherwise 10, }) handle quit 9;
+                let runtime = function(value: Byte | Null): Byte | Null { return value; };
+                printLine(runtime(maximum)) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\nnull\n255\n1\n5\ntrue\n7\ntrue\n42\n255\n8\n255\n")
+
+            for invalid, diagnostic in (
+                (b"let x: Byte | Null = compile 256;", b"outside the Byte range"),
+                (b"let f = compile function(x: Byte | Null): Byte | Null { return x; }; "
+                 b"let x = compile f(-1);", b"outside the Byte range"),
+                (b"let x: Integer32 = compile 7; let y: Byte | Null = compile x;", b"type mismatch"),
+                (b"let x: Byte | Null = compile (7 + 1);", b"type mismatch"),
+                (b"let f = compile function(): Byte | Null { hold x: *Byte | Null = null; "
+                 b"x = 256; return x; }; let y = compile f();", b"outside the Byte range"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_core1_match_narrows_nullable_string(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -668,6 +864,119 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
 
+    def test_core1_type_match_accepts_scalars_and_narrows_nullable_booleans(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "scalar-type-match.schepf"
+            program = directory / "scalar-type-match"
+            source.write_text("""
+                let classify = function(present: Boolean, flag: Boolean): Integer32 {
+                    let value = if present then flag else null;
+                    return match getType(value) {
+                        Boolean then if value then 1 else 2,
+                        Null then 3,
+                    };
+                };
+                hold calls = 0;
+                let result = match getType(let snapshot = scope {
+                    calls = calls + 1;
+                    yield calls * 4;
+                }) {
+                    Integer32 { yield snapshot + 1; },
+                    otherwise "unreachable",
+                };
+                let flag: Byte = 255;
+                let asByte = match getType(flag) { Byte then flag, };
+                let onlyFallback = match getType(let text = "hi") { otherwise text.length, };
+                hold assigned: *Integer32;
+                match getType(let item = 8) { Integer32 { assigned = item + 1; }, };
+                let computed = compile match getType(let number = 6) { Integer32 then number + 1, };
+                let compileSize = compile match getType(let text = "한") { String then text.length, };
+                let compileNull = compile match getType(let nothing = null) { Null then nothing, };
+                let compileFlag = compile match getType(let flag = false) { Boolean then !flag, };
+                printLine(classify(true, true)) handle quit 9;
+                printLine(classify(true, false)) handle quit 9;
+                printLine(classify(false, true)) handle quit 9;
+                printLine(result) handle quit 9;
+                printLine(calls) handle quit 9;
+                printLine(asByte) handle quit 9;
+                printLine(onlyFallback) handle quit 9;
+                printLine(assigned) handle quit 9;
+                printLine(computed) handle quit 9;
+                printLine(compileSize) handle quit 9;
+                printLine(compileNull) handle quit 9;
+                printLine(compileFlag) handle quit 9;
+            """)
+            built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
+            self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
+            self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 1)
+            self.assertEqual(self.run_checked(program), b"1\n2\n3\n5\n1\n255\n2\n9\n7\n1\nnull\ntrue\n")
+
+            for invalid, diagnostic in (
+                (b"match getType(let x = 0) {};", b"missing match branch"),
+                (b"match getType(let x = 0) { String then, otherwise, };", b"type mismatch"),
+                (b"let x = compile match getType(let y = null) { Null then, Null then, };", b"type mismatch"),
+                (b"let x = compile match getType(let y = false) {};", b"missing match branch"),
+                (b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
+                 b"return match getType(flag) { Boolean then, }; };", b"missing match branch"),
+                (b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
+                 b"return match getType(flag) { Boolean then, Boolean then, Null then, }; };", b"type mismatch"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
+    def test_core1_type_match_excludes_unreachable_nullable_constant_arms(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nullable-constant-type-match.schepf"
+            program = directory / "nullable-constant-type-match"
+            source.write_text("""
+                let zero: Byte | Null = compile 0;
+                let text = compile function(value: String | Null): String | Null { return value; };
+                let describe = function(): Integer32 {
+                    let flag: Boolean | Null = compile false;
+                    hold assigned: *Integer32;
+                    match getType(flag) { Null then, Boolean { assigned = if flag then 9 else 2; }, };
+                    let byte: Byte = match getType(zero) { Byte then zero, Null then "unreachable", };
+                    let size: Integer32 = match getType(let snapshot = compile text("한")) {
+                        Null then "unreachable", String then snapshot.length, otherwise false,
+                    };
+                    let missing: Boolean | Null = compile null;
+                    let isNull: Boolean = match getType(missing) { Boolean then "unreachable", Null then missing == null, };
+                    printLine(byte) handle quit 9;
+                    printLine(isNull) handle quit 9;
+                    return assigned + size;
+                };
+                printLine(describe()) handle quit 9;
+                let missing: Integer32 | Null = compile null;
+                let fallback: Integer32 = match getType(missing) { Integer32 then false, otherwise missing ?? 42, };
+                printLine(fallback) handle quit 9;
+                hold mutable: *Byte | Null = compile 0;
+                mutable = null;
+                printLine(match getType(mutable) { Byte then 1, Null then 2, }) handle quit 9;
+            """)
+            built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
+            self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
+            self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 1)
+            self.assertEqual(self.run_checked(program), b"0\ntrue\n3\n42\n2\n")
+
+            for arms, diagnostic in (
+                (b"Boolean then,", b"missing match branch"),
+                (b"Boolean then, Null then, Null then,", b"type mismatch"),
+                (b"Boolean then, Null then, Byte then,", b"type mismatch"),
+            ):
+                with self.subTest(arms=arms):
+                    invalid = b"let flag: Boolean | Null = compile false; match getType(flag) { " + arms + b" };"
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_core1_integer_match_snapshots_subject_and_skips_shadowed_arms(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -706,6 +1015,51 @@ class BootstrapTests(unittest.TestCase):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
+
+    def test_core1_integer_literal_radices_and_separators(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "integer-literals.schepf"
+            program = directory / "integer-literals"
+            source.write_text("""
+                let _0x1 = 0128;
+                let _1 = 0__1;
+                let minimum = compile -0x_8000_0000;
+                let maximum: Integer32 = 0x7fFF_FfFF;
+                let octet: Byte | Null = compile 0x__FF;
+                let cells = buffer(0b_10);
+                cells[_1] = 1__0;
+                printLine(_0x1-0b_1000_0000) handle quit 9;
+                printLine(minimum) handle quit 9;
+                printLine(maximum) handle quit 9;
+                printLine(octet ?? 0) handle quit 9;
+                printLine(cells[0x1]) handle quit 9;
+                let chosen = compile match -0b1010 { -0xA then 1__0, otherwise 0, };
+                printLine(chosen) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n-2147483648\n2147483647\n255\n10\n10\n")
+
+            for spelling in (b"0b", b"0x_", b"0b102", b"0x1G", b"0x1_", b"1_"):
+                with self.subTest(spelling=spelling):
+                    result = subprocess.run([compiler], input=b"let x = " + spelling + b";",
+                                            capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"error:", result.stderr)
+
+            for invalid, diagnostic in (
+                (b"let x = 0x8000_0000;", b"out of range"),
+                (b"let x = compile -0x8000_0001;", b"out of range"),
+                (b"let x = compile 0b10000000000000000000000000000000;", b"out of range"),
+                (b"let x: Byte = 0b1_0000_0000;", b"outside the Byte range"),
+                (b"let x: Byte | Null = compile -0x1;", b"outside the Byte range"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
 
     def test_core1_boolean_and_byte_match_are_exhaustive(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -749,6 +1103,119 @@ class BootstrapTests(unittest.TestCase):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
+
+    def test_core1_value_match_distinguishes_null_from_optional_payloads(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nullable-match.schepf"
+            program = directory / "nullable-match"
+            byte_cases = "\n".join(f"{value} then {value}," for value in range(256))
+            source.write_text(f"""
+                let classifyFlag = function(present: Boolean, value: Boolean): Integer32 {{
+                    let optional = if present then value else null;
+                    return match optional {{ false then 0, null then 2, true then 1, }};
+                }};
+                let classifyNumber = function(present: Boolean, value: Integer32): Integer32 {{
+                    let optional = if present then value else null;
+                    return match optional {{ 0 then 3, null then 4, otherwise 5, }};
+                }};
+                let classifyByte = function(present: Boolean): Integer32 {{
+                    let value: Byte = 255;
+                    let optional = if present then value else null;
+                    return match optional {{ {byte_cases} null then 256, }};
+                }};
+                let text: String | Null = inputLine() handle;
+                let classified = match text {{ "" then 6, null then 7, "한" then 8, otherwise 9, }};
+                let nothing = function(): Null {{
+                    print("seen:") handle quit 9;
+                    return null;
+                }};
+                printLine(classifyFlag(true, false)) handle quit 9;
+                printLine(classifyFlag(true, true)) handle quit 9;
+                printLine(classifyFlag(false, false)) handle quit 9;
+                printLine(classifyNumber(true, 0)) handle quit 9;
+                printLine(classifyNumber(false, 0)) handle quit 9;
+                printLine(classifyNumber(true, 1)) handle quit 9;
+                printLine(classifyByte(true)) handle quit 9;
+                printLine(classifyByte(false)) handle quit 9;
+                printLine(classified) handle quit 9;
+                printLine(match nothing() {{ null then 10, null then "shadowed", }}) handle quit 9;
+                printLine(compile match null {{ null then 11, otherwise "unreachable", }}) handle quit 9;
+            """)
+            built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
+            self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
+            self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 2)
+            for data, classified in ((b"", b"6"), (b"\xff", b"7"), ("한".encode(), b"8"), (b"x", b"9")):
+                with self.subTest(data=data):
+                    self.assertEqual(self.run_checked(program, input=data),
+                                     b"0\n1\n2\n3\n4\n5\n255\n256\n" + classified + b"\nseen:10\n11\n")
+
+            for invalid in (
+                b"match true { null then, otherwise, };",
+                b"match null { true then, otherwise, };",
+                b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
+                b"return match flag { false then, true then, }; };",
+                b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
+                b"return match flag { true then, null then, }; };",
+                b"let f = function(present: Boolean): Null { let value: Byte = 255; "
+                b"let opt = if present then value else null; return match opt { 256 then, otherwise, }; };",
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"error:", result.stderr)
+
+    def test_core1_value_match_excludes_unreachable_nullable_constant_arms(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nullable-constant-match.schepf"
+            program = directory / "nullable-constant-match"
+            source.write_text(r"""
+                let byte = compile function(value: Byte | Null): Byte | Null { return value; };
+                let present: Byte | Null = compile 0;
+                let absent: Integer32 | Null = compile null;
+                let text: String | Null = compile "한\0";
+                let classify = function(): Integer32 {
+                    let flag: Boolean | Null = compile false;
+                    hold assigned: *Integer32;
+                    match flag { true then, false { assigned = 8; }, null then, };
+                    let fromNull: Integer32 = match absent { 0 then "unreachable", null then 3, otherwise false, };
+                    let fromByte: Integer32 = match present { null then "unreachable", 0 then 4, otherwise false, };
+                    let fallback: Integer32 = match (compile byte(255)) { 0 then false, null then "unreachable", otherwise 5, };
+                    let decoded: Integer32 = match text {
+                        "" then false, null then "unreachable", "\xED\x95\x9C\x00" then 6, otherwise false,
+                    };
+                    return assigned + fromNull + fromByte + fallback + decoded;
+                };
+                let classifyArgument = function(present: Byte | Null): Integer32 {
+                    return match present { 0 then 1, null then 2, otherwise 3, };
+                };
+                printLine(classify()) handle quit 9;
+                hold mutable: *Byte | Null = compile 0;
+                mutable = null;
+                printLine(match mutable { 0 then 1, null then 2, otherwise 3, }) handle quit 9;
+                printLine(classifyArgument(255)) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"26\n2\n3\n")
+
+            for invalid, diagnostic in (
+                (b"let flag: Boolean | Null = compile false; match flag { false then, null then, };",
+                 b"missing match branch"),
+                (b"let byte: Byte | Null = compile null; match byte { null then, 256 then, otherwise, };",
+                 b"outside the Byte range"),
+                (b"let flag: Boolean | Null = compile false; hold value: *Integer32; "
+                 b"match flag { false then, true { value = 1; }, null { value = 2; }, }; printLine(value);",
+                 b"variable may be uninitialized"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
 
     def test_core1_string_match_compares_decoded_content(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -1401,6 +1868,62 @@ class BootstrapTests(unittest.TestCase):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
+
+    def test_core1_compile_named_while_transfers_to_the_enclosing_loop(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-named-while.schepf"
+            program = directory / "compile-named-while"
+            source.write_text("""
+                let result = compile scope {
+                    hold count = 0;
+                    let outer = 40;
+                    let value = while true named outer {
+                        count = count + 1;
+                        while true named inner {
+                            if count < 3 { continue to outer; };
+                            break (count = count + 1) + outer to outer;
+                        };
+                    };
+                    yield value + count * 100;
+                };
+                let empty = compile while true named outer {
+                    while true { break to outer; };
+                };
+                let exhausted = compile while false named outer {};
+                let countDown = compile function(n: Integer32): Integer32 {
+                    let value = while true named outer {
+                        while true named inner {
+                            if n == 0 { break 1 to outer; };
+                            let next = countDown(n - 1);
+                            break next + 1 to outer;
+                        };
+                    };
+                    return value;
+                };
+                printLine(result) handle quit 9;
+                printLine(empty) handle quit 9;
+                printLine(exhausted) handle quit 9;
+                printLine(compile countDown(3)) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"444\nnull\nnull\n4\n")
+
+            for invalid in (
+                b"let x = compile while true named outer { break to unknown; };",
+                b"let x = compile while true named outer { while false named outer {}; break; };",
+                b"let x = compile scope { while true named first { break; }; "
+                b"while true { continue to first; }; };",
+                b"let stop = compile function(): Null { break to outer; }; "
+                b"let x = compile while true named outer { stop(); break; };",
+                b"while true named outer { let x = compile scope { break to outer; }; break; };",
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"invalid control flow", result.stderr)
 
     def test_file_open_reads_and_closes_in_reverse_order(self):
         with tempfile.TemporaryDirectory() as temp:

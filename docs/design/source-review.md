@@ -1835,6 +1835,62 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [후속 구현 위임](codex-turns.md#turn-opencode-core1-40-integer-literal-radices)에 따라
+  [확정된 세 진법과 자릿수 구분](types.md#정수-리터럴의-진법과-자릿수-구분)을
+  `Integer32`·`Byte` 문맥에 적용했다. 런타임 코드, 컴파일 시점 평가와 값 분기의 정수 라벨에서
+  동일한 리터럴 해석을 사용한다. 타입 접미사와 다른 수치 타입은 후속 범위다.
+
+- [후속 구현 위임](codex-turns.md#turn-opencode-core1-39-reachable-nullable-type-match)에 따라
+  널 가능 스칼라 상수의 [타입 분기](syntax.md#gettype으로-타입-분기)에도 도달 가능성 분석을 적용했다.
+  `let value: Byte | Null = compile 0;`을 타입 분기하면 `Byte` 분기만 결과 타입과 초기화에
+  반영하고, 그 분기에서 `value`는 `Byte`다. 누락 및 중복 검사와 `otherwise`의 기존 바인딩은 유지한다.
+
+- [후속 구현 위임](codex-turns.md#turn-opencode-core1-38-reachable-nullable-match)에 따라
+  [상수 분기의 도달 가능성 분석](syntax.md#이름-있는-값-스코프)을 널 가능 스칼라의 값 `match`로
+  확장했다. `let value: Byte | Null = compile 0;`을 검사하면 `0` 분기만 결과 타입과 초기화에
+  반영한다. 분기 누락·중복·리터럴 타입은 기존처럼 검사한다. 새 언어 규칙은 추가하지 않았다.
+
+- [후속 구현 위임](codex-turns.md#turn-baze-core1-37-compile-nullable-byte)에 따라 이전 단계에서
+  제외한 `Byte | Null`을 [컴파일 시점 평가](syntax.md#컴파일-시점-평가)의 변수와 함수로 확장했다.
+  [숫자 리터럴의 타입 문맥](types.md#숫자-리터럴의-바인딩과-타입-문맥)을 적용해 `Byte | Null`
+  매개변수에 넘긴 `0`은 `Byte` 구성값이 되고, 타입이 이미 `Integer32`인 값은 같은 방식으로 변환하지
+  않는다. `null`과 `0`은 실행 시점에 상수를 사용해도 구별된다. 기존 규칙의 구현 범위를 넓혔다.
+
+- [후속 구현 요청](codex-turns.md#turn-baze-core1-36-compile-nullable-scalars)에 따라
+  [컴파일 시점 평가](syntax.md#컴파일-시점-평가)에 `Integer32 | Null`·`Boolean | Null`·`String | Null` 변수와
+  함수 계약을 연결했다. [타입 분기](syntax.md#gettype으로-타입-분기)는 합집합의 구성 타입 전체를
+  검사하고 선택된 분기에 실제 값을 전달한다. 널 병합은 실제 값이 `null`일 때만 대체식을 평가한다.
+  예를 들어 `Boolean | Null`을 반환하는 함수의 컴파일 시점 호출 결과가 `false`라면 해당 상수는
+  실행 시점에도 `false`를 담은 `Boolean | Null`이다. `Byte | Null`의 컴파일 시점 평가는 제외했다.
+
+- [후속 구현 요청](codex-turns.md#turn-baze-core1-35-nullable-scalar-contracts)에 따라
+  [합집합에 구성값을 그대로 넣는 기존 규칙](types.md#사용자-정의-타입의-관계)을
+  런타임의 `Integer32 | Null`·`Byte | Null`·`Boolean | Null` 함수 매개변수와 반환 타입,
+  변수의 초기화와 대입에 적용했다. 예를 들어 `function(value: Boolean | Null): Boolean | Null`
+  계약에 `false`를 넘겨 그대로 반환하면 값은 `null`이 아닌 `false`다. 레코드·클래스 필드와
+  컴파일 시점 합집합 처리는 이번 구현 범위가 아니다. 새 언어 규칙은 추가하지 않았다.
+
+- [후속 구현 요청](codex-turns.md#turn-baze-core1-34-scalar-type-match)에 따라
+  [승인된 `getType` 타입 분기](syntax.md#gettype으로-타입-분기)를
+  `Integer32`·`Byte`·`Boolean`·`String`·`Null`의 단일 타입에 적용했다. 런타임에서는
+  `Boolean | Null`도 각 구성 타입으로 분기한다. 분기에서 쓰는 값은 검사 대상의
+  한 번 평가 결과이며, 단일 타입 앞 분기가 가린 `otherwise`는 결과에 합류하지 않는다.
+  널 가능 합집합의 컴파일 시점 타입 분기는 이 구현 범위가 아니다.
+
+- [후속 구현 요청](codex-turns.md#turn-baze-core1-33-nullable-match)에 따라
+  [값 분기의 순서·완전성 규칙](syntax.md#확정)을 `Null`과 런타임의 널 가능
+  `Boolean`·`Byte`·`Integer32`·`String`에 적용했다. 널 분기는 `false`, 0,
+  빈 문자열과 다르며, 유한한 값 범위의 완전성 검사에도 포함된다. 컴파일 시점에는
+  검사 대상이 `Null`인 경로를 구현했다. 임의의 합집합이나 결점이 남은 값의 분기는
+  범위에 포함하지 않았다.
+
+- [후속 구현 요청](codex-turns.md#turn-baze-core1-32-compile-named-while)에 따라
+  [승인된 이름 해석과 제어 이동](#이름-해석과-제어-이동의-결과-확정)을
+  컴파일 시점 `while` 평가에 적용했다. 중첩 반복은 지정된 반복까지 제어
+  이동을 전달한다. 이름과 변수는 별개이고 함수 호출이나 컴파일 시점 평가
+  경계를 넘어 반복을 지정할 수 없다. 이번 범위는 `while`이며 다른 이름 있는
+  제어 스코프의 새 구현은 포함하지 않는다.
+
 - [후속 구현과 푸시 요청](codex-turns.md#turn-core-1_31-named-while)에
   따라 [이름 있는 반복 제어](syntax.md#이름을-지정하는-제어-이동)의
   런타임 `while` 범위를 구현했다. 이름은 감싸는 반복에서 찾으며
