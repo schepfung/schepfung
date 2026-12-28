@@ -173,7 +173,7 @@ let NODE_THIRD = compile 4;
 let NODE_NEXT = compile 5;
 let NODE_SIZE = compile 6;
 let AST_BASE = compile 131104;
-let AST_TABLE_CAPACITY = compile 52000;
+let AST_TABLE_CAPACITY = compile 60000;
 let AST_ARENA_CAPACITY = compile AST_BASE + NODE_SIZE * AST_TABLE_CAPACITY;
 
 // Type encodings for named, borrowed, growable, and nullable values.
@@ -329,6 +329,7 @@ let FlowState = record {
     constantType: Integer32;
     constantData: Integer32;
     outerLoop: Integer32;
+    outerNamedScope: Integer32;
     evalOuterLoop: Integer32;
     loopTest: Integer32;
     loopExit: Integer32;
@@ -361,6 +362,7 @@ let CodegenState = record {
     keepLeavesEmpty: Boolean;
     functionMark: Integer32;
     yieldScope: Integer32;
+    namedScope: Integer32;
     ifScope: Integer32;
     loopScope: Integer32;
     callOwner: Integer32;
@@ -1550,8 +1552,12 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     };
     if mode == PARSE_CONTROL_EXPRESSION && kind == TOKEN_SCOPE {
         advance(parser);
+        hold name: *Integer32 = 0;
+        if accept(parser, &tokens, TOKEN_NAMED) > 0 || current(parser, &tokens) == TOKEN_IDENTIFIER {
+            name = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+        };
         let body = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_BLOCK, PRECEDENCE_ASSIGNMENT, depth + 1);
-        return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_SCOPE, token, body, 0, 0);
+        return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_SCOPE, token, body, name, 0);
     };
     if mode == PARSE_CONTROL_EXPRESSION && kind == TOKEN_IF {
         advance(parser);
@@ -1905,7 +1911,11 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     if kind == TOKEN_RETURN || kind == TOKEN_YIELD {
         advance(parser);
         let result = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
-        return addNode(&source, &mem, parser, &syntax, &tokens, kind, token, result, 0, 0);
+        hold target: *Integer32 = 0;
+        if kind == TOKEN_YIELD && accept(parser, &tokens, TOKEN_TO) > 0 {
+            target = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+        };
+        return addNode(&source, &mem, parser, &syntax, &tokens, kind, token, result, target, 0);
     };
     if kind == TOKEN_ASSERT && (mode == PARSE_STATEMENT_EXPRESSION || mode == PARSE_TOP_LEVEL_EXPRESSION) {
         advance(parser);
@@ -4374,6 +4384,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         return result;
     };
     if kind == TOKEN_SCOPE {
+        if second > 0 { reject(&source, tokens[second].byteOffset, ERROR_CONTROL_FLOW); };
         let outerYieldType = (*codegen).evalYieldType;
         (*codegen).evalYieldType = expected;
         let result = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
@@ -4659,6 +4670,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         return evaluated(TOKEN_NULL, 0);
     };
     if kind == TOKEN_RETURN || kind == TOKEN_YIELD || kind == NODE_BRANCH_RESULT {
+        if kind == TOKEN_YIELD && second > 0 { reject(&source, tokens[second].byteOffset, ERROR_CONTROL_FLOW); };
         let resultType = if kind == TOKEN_RETURN then (*codegen).evalReturnType
             else if kind == TOKEN_YIELD then (*codegen).evalYieldType else expected;
         let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
@@ -4968,6 +4980,16 @@ let emitScalarMatchTest = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
 };
 
 // Expressions, value control, and statement lists recurse into one another.
+let findNamedScope = function(mem: &Buffer, source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        flows: &GrowBuffer<FlowState>, inner: Integer32, name: Integer32): Integer32 {
+    hold scopeNode: *Integer32 = inner;
+    while scopeNode > 0 {
+        if sameName(&source, &tokens, mem[scopeNode + NODE_SECOND], name) { return scopeNode; };
+        scopeNode = flows[nodeIndex(scopeNode)].outerNamedScope;
+    };
+    return 0;
+};
+
 let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>,
@@ -5021,12 +5043,26 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if known.typeCode == subject.typeCode { knownMemberType = evalScalarMember(&evalHeap, known).typeCode; };
             };
             if controlKind == TOKEN_SCOPE {
+                let outerNamed = (*codegen).namedScope;
+                let name = mem[control + NODE_SECOND];
+                if name > 0 {
+                    if findNamedScope(&mem, &source, &tokens, &flows, outerNamed, name) > 0
+                            || findNamedLoop(&mem, &source, &tokens, &flows, (*codegen).loopScope, name, false) > 0 {
+                        reject(&source, tokens[name].byteOffset, ERROR_CONTROL_FLOW);
+                    };
+                    let slot = nodeIndex(control);
+                    hold region: *FlowState = flows[slot];
+                    region.outerNamedScope = outerNamed;
+                    flows[slot] = region;
+                    (*codegen).namedScope = control;
+                };
                 (*codegen).yieldScope = control;
                 let body = mem[control + NODE_FIRST];
                 let outerFileDepth = (*codegen).fileBodyDepth;
                 if collectFileErrors { (*codegen).fileBodyDepth = depth + 1; };
                 let bodyResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[body + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0);
                 (*codegen).fileBodyDepth = outerFileDepth;
+                (*codegen).namedScope = outerNamed;
                 if bodyResult.typeCode !== TYPE_NO_FLOW {
                     let nullValue = emitConstant(&mem, &output, codegen, 0);
                     addResult(&source, &mem, &output, codegen, &bindings, &flows, &assignments, control, control, emitted(TOKEN_NULL, nullValue), tokens[token].byteOffset);
@@ -7167,7 +7203,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             falls = 0;
         };
         if kind == TOKEN_YIELD {
-            let owner = (*codegen).yieldScope;
+            hold owner: *Integer32 = (*codegen).yieldScope;
+            if second > 0 {
+                owner = findNamedScope(&mem, &source, &tokens, &flows, (*codegen).namedScope, second);
+                if owner == 0 || ((*codegen).fileBodyDepth > 0 && owner !== (*codegen).yieldScope) {
+                    reject(&source, tokens[second].byteOffset, ERROR_CONTROL_FLOW);
+                };
+            };
             if owner == 0 { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); };
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                 first, EMIT_VALUE, depth + 1, flows[nodeIndex(owner)].expected);
@@ -7249,7 +7291,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let capture = mode == EMIT_LOOP_VALUE;
             let previousLoop = (*codegen).loopScope;
             let name = mem[node + NODE_THIRD];
-            if name > 0 && findNamedLoop(&mem, &source, &tokens, &flows, previousLoop, name, false) > 0 {
+            if name > 0 && (findNamedLoop(&mem, &source, &tokens, &flows, previousLoop, name, false) > 0
+                    || findNamedScope(&mem, &source, &tokens, &flows, (*codegen).namedScope, name) > 0) {
                 reject(&source, tokens[name].byteOffset, ERROR_CONTROL_FLOW);
             };
             let test = freshId(codegen);
@@ -8126,7 +8169,7 @@ hold codegenState: *CodegenState = CodegenState {
     growUsedFlag: false, fileUsedFlag: false, functionMark: 0, fileBodyDepth: 0, fileInitializer: 0,
     keepOwner: 0, keepValue: 0, keepRemaining: 0,
     keepSafe: false, keepMayLackValue: false, keepLeavesEmpty: false,
-    yieldScope: 0, ifScope: 0, loopScope: 0,
+    yieldScope: 0, namedScope: 0, ifScope: 0, loopScope: 0,
     callOwner: 0,
     allocationHead: 0, allocationLabel: 0, bodyLabel: 0,
     evalHead: 0, evalLoopScope: 0, evalReturnType: 0, evalYieldType: 0,
@@ -8148,7 +8191,7 @@ let emptyFlow = FlowState {
     assignmentStart: 0, assignmentCount: 0, assignmentEdges: 0,
     allocationType: 0, allocationRegister: 0, previousAllocation: 0,
     entryCall: 0, enclosingCall: 0, argumentStack: 0, constantType: 0, constantData: 0,
-    outerLoop: 0, evalOuterLoop: 0, loopTest: 0, loopExit: 0, loopCapturesValue: false, loopMark: 0,
+    outerLoop: 0, outerNamedScope: 0, evalOuterLoop: 0, loopTest: 0, loopExit: 0, loopCapturesValue: false, loopMark: 0,
 };
 let nodeCount = nodeIndex(parserState.nodeEnd);
 while flows.length < nodeCount { append(&flows, emptyFlow); };

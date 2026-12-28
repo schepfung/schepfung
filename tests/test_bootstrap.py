@@ -83,6 +83,38 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
 
+    def test_core1_named_scope_yields_to_an_enclosing_scope(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "named-scope.schepf"
+            program = directory / "named-scope"
+            source.write_text("""
+                let outer = 3;
+                let result: Integer32 = scope outer {
+                    scope named inner { yield outer to outer; };
+                    yield "unreachable";
+                };
+                let local = scope named outer { yield 5 to outer; };
+                printLine(result) handle quit 9;
+                printLine(local) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"3\n5\n")
+
+            for invalid in (
+                b"scope a { yield 1 to unknown; };",
+                b"scope a { scope named a { yield 1; }; };",
+                b"scope a { while true named a { break; }; };",
+                b"while true named a { scope a { yield 1; }; break; };",
+                b"while true named a { yield 1 to a; };",
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"error:", result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
