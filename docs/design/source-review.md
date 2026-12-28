@@ -1835,11 +1835,16 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-47-compile-named-scope)에서
+  [지정 yield](syntax.md#이름을-지정하는-제어-이동)를 컴파일 시점
+  평가에 연결했다. 지정 스코프의 기대 타입으로 값을 평가하고 중간의
+  스코프·매치·반복에서는 지정된 이동을 그대로 전달한다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-46-named-scope)에서
   [이름을 지정하는 제어 이동](syntax.md#이름을-지정하는-제어-이동) 중
   런타임의 `scope`와 `yield 값 to 이름`을 연결했다. 값 스코프와
   반복문의 이름이 동시에 활성화된 경로에서 중복되면 오류다.
-  컴파일 시점과 파일 정리 경계를 넘는 지정 `yield`는 후속 범위다.
+  파일 정리 경계를 넘는 지정 `yield`는 후속 범위다.
 
 - [예약 구현 회차](codex-turns.md#turn-core1-45-trailing-commas)에서
   [후행 쉼표 규칙](syntax.md#후행-쉼표)을 함수·메서드 매개변수와

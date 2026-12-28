@@ -115,6 +115,40 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
 
+    def test_core1_compile_named_scope_propagates_targeted_yield(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-named-scope.schepf"
+            program = directory / "compile-named-scope"
+            source.write_text("""
+                let value: Byte = compile scope named outer {
+                    while true {
+                        match 1 {
+                            1 { scope inner { yield 255 to outer; }; },
+                            otherwise,
+                        };
+                        break;
+                    };
+                    yield 0;
+                };
+                let local = compile scope outer { yield 7 to outer; };
+                printLine(value) handle quit 9;
+                printLine(local) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"255\n7\n")
+            for invalid in (
+                b"let value = compile scope a { yield 1 to missing; };",
+                b"let value = compile scope a { scope a { yield 1; }; };",
+                b"let value = compile scope a { while true named a { break; }; };",
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"error:", result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

@@ -22878,3 +22878,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 지원하고 검증해 `core-1_46`으로 커밋하고 푸시했다.
 
 </details>
+
+<a id="turn-core1-47-compile-named-scope"></a>
+
+<details>
+<summary>Core 1 예약 회차와 컴파일 시점 지정 yield</summary>
+
+**요청 근거** · [Core 1 예약 구현 회차](decisions.md#대화-목록).
+
+**최종 응답 요지** · 컴파일 시점의 이름 있는 `scope`와 지정
+`yield`를 검증해 `core-1_47`로 커밋하고 푸시했다.
+
+</details>
