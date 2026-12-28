@@ -1102,7 +1102,7 @@ class BootstrapTests(unittest.TestCase):
                 (b"let x: Integer32 = 1u8;", b"type mismatch"),
                 (b"let x: Byte = 1i32;", b"type mismatch"),
                 (b"let x = +true;", b"type mismatch"),
-                (b"let x = 1i32 + 2u8;", b"type mismatch"),
+                (b"let x = 1i32 - 2u8;", b"type mismatch"),
                 (b"let x = 1i64;", b"type mismatch"),
                 (b"let x = match 1 { 1u8 then 2, otherwise 3, };", b"type mismatch"),
                 (b"let x: Byte = 256u8;", b"outside the Byte range"),
@@ -1110,6 +1110,72 @@ class BootstrapTests(unittest.TestCase):
                 (b"let x: Byte = -1;", b"outside the Byte range"),
                 (b"let x = +0x8000_0000i32;", b"out of range"),
                 (b"let x = 1u;", b"expected ';'"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
+    def test_core1_fixed_width_integer_arithmetic_and_comparisons(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "fixed-width-arithmetic.schepf"
+            program = directory / "fixed-width-arithmetic"
+            source.write_text("""
+                let max: Byte = 255;
+                let two: Byte = 2;
+                printLine(max + two) handle quit 9;
+                printLine(two - max) handle quit 9;
+                printLine(max * two) handle quit 9;
+                printLine(max / two) handle quit 9;
+                printLine(max % two) handle quit 9;
+                printLine(max == 255) handle quit 9;
+                printLine(two < max) handle quit 9;
+                printLine(max > 300) handle quit 9;
+                printLine(max !== -1) handle quit 9;
+                let signed: Integer32 = 300;
+                printLine(max < signed) handle quit 9;
+                printLine(signed > max) handle quit 9;
+                printLine(max == signed) handle quit 9;
+                printLine(signed == max) handle quit 9;
+                printLine(max + signed) handle quit 9;
+                printLine(signed + max) handle quit 9;
+                let negative: Integer32 = -1;
+                printLine(max + negative) handle quit 9;
+                printLine(negative + max) handle quit 9;
+                printLine(max === 255) handle quit 9;
+                printLine(max === 255u8) handle quit 9;
+                let foldedByte = compile (255u8 + 2u8);
+                let foldedMixed = compile (255u8 + 1i32);
+                let foldedOrder = compile (1i32 + 255u8);
+                let foldedCompare = compile (2u8 < 255i32);
+                printLine(foldedByte) handle quit 9;
+                printLine(foldedMixed) handle quit 9;
+                printLine(foldedOrder) handle quit 9;
+                printLine(foldedCompare) handle quit 9;
+                if 2u8 < 255i32 {
+                    printLine(1) handle quit 9;
+                } else {
+                    printLine(0) handle quit 9;
+                };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(
+                self.run_checked(program),
+                b"1\n3\n254\n127\n1\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\n"
+                b"555\n555\n254\n254\nfalse\ntrue\n1\n256\n256\ntrue\n1\n",
+            )
+
+            for invalid, diagnostic in (
+                (b"let x = 1i32 - 2u8;", b"type mismatch"),
+                (b"let x = 1i32 * 2u8;", b"type mismatch"),
+                (b"let x = 1i32 / 2u8;", b"type mismatch"),
+                (b"let x: Byte = 1 + 2;", b"type mismatch"),
+                (b"let x: Integer32 = 1u8 + 2u8;", b"type mismatch"),
+                (b"let b: Byte = 1; let x = b == \"1\";", b"type mismatch"),
+                (b"let b: Byte = 1; let x = b + true;", b"type mismatch"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)

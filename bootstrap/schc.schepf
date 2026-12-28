@@ -654,6 +654,30 @@ let builtinTypeName = function(kind: Integer32): Integer32 {
     return 0;
 };
 
+let isSupportedIntegerType = function(code: Integer32): Boolean {
+    return code == TOKEN_INTEGER32 || code == TOKEN_BYTE;
+};
+
+let isArithmeticOperator = function(kind: Integer32): Boolean {
+    return kind == b'+' || kind == b'-' || kind == b'*' || kind == b'/' || kind == b'%';
+};
+
+let arithmeticResultType = function(kind: Integer32, leftType: Integer32,
+        rightType: Integer32): Integer32 {
+    if leftType == rightType { return leftType; };
+    if kind == b'+' && ((leftType == TOKEN_BYTE && rightType == TOKEN_INTEGER32)
+            || (leftType == TOKEN_INTEGER32 && rightType == TOKEN_BYTE)) {
+        return TOKEN_INTEGER32;
+    };
+    return 0;
+};
+
+let wrapByteValue = function(value: Integer32): Integer32 {
+    let reduced = value % 256;
+    if reduced < 0 { return reduced + 256; };
+    return reduced;
+};
+
 let isTextLiteral = function(kind: Integer32): Boolean {
     return kind == TOKEN_BYTES_LITERAL || kind == TOKEN_STRING_LITERAL;
 };
@@ -3520,15 +3544,26 @@ let evalBoolean = function(flag: Boolean): EvaluatedValue {
     return evaluated(TOKEN_BOOLEAN, 0);
 };
 
-let evalBinary = function(source: &GrowBuffer<Integer32>, kind: Integer32, left: Integer32,
-        right: Integer32, offset: Integer32): EvaluatedValue {
-    if kind == b'+' { return evaluated(TOKEN_INTEGER32, left + right); };
-    if kind == b'-' { return evaluated(TOKEN_INTEGER32, left - right); };
-    if kind == b'*' { return evaluated(TOKEN_INTEGER32, left * right); };
-    if kind == b'/' || kind == b'%' {
-        if right == 0 { reject(&source, offset, ERROR_COMPILE_DIVIDE); };
-        if kind == b'/' { return evaluated(TOKEN_INTEGER32, left / right); };
-        return evaluated(TOKEN_INTEGER32, left % right);
+let evalNumericBinary = function(source: &GrowBuffer<Integer32>, kind: Integer32,
+        leftType: Integer32, rightType: Integer32, left: Integer32, right: Integer32,
+        offset: Integer32): EvaluatedValue {
+    if !isSupportedIntegerType(leftType) || !isSupportedIntegerType(rightType) {
+        reject(&source, offset, ERROR_TYPE);
+    };
+    if isArithmeticOperator(kind) {
+        let resultType = arithmeticResultType(kind, leftType, rightType);
+        if resultType == 0 { reject(&source, offset, ERROR_TYPE); };
+        if kind == b'/' || kind == b'%' {
+            if right == 0 { reject(&source, offset, ERROR_COMPILE_DIVIDE); };
+        };
+        hold result: *Integer32 = 0;
+        if kind == b'+' { result = left + right; }
+        else if kind == b'-' { result = left - right; }
+        else if kind == b'*' { result = left * right; }
+        else if kind == b'/' { result = left / right; }
+        else { result = left % right; };
+        if resultType == TOKEN_BYTE { result = wrapByteValue(result); };
+        return evaluated(resultType, result);
     };
     if kind == TOKEN_EQUAL { return evalBoolean(left == right); };
     if kind == TOKEN_NOT_EQUAL { return evalBoolean(left !== right); };
@@ -4057,10 +4092,12 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         };
         let booleanEquality = equality && left.typeCode == TOKEN_BOOLEAN && right.typeCode == TOKEN_BOOLEAN;
         let typeEquality = equality && left.typeCode == TYPE_TYPE_VALUE && right.typeCode == TYPE_TYPE_VALUE;
-        if !booleanEquality && !typeEquality && (left.typeCode !== TOKEN_INTEGER32 || right.typeCode !== TOKEN_INTEGER32) {
-            reject(&source, offset, ERROR_TYPE);
+        if booleanEquality || typeEquality {
+            let equal = left.data == right.data;
+            return evalBoolean(if operator == TOKEN_EQUAL equal else !equal);
         };
-        return evalBinary(&source, operator, left.data, right.data, offset);
+        return evalNumericBinary(&source, operator, left.typeCode, right.typeCode,
+            left.data, right.data, offset);
     };
     if kind == NODE_RECORD_LITERAL {
         let code = requireRecord(&mem, &source, codegen, &tokens, token, (*codegen).visibleDeclaration);
@@ -4597,16 +4634,20 @@ let knownIfBranch = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codeg
     let equality = kind == TOKEN_EQUAL || kind == TOKEN_STRICT_EQUAL;
     let inequality = kind == TOKEN_NOT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL;
     if equality || inequality {
+        let strict = kind == TOKEN_STRICT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL;
         let sameType = left.typeCode == right.typeCode;
         hold equal: *Boolean = false;
         if sameType {
             equal = if left.typeCode == TOKEN_STRING sameStringLiteral(&source, &tokens, left.data, right.data)
                 else left.data == right.data;
+        } else if !strict && isSupportedIntegerType(left.typeCode) && isSupportedIntegerType(right.typeCode) {
+            equal = left.data == right.data;
         };
         return if equal == equality 0 else 1;
     };
-    if left.typeCode !== TOKEN_INTEGER32 || right.typeCode !== TOKEN_INTEGER32 { return -1; };
-    return 1 - evalBinary(&source, kind, left.data, right.data, tokens[token].byteOffset).data;
+    if !isSupportedIntegerType(left.typeCode) || !isSupportedIntegerType(right.typeCode) { return -1; };
+    return 1 - evalNumericBinary(&source, kind, left.typeCode, right.typeCode,
+        left.data, right.data, tokens[token].byteOffset).data;
 };
 
 let comparisonAtomType = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
@@ -6540,6 +6581,81 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         if equality && leftString && rightString {
             let equal = emitStringEqual(&mem, &output, codegen, left, right);
             return emitEqualityBoolean(&mem, &output, codegen, equal, kind == TOKEN_NOT_EQUAL);
+        };
+        let leftNumeric = isSupportedIntegerType(left.typeCode);
+        let rightNumeric = isSupportedIntegerType(right.typeCode);
+        if leftNumeric || rightNumeric {
+            if !leftNumeric || !rightNumeric {
+                reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+            };
+            hold resultType: *Integer32 = 0;
+            if isArithmeticOperator(kind) {
+                resultType = arithmeticResultType(kind, left.typeCode, right.typeCode);
+                if resultType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+            } else if precedence(kind) !== PRECEDENCE_COMPARISON {
+                reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+            };
+            let numericId = startInstruction(&mem, &output, codegen);
+            if (kind == b'/') || (kind == b'%') {
+                appendBytes(&output, b"call i32 @sch.int.divide(i32 ");
+                emitRegister(&output, left.registerId);
+                appendBytes(&output, b", i32 ");
+                emitRegister(&output, right.registerId);
+                appendBytes(&output, b", i1 ");
+                if (kind == b'%') {
+                    appendBytes(&output, b"true)\n");
+                } else {
+                    appendBytes(&output, b"false)\n");
+                };
+                if resultType == TOKEN_BYTE {
+                    let wrapped = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"and i32 ");
+                    emitRegister(&output, numericId);
+                    appendBytes(&output, b", 255\n");
+                    return emitted(TOKEN_BYTE, wrapped);
+                };
+                return emitted(resultType, numericId);
+            };
+            if (precedence(kind) == PRECEDENCE_COMPARISON) {
+                if (kind == TOKEN_EQUAL) {
+                    appendBytes(&output, b"icmp eq i32 ");
+                } else if kind == TOKEN_NOT_EQUAL {
+                    appendBytes(&output, b"icmp ne i32 ");
+                } else if kind == b'<' || kind == TOKEN_NOT_GREATER_EQUAL {
+                    appendBytes(&output, b"icmp slt i32 ");
+                } else if kind == b'>' || kind == TOKEN_NOT_LESS_EQUAL {
+                    appendBytes(&output, b"icmp sgt i32 ");
+                } else if kind == TOKEN_LESS_EQUAL || kind == TOKEN_NOT_GREATER {
+                    appendBytes(&output, b"icmp sle i32 ");
+                } else if kind == TOKEN_GREATER_EQUAL || kind == TOKEN_NOT_LESS {
+                    appendBytes(&output, b"icmp sge i32 ");
+                };
+            } else if kind == b'+' {
+                appendBytes(&output, b"add i32 ");
+            } else if kind == b'-' {
+                appendBytes(&output, b"sub i32 ");
+            } else if kind == b'*' {
+                appendBytes(&output, b"mul i32 ");
+            };
+            emitRegister(&output, left.registerId);
+            appendBytes(&output, b", ");
+            emitRegister(&output, right.registerId);
+            emitByte(&output, b'\n');
+            if (precedence(kind) == PRECEDENCE_COMPARISON) {
+                let value = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"zext i1 ");
+                emitRegister(&output, numericId);
+                appendBytes(&output, b" to i32\n");
+                return emitted(TOKEN_BOOLEAN, value);
+            };
+            if resultType == TOKEN_BYTE {
+                let wrapped = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"and i32 ");
+                emitRegister(&output, numericId);
+                appendBytes(&output, b", 255\n");
+                return emitted(TOKEN_BYTE, wrapped);
+            };
+            return emitted(resultType, numericId);
         };
         hold operandType: *Integer32 = TOKEN_INTEGER32;
         if equality && (left.typeCode == TOKEN_BOOLEAN || left.typeCode == TYPE_TYPE_VALUE) {

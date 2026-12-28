@@ -1835,6 +1835,15 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [후속 구현 위임](codex-turns.md#turn-opencode-core1-42-fixed-width-integer-operations)에 따라
+  [고정 폭 정수의 산술 경계](types.md#고정-폭-정수의-산술-경계),
+  [폭이 다른 정수의 연산](types.md#폭이-다른-정수의-연산),
+  [고정 폭 정수의 비교](types.md#고정-폭-정수의-비교)와
+  [혼합 정수 덧셈](types.md#core-10의-혼합-정수-덧셈)을 현재 지원하는 `Integer32`·`Byte`에
+  적용했다. `Byte` 산술 결과는 256을 법으로 순환하고, `Integer32`와 `Byte`의 비교는 수학적
+  정수값을 비교하며, 두 타입의 혼합 덧셈은 `Integer32`로 계산한다. 런타임과 `compile` 평가에
+  같은 규칙을 적용했다. 다른 폭의 정수와 혼합 뺄셈·곱셈·나눗셈은 후속 범위다.
+
 - [후속 구현 위임](codex-turns.md#turn-opencode-core1-41-numeric-literal-suffixes)에 따라
   [숫자 리터럴의 타입 접미사](types.md#숫자-리터럴의-타입-접미사) 중 현재 구현된 `i32`와 `u8`을
   `Integer32`·`Byte`의 런타임 문맥, 컴파일 시점 평가, 상수 분기와 값 `match` 라벨에 적용했다.

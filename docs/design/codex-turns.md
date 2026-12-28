@@ -22798,3 +22798,20 @@ Core 0 표준 문서 정리와 Core 1의 32개 구현 단계를 구분했고, �
 [구현 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자)
 
 </details>
+
+
+<a id="turn-opencode-core1-42-fixed-width-integer-operations"></a>
+
+<details>
+<summary>9. Core 1 고정 폭 정수 연산 구현</summary>
+
+**사용자 발화** · 좋아. 이어서 계속 해.
+
+**최종 응답 요지** · `Integer32`와 `Byte`의 고정 폭 정수 산술과 비교를 구현했다. `Byte` 산술은
+256을 법으로 순환하고, `Integer32`·`Byte` 비교는 수학적 정수값을 비교하며, 혼합 덧셈은
+`Integer32`로 계산한다. 컴파일 시점 평가와 런타임 코드에 같은 규칙을 적용했다.
+[Core 1 진행률](../core/1.0.md#구현-진행률)은 기존 열 영역 기준 완료 1개, 부분 구현 5개,
+미착수 4개로 약 35%다.
+[구현 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자)
+
+</details>
