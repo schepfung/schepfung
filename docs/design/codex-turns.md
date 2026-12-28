@@ -22842,3 +22842,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 문서 변경을 `core-1_43`으로 커밋했다.
 
 </details>
+
+<a id="turn-core1-44-block-comments"></a>
+
+<details>
+<summary>Core 1 즉시 구현 회차와 블록 주석</summary>
+
+**사용자 발화** · 일단지금한번!
+
+**최종 응답 요지** · 즉시 실행한 한 회차에서 Core 1 블록 주석을
+구현하고 검증해 `core-1_44`로 커밋하고 푸시했다.
+
+</details>

@@ -260,6 +260,7 @@ let ERROR_KEEP_CONTEXT = compile 18;
 let ERROR_KEEP_REQUIRES_VALUE = compile 19;
 let ERROR_BYTE_RANGE = compile 20;
 let ERROR_AMBIGUOUS_ELSE = compile 21;
+let ERROR_UNCLOSED_COMMENT = compile 22;
 
 // Integer, input, and allocation limits.
 let MAX_SOURCE_LENGTH = compile 2147483643;
@@ -436,6 +437,7 @@ let diagnosticMessage = function(code: Integer32): Bytes {
     if code == ERROR_KEEP_REQUIRES_VALUE { return b"keep requires an existing value or a remaining error; use keep else"; };
     if code == ERROR_BYTE_RANGE { return b"integer literal is outside the Byte range (0 to 255)"; };
     if code == ERROR_AMBIGUOUS_ELSE { return b"ambiguous else; group the nested if with parentheses or braces"; };
+    if code == ERROR_UNCLOSED_COMMENT { return b"unterminated block comment"; };
     return b"compiler error";
 };
 
@@ -844,6 +846,16 @@ let tokenize = function(source: &GrowBuffer<Integer32>,
             while offset < source.length && (byteAt(&source, offset) !== b'\n') {
                 offset = offset + 1;
             };
+            continue;
+        };
+        if byte == b'/' && next == b'*' {
+            let opening = offset;
+            offset = offset + 2;
+            while byteAt(&source, offset) !== b'*' || byteAt(&source, offset + 1) !== b'/' {
+                if offset >= source.length { reject(&source, opening, ERROR_UNCLOSED_COMMENT); };
+                offset = offset + 1;
+            };
+            offset = offset + 2;
             continue;
         };
         let start = offset;

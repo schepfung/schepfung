@@ -31,6 +31,31 @@ class BootstrapTests(unittest.TestCase):
             ROOT / "runtime" / "compiler_driver.c", "-o", executable,
         )
 
+    def test_core1_block_comments_separate_tokens_and_end_at_first_closer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "comments.schepf"
+            program = directory / "comments"
+            source.write_text(
+                '/* outside /* ignored opener */\n'
+                'printLine(12 /* divisor follows */ / 3);\n'
+                'printLine("/* literal */ //");\n'
+                'let bytes = b"/* data */";\n'
+                'printLine(bytes.length); // EOF'
+            )
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"4\n/* literal */ //\n10\n")
+            for invalid, diagnostic in (
+                (b"// first line\n/* unfinished*", b"2:1: error: unterminated block comment"),
+                (b"let name: Int/* separator */eger32 = 1;", b"error:"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

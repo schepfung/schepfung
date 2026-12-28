@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [즉시 구현 요청](codex-turns.md#turn-core1-44-block-comments)에 따라
+  [일반 주석](syntax.md#일반-주석)의 블록 주석을 구현했다. 블록 주석은
+  첫 닫는 구분자에서 끝나며 토큰 사이의 공백으로 처리한다. 리터럴
+  내부의 구분자는 그대로 읽고, 닫히지 않은 주석은 시작 위치에 진단한다.
+
 - [구현 문서 갱신 요청](codex-turns.md#turn-core1-fixed-width-bitwise-docs)에 따라
   현재 부트스트랩의 `Integer32`·`Byte` 범위에 적용된
   [비트 반전](types.md#정수의-비트-반전),
