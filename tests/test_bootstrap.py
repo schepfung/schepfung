@@ -149,6 +149,39 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
 
+    def test_core1_named_match_accepts_targeted_yield(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "named-match.schepf"
+            program = directory / "named-match"
+            source.write_text("""
+                let line = inputLine() handle;
+                let present = line !== null;
+                let value = match present named chosen {
+                    true { scope inner { yield 7 to chosen; }; },
+                    false then 8,
+                };
+                let classified = match getType(line) named chosen {
+                    String { scope named inner { yield 9 to chosen; }; },
+                    Null then 10,
+                };
+                printLine(value) handle quit 4;
+                printLine(classified) handle quit 4;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"text\n"), b"7\n9\n")
+            self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"8\n10\n")
+            for invalid in (
+                b"scope same { match 1 named same { otherwise, }; };",
+                b"match 1 named chosen { otherwise { continue to chosen; }, };",
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"error:", result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

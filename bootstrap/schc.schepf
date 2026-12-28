@@ -1635,6 +1635,10 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         } else {
             value = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
         };
+        hold name: *Integer32 = 0;
+        if accept(parser, &tokens, TOKEN_NAMED) > 0 {
+            name = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+        };
         expect(&source, parser, &tokens, b'{');
         hold head: *Integer32 = 0;
         hold tail: *Integer32 = 0;
@@ -1675,7 +1679,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             };
         };
         expect(&source, parser, &tokens, b'}');
-        return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_MATCH, token, value, head, if typeMatch 0 else 1);
+        return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_MATCH, token, value, head, name * 2 + (if typeMatch 0 else 1));
     };
     if (kind == TOKEN_BREAK) || (kind == TOKEN_CONTINUE) {
         advance(parser);
@@ -4059,11 +4063,17 @@ let evaluatedIntegerLiteral = function(source: &GrowBuffer<Integer32>, tokens: &
     return evaluated(TOKEN_INTEGER32, value);
 };
 
+let controlScopeName = function(mem: &Buffer, node: Integer32): Integer32 {
+    if mem[node] == TOKEN_SCOPE { return mem[node + NODE_SECOND]; };
+    if mem[node] == TOKEN_MATCH { return mem[node + NODE_THIRD] / 2; };
+    return 0;
+};
+
 let findNamedScope = function(mem: &Buffer, source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
         flows: &GrowBuffer<FlowState>, inner: Integer32, name: Integer32, evaluating: Boolean): Integer32 {
     hold scopeNode: *Integer32 = inner;
     while scopeNode > 0 {
-        if sameName(&source, &tokens, mem[scopeNode + NODE_SECOND], name) { return scopeNode; };
+        if sameName(&source, &tokens, controlScopeName(&mem, scopeNode), name) { return scopeNode; };
         let state = flows[nodeIndex(scopeNode)];
         scopeNode = if evaluating then state.evalOuterNamedScope else state.outerNamedScope;
     };
@@ -4431,10 +4441,12 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         return result;
     };
     if kind == TOKEN_MATCH {
+        let name = controlScopeName(&mem, node);
+        if name > 0 { reject(&source, tokens[name].byteOffset, ERROR_CONTROL_FLOW); };
         let subject = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             first, EVAL_VALUE, depth + 1, 0);
         if subject.flow !== 0 { return subject; };
-        if mem[node + NODE_THIRD] > 0 {
+        if mem[node + NODE_THIRD] % 2 > 0 {
             let domainSize = matchDomainSize(&source, subject.typeCode, offset);
             let member = evalScalarMember(&heap, subject);
             let subjectLabel = MatchLabel { typeCode: member.typeCode, data: member.data };
@@ -5044,7 +5056,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold subject: *EmittedValue = emitted(0, 0);
             if controlKind !== TOKEN_SCOPE {
                 let input = mem[control + NODE_FIRST];
-                if controlKind == TOKEN_MATCH && mem[control + NODE_THIRD] == 0 && mem[input] == NODE_ATOM {
+                if controlKind == TOKEN_MATCH && mem[control + NODE_THIRD] % 2 == 0 && mem[input] == NODE_ATOM {
                     let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[input + NODE_TOKEN]);
                     if binding > 0 && isOptionalFile(bindings[binding].typeCode) {
                         subject = emitted(bindings[binding].typeCode, bindings[binding].registerId);
@@ -5074,31 +5086,30 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold fallthrough: *Boolean = false;
             hold survivingIfBranch: *Integer32 = -1;
             hold knownMemberType: *Integer32 = 0;
-            if controlKind == TOKEN_MATCH && mem[control + NODE_THIRD] == 0 && isNullable(subject.typeCode) {
+            if controlKind == TOKEN_MATCH && mem[control + NODE_THIRD] % 2 == 0 && isNullable(subject.typeCode) {
                 let known = knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, mem[control + NODE_FIRST]);
                 if known.typeCode == subject.typeCode { knownMemberType = evalScalarMember(&evalHeap, known).typeCode; };
             };
-            if controlKind == TOKEN_SCOPE {
-                let outerNamed = (*codegen).namedScope;
-                let name = mem[control + NODE_SECOND];
-                if name > 0 {
-                    if findNamedScope(&mem, &source, &tokens, &flows, outerNamed, name, false) > 0
-                            || findNamedLoop(&mem, &source, &tokens, &flows, (*codegen).loopScope, name, false) > 0 {
-                        reject(&source, tokens[name].byteOffset, ERROR_CONTROL_FLOW);
-                    };
-                    let slot = nodeIndex(control);
-                    hold region: *FlowState = flows[slot];
-                    region.outerNamedScope = outerNamed;
-                    flows[slot] = region;
-                    (*codegen).namedScope = control;
+            let outerNamed = (*codegen).namedScope;
+            let name = controlScopeName(&mem, control);
+            if name > 0 {
+                if findNamedScope(&mem, &source, &tokens, &flows, outerNamed, name, false) > 0
+                        || findNamedLoop(&mem, &source, &tokens, &flows, (*codegen).loopScope, name, false) > 0 {
+                    reject(&source, tokens[name].byteOffset, ERROR_CONTROL_FLOW);
                 };
+                let slot = nodeIndex(control);
+                hold region: *FlowState = flows[slot];
+                region.outerNamedScope = outerNamed;
+                flows[slot] = region;
+                (*codegen).namedScope = control;
+            };
+            if controlKind == TOKEN_SCOPE {
                 (*codegen).yieldScope = control;
                 let body = mem[control + NODE_FIRST];
                 let outerFileDepth = (*codegen).fileBodyDepth;
                 if collectFileErrors { (*codegen).fileBodyDepth = depth + 1; };
                 let bodyResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[body + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0);
                 (*codegen).fileBodyDepth = outerFileDepth;
-                (*codegen).namedScope = outerNamed;
                 if bodyResult.typeCode !== TYPE_NO_FLOW {
                     let nullValue = emitConstant(&mem, &output, codegen, 0);
                     addResult(&source, &mem, &output, codegen, &bindings, &flows, &assignments, control, control, emitted(TOKEN_NULL, nullValue), tokens[token].byteOffset);
@@ -5141,7 +5152,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     branch = branch + 1;
                 };
             };
-            if controlKind == TOKEN_MATCH && mem[control + NODE_THIRD] > 0 {
+            if controlKind == TOKEN_MATCH && mem[control + NODE_THIRD] % 2 > 0 {
                 let domainSize = matchDomainSize(&source, subject.typeCode, tokens[token].byteOffset);
                 let matchOperand = mem[control + NODE_FIRST];
                 let known = if subject.typeCode == TOKEN_NULL then evaluated(TOKEN_NULL, 0)
@@ -5401,6 +5412,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     appendBytes(&output, b"  unreachable\n");
                 };
             };
+            (*codegen).namedScope = outerNamed;
             (*codegen).yieldScope = enclosingYield;
             (*codegen).ifScope = enclosingIf;
             finishAssignmentJoin(&source, &mem, codegen, &tokens, &bindings, &flows, &assignments, control);

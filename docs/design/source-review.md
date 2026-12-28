@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-48-named-match)에서
+  [이름을 지정하는 제어 이동](syntax.md#이름을-지정하는-제어-이동)을
+  런타임 값·타입 분기에 적용했다. `yield 값 to 이름`은 지정한
+  `match`의 결과를 설정한다. 컴파일 시점의 이름 있는 매치는 후속 범위다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-47-compile-named-scope)에서
   [지정 yield](syntax.md#이름을-지정하는-제어-이동)를 컴파일 시점
   평가에 연결했다. 지정 스코프의 기대 타입으로 값을 평가하고 중간의
