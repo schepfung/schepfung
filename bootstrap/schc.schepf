@@ -712,6 +712,19 @@ let integerRadix = function(first: Integer32, second: Integer32): Integer32 {
     return DECIMAL_RADIX;
 };
 
+let integerSuffixEnd = function(source: &GrowBuffer<Integer32>, offset: Integer32): Integer32 {
+    let first = byteAt(&source, offset);
+    if first !== b'i' && first !== b'u' { return offset; };
+    let second = byteAt(&source, offset + 1);
+    if second == b'8' { return offset + 2; };
+    let third = byteAt(&source, offset + 2);
+    if (second == b'1' && third == b'6') || (second == b'3' && third == b'2')
+            || (second == b'6' && third == b'4') {
+        return offset + 3;
+    };
+    return offset;
+};
+
 let scanIntegerLiteral = function(source: &GrowBuffer<Integer32>, start: Integer32): Integer32 {
     let radix = integerRadix(byteAt(&source, start), byteAt(&source, start + 1));
     let digitsStart = if radix == DECIMAL_RADIX start else start + 2;
@@ -725,7 +738,43 @@ let scanIntegerLiteral = function(source: &GrowBuffer<Integer32>, start: Integer
     if offset == digitsStart || byteAt(&source, offset - 1) == b'_' || isDigit(byteAt(&source, offset)) {
         reject(&source, start, ERROR_LEXER);
     };
-    return offset;
+    return integerSuffixEnd(&source, offset);
+};
+
+let integerDigitsEnd = function(source: &GrowBuffer<Integer32>,
+        tokens: &GrowBuffer<Token>, token: Integer32): Integer32 {
+    let start = tokens[token].byteOffset;
+    let end = start + tokens[token].byteLength;
+    let radix = integerRadix(byteAt(&source, start), byteAt(&source, start + 1));
+    hold position: *Integer32 = if radix == DECIMAL_RADIX start else start + 2;
+    while position < end {
+        let byte = byteAt(&source, position);
+        if byte == b'_' {
+            position = position + 1;
+        } else {
+            let digit = hexDigit(byte);
+            if digit < 0 || digit >= radix { break; };
+            position = position + 1;
+        };
+    };
+    return position;
+};
+
+let integerSuffixType = function(source: &GrowBuffer<Integer32>,
+        tokens: &GrowBuffer<Token>, token: Integer32): Integer32 {
+    let suffix = integerDigitsEnd(&source, &tokens, token);
+    let end = tokens[token].byteOffset + tokens[token].byteLength;
+    if suffix == end { return 0; };
+    let length = end - suffix;
+    if length == 2 && byteAt(&source, suffix) == b'u' && byteAt(&source, suffix + 1) == b'8' {
+        return TOKEN_BYTE;
+    };
+    if length == 3 && byteAt(&source, suffix) == b'i' && byteAt(&source, suffix + 1) == b'3'
+            && byteAt(&source, suffix + 2) == b'2' {
+        return TOKEN_INTEGER32;
+    };
+    reject(&source, suffix, ERROR_TYPE);
+    return 0;
 };
 
 let tokenize = function(source: &GrowBuffer<Integer32>,
@@ -1195,6 +1244,13 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             let subject = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
             expect(&source, parser, &tokens, b')');
             left = addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_GET_TYPE, token, subject, 0, 0);
+        } else if kind == b'+' {
+            advance(parser);
+            let operand = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_PREFIX, depth + 1);
+            if mem[operand] !== NODE_ATOM || tokens[mem[operand + NODE_TOKEN]].kind !== TOKEN_INTEGER_LITERAL {
+                reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+            };
+            left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PREFIX, token, operand, 0, 0);
         } else if kind == b'!' || kind == b'-' || kind == b'&' || kind == b'*' {
             advance(parser);
             left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PREFIX, token, parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_PREFIX, depth + 1), 0, 0);
@@ -1496,6 +1552,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 typeName = advance(parser);
             } else if !typeMatch {
                 negative = accept(parser, &tokens, b'-');
+                if negative == 0 { accept(parser, &tokens, b'+'); };
                 typeName = expect(&source, parser, &tokens, TOKEN_INTEGER_LITERAL);
             } else if armKind == TOKEN_INTEGER32 || armKind == TOKEN_BYTE || armKind == TOKEN_BOOLEAN || armKind == TOKEN_STRING
                     || armKind == TOKEN_NULL_TYPE || armKind == TOKEN_READ_ERROR {
@@ -1883,7 +1940,7 @@ let jumpIf = function(mem: &Buffer,
 let integerLiteral = function(source: &GrowBuffer<Integer32>,
         tokens: &GrowBuffer<Token>, token: Integer32, negativeFlag: Boolean): Integer32 {
     let start = tokens[token].byteOffset;
-    let end = start + tokens[token].byteLength;
+    let end = integerDigitsEnd(&source, &tokens, token);
     let radix = integerRadix(byteAt(&source, start), byteAt(&source, start + 1));
     hold position: *Integer32 = if radix == DECIMAL_RADIX start else start + 2;
     let limit = if negativeFlag INT32_MIN else 0 - INT32_MAX;
@@ -1940,6 +1997,8 @@ let scalarMatchLabel = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         reject(&source, tokens[name].byteOffset, ERROR_TYPE);
     };
     if kind !== TOKEN_INTEGER_LITERAL { reject(&source, tokens[name].byteOffset, ERROR_TYPE); };
+    let suffix = integerSuffixType(&source, &tokens, name);
+    if suffix !== 0 && suffix !== base { reject(&source, tokens[name].byteOffset, ERROR_TYPE); };
     let value = integerLiteral(&source, &tokens, name, mem[arm + NODE_THIRD] > 0);
     if base == TOKEN_BYTE && (value < 0 || value > 255) {
         reject(&source, tokens[name].byteOffset, ERROR_BYTE_RANGE);
@@ -2467,6 +2526,8 @@ let bufferCapacity = function(mem: &Buffer,
         size = constant.constantData;
     } else {
         if tokens[name].kind !== TOKEN_INTEGER_LITERAL { reject(&source, offset, ERROR_TYPE); };
+        let suffix = integerSuffixType(&source, &tokens, name);
+        if suffix !== 0 && suffix !== TOKEN_INTEGER32 { reject(&source, offset, ERROR_TYPE); };
         size = integerLiteral(&source, &tokens, name, false);
     };
     if size <= 0 || size > MAX_BUFFER_CELLS { reject(&source, offset, ERROR_VALUE_RANGE); };
@@ -3731,7 +3792,18 @@ let setEvalOuterLoop = function(flows: &GrowBuffer<FlowState>, slot: Integer32, 
 
 let evaluatedIntegerLiteral = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
         token: Integer32, negative: Boolean, expected: Integer32): EvaluatedValue {
+    let suffix = integerSuffixType(&source, &tokens, token);
     let value = integerLiteral(&source, &tokens, token, negative);
+    if suffix == TOKEN_BYTE {
+        if expected !== 0 && expected !== TOKEN_BYTE && expected !== NULLABLE_TYPE_BASE + TOKEN_BYTE {
+            reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+        };
+        if value < 0 || value > 255 { reject(&source, tokens[token].byteOffset, ERROR_BYTE_RANGE); };
+        return evaluated(TOKEN_BYTE, value);
+    };
+    if suffix == TOKEN_INTEGER32 && (expected == TOKEN_BYTE || expected == NULLABLE_TYPE_BASE + TOKEN_BYTE) {
+        reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+    };
     if expected == TOKEN_BYTE || expected == NULLABLE_TYPE_BASE + TOKEN_BYTE {
         if value < 0 || value > 255 { reject(&source, tokens[token].byteOffset, ERROR_BYTE_RANGE); };
         return evaluated(TOKEN_BYTE, value);
@@ -3844,8 +3916,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             };
             reject(&source, offset, ERROR_TYPE);
         };
-        if operator == b'-' && mem[first] == NODE_ATOM && tokens[operandToken].kind == TOKEN_INTEGER_LITERAL {
-            return evaluatedIntegerLiteral(&source, &tokens, operandToken, true, expected);
+        if (operator == b'-' || operator == b'+') && mem[first] == NODE_ATOM
+                && tokens[operandToken].kind == TOKEN_INTEGER_LITERAL {
+            return evaluatedIntegerLiteral(&source, &tokens, operandToken, operator == b'-', expected);
         };
         let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             first, EVAL_VALUE, depth + 1, 0);
@@ -4460,15 +4533,19 @@ let literalOperand = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         tokens: &GrowBuffer<Token>, node: Integer32): EvaluatedValue {
     let token = mem[node + NODE_TOKEN];
     let kind = tokens[token].kind;
-    if mem[node] == NODE_PREFIX && kind == b'-' {
+    if mem[node] == NODE_PREFIX && (kind == b'-' || kind == b'+') {
         let operand = mem[node + NODE_FIRST];
         let name = mem[operand + NODE_TOKEN];
         if mem[operand] == NODE_ATOM && tokens[name].kind == TOKEN_INTEGER_LITERAL {
-            return evaluated(TOKEN_INTEGER32, integerLiteral(&source, &tokens, name, true));
+            let suffix = integerSuffixType(&source, &tokens, name);
+            return evaluated(if suffix == 0 then TOKEN_INTEGER32 else suffix, integerLiteral(&source, &tokens, name, kind == b'-'));
         };
     };
     if mem[node] !== NODE_ATOM { return evaluated(0, 0); };
-    if kind == TOKEN_INTEGER_LITERAL { return evaluated(TOKEN_INTEGER32, integerLiteral(&source, &tokens, token, false)); };
+    if kind == TOKEN_INTEGER_LITERAL {
+        let suffix = integerSuffixType(&source, &tokens, token);
+        return evaluated(if suffix == 0 then TOKEN_INTEGER32 else suffix, integerLiteral(&source, &tokens, token, false));
+    };
     if kind == TOKEN_TRUE || kind == TOKEN_FALSE { return evalBoolean(kind == TOKEN_TRUE); };
     if kind == TOKEN_NULL { return evaluated(TOKEN_NULL, 0); };
     if kind == TOKEN_STRING_LITERAL { return evaluated(TOKEN_STRING, token); };
@@ -4538,7 +4615,11 @@ let comparisonAtomType = function(mem: &Buffer, source: &GrowBuffer<Integer32>, 
     let kind = tokens[name].kind;
     if kind == TOKEN_NULL { return TOKEN_NULL; };
     if kind == TOKEN_STRING_LITERAL { return TOKEN_STRING; };
-    if kind == TOKEN_INTEGER_LITERAL || kind == TOKEN_BYTE_LITERAL { return TOKEN_INTEGER32; };
+    if kind == TOKEN_INTEGER_LITERAL {
+        let suffix = integerSuffixType(&source, &tokens, name);
+        return if suffix == 0 then TOKEN_INTEGER32 else suffix;
+    };
+    if kind == TOKEN_BYTE_LITERAL { return TOKEN_INTEGER32; };
     if kind == TOKEN_TRUE || kind == TOKEN_FALSE { return TOKEN_BOOLEAN; };
     if kind == TOKEN_IDENTIFIER {
         let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
@@ -6229,8 +6310,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
             };
             let innerToken = mem[first + NODE_TOKEN];
-            if (kind == b'-') && (mem[first] == NODE_ATOM) && (tokens[innerToken].kind == TOKEN_INTEGER_LITERAL) {
-                return emitted(TOKEN_INTEGER32, emitConstant(&mem, &output, codegen, integerLiteral(&source, &tokens, innerToken, true)));
+            if (kind == b'-' || kind == b'+') && (mem[first] == NODE_ATOM) && (tokens[innerToken].kind == TOKEN_INTEGER_LITERAL) {
+                let value = evaluatedIntegerLiteral(&source, &tokens, innerToken, kind == b'-', expected);
+                return emitted(value.typeCode, emitConstant(&mem, &output, codegen, value.data));
             };
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if value.typeCode == TYPE_NO_FLOW { return value; };

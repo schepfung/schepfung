@@ -1061,6 +1061,61 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_numeric_literal_suffixes_and_positive_signs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "literal-suffixes.schepf"
+            program = directory / "literal-suffixes"
+            source.write_text("""
+                let positive = +10;
+                let byte: Byte = +0xFFu8;
+                let hex = compile 0x10i32;
+                let binary: Byte = 0b1010_1010u8;
+                let decimal = 0128i32;
+                let negative = -0x10i32;
+                let minimum = compile -0x8000_0000i32;
+                let plusByte: Byte | Null = compile +0x7Fu8;
+                let chosen = compile match +10 { +10 then 3, otherwise 0, };
+                let octet: Byte = 0x0A;
+                let matched = match octet { +10u8 then 4, otherwise 0, };
+                printLine(positive) handle quit 9;
+                printLine(byte) handle quit 9;
+                printLine(hex) handle quit 9;
+                printLine(binary) handle quit 9;
+                printLine(decimal) handle quit 9;
+                printLine(negative) handle quit 9;
+                printLine(minimum) handle quit 9;
+                printLine(plusByte ?? 0) handle quit 9;
+                printLine(chosen) handle quit 9;
+                printLine(matched) handle quit 9;
+                printLine(+1) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(
+                self.run_checked(program),
+                b"10\n255\n16\n170\n128\n-16\n-2147483648\n127\n3\n4\n1\n",
+            )
+
+            for invalid, diagnostic in (
+                (b"let x: Integer32 = 1u8;", b"type mismatch"),
+                (b"let x: Byte = 1i32;", b"type mismatch"),
+                (b"let x = +true;", b"type mismatch"),
+                (b"let x = 1i32 + 2u8;", b"type mismatch"),
+                (b"let x = 1i64;", b"type mismatch"),
+                (b"let x = match 1 { 1u8 then 2, otherwise 3, };", b"type mismatch"),
+                (b"let x: Byte = 256u8;", b"outside the Byte range"),
+                (b"let x = -1u8;", b"outside the Byte range"),
+                (b"let x: Byte = -1;", b"outside the Byte range"),
+                (b"let x = +0x8000_0000i32;", b"out of range"),
+                (b"let x = 1u;", b"expected ';'"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_core1_boolean_and_byte_match_are_exhaustive(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

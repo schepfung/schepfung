@@ -1835,6 +1835,13 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [후속 구현 위임](codex-turns.md#turn-opencode-core1-41-numeric-literal-suffixes)에 따라
+  [숫자 리터럴의 타입 접미사](types.md#숫자-리터럴의-타입-접미사) 중 현재 구현된 `i32`와 `u8`을
+  `Integer32`·`Byte`의 런타임 문맥, 컴파일 시점 평가, 상수 분기와 값 `match` 라벨에 적용했다.
+  [양의 리터럴 부호](types.md#음수-정수-리터럴의-부호)도 숫자 리터럴 앞에서 허용하고,
+  목적지 타입의 범위는 부호를 포함한 값으로 검사한다. 다른 폭의 타입 접미사와 부동소수점
+  리터럴은 후속 범위다.
+
 - [후속 구현 위임](codex-turns.md#turn-opencode-core1-40-integer-literal-radices)에 따라
   [확정된 세 진법과 자릿수 구분](types.md#정수-리터럴의-진법과-자릿수-구분)을
   `Integer32`·`Byte` 문맥에 적용했다. 런타임 코드, 컴파일 시점 평가와 값 분기의 정수 라벨에서

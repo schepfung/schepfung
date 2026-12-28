@@ -22783,3 +22783,18 @@ Core 0 표준 문서 정리와 Core 1의 32개 구현 단계를 구분했고, �
 [구현 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자)
 
 </details>
+
+
+<a id="turn-opencode-core1-41-numeric-literal-suffixes"></a>
+
+<details>
+<summary>8. Core 1 수치 리터럴 구현과 진행률 요청</summary>
+
+**사용자 발화** · 최근 커밋 10개 읽고 프로젝트 내용 읽어서, Core 1 요구사항 구현하고 커밋까지 해줘. 진행도도 몇%인지 알려줘.
+
+**최종 응답 요지** · `Integer32`·`Byte` 문맥에 `i32`·`u8` 타입 접미사와 양의 리터럴 부호를
+구현하고 범위 검사를 부호를 포함한 값으로 적용했다. [Core 1 진행률](../core/1.0.md#구현-진행률)은
+기존 열 영역 기준 완료 1개, 부분 구현 5개, 미착수 4개로 약 35%다.
+[구현 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자)
+
+</details>
