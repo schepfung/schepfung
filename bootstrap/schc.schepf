@@ -1121,7 +1121,11 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
                 } else {
                     reject(&source, errorName.byteOffset, ERROR_TYPE);
                 };
-                if accept(parser, &tokens, b',') == 0 { break; };
+                if current(parser, &tokens) !== b',' { break; };
+                let following = tokens[(*parser).tokenIndex + 1];
+                if following.kind !== TOKEN_READ_ERROR
+                        && !matchesBytes(&source, following.byteOffset, following.byteLength, b"WriteError") { break; };
+                advance(parser);
             };
             if read && write { return TYPE_NULL_READ_WRITE_RESULT; };
             return if read TYPE_NULL_READ_RESULT else TYPE_WRITE_RESULT;
@@ -1143,7 +1147,11 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
                 };
                 scopeError = true;
             };
-            if kind == TOKEN_NULL_TYPE || accept(parser, &tokens, b',') == 0 { break; };
+            if kind == TOKEN_NULL_TYPE || current(parser, &tokens) !== b',' { break; };
+            let following = tokens[(*parser).tokenIndex + 1];
+            if following.kind !== TOKEN_READ_ERROR
+                    && !matchesBytes(&source, following.byteOffset, following.byteLength, b"ScopeExit") { break; };
+            advance(parser);
         };
         if kind == TOKEN_NULL_TYPE { return TYPE_SCOPE_RESULT; };
         if scopeError && readError { return TYPE_NUMBER_BOTH; };
@@ -1411,7 +1419,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                             head = appendNode(&mem, head, tail, argument);
                             tail = argument;
                             if accept(parser, &tokens, b',') == 0
-                                    || ((kind == TOKEN_PRINT || kind == TOKEN_PRINT_LINE || kind == TOKEN_INPUT_LINE) && current(parser, &tokens) == b')') { break; };
+                                    || current(parser, &tokens) == b')' { break; };
                         };
                     };
                     expect(&source, parser, &tokens, b')');
@@ -1437,7 +1445,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                                 let argument = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
                                 head = appendNode(&mem, head, tail, argument);
                                 tail = argument;
-                                if accept(parser, &tokens, b',') == 0 { break; };
+                                if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
                             };
                         };
                         expect(&source, parser, &tokens, b')');
@@ -1765,7 +1773,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                             let parameter = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PARAMETER, param, code, 0, 0);
                             params = appendNode(&mem, params, tail, parameter);
                             tail = parameter;
-                            if accept(parser, &tokens, b',') == 0 { break; };
+                            if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
                         };
                     };
                     expect(&source, parser, &tokens, b')');
@@ -1838,7 +1846,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     let node = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PARAMETER, parameter, parameterType, 0, 0);
                     head = appendNode(&mem, head, tail, node);
                     tail = node;
-                    if (accept(parser, &tokens, b',') == 0) { break; };
+                    if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
                 };
             };
             expect(&source, parser, &tokens, b')');

@@ -22854,3 +22854,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 구현하고 검증해 `core-1_44`로 커밋하고 푸시했다.
 
 </details>
+
+<a id="turn-core1-45-trailing-commas"></a>
+
+<details>
+<summary>Core 1 예약 회차와 후행 쉼표</summary>
+
+**요청 근거** · [20분 간격 Core 1 구현 예약](decisions.md#대화-목록).
+
+**최종 응답 요지** · 매개변수와 호출 인수 목록의 후행 쉼표를
+구현하고 검증해 `core-1_45`로 커밋하고 푸시했다.
+
+</details>

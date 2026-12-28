@@ -56,6 +56,33 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_trailing_commas_in_parameters_and_calls(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "trailing.schepf"
+            program = directory / "trailing"
+            source.write_text("""
+                let twice = function(value: Integer32,): Integer32 { return value + value; };
+                let Counter = class {
+                    public let add = method(left: Integer32, right: Integer32,): Integer32 {
+                        return left + right;
+                    };
+                };
+                let counter = Counter();
+                printLine(counter.add(twice(3,), 1,),);
+                io::stdout().writeByte(65u8,) handle quit 4;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"7\nA")
+            for invalid in (b"printLine(,);", b"printLine(1,,);",
+                            b"let f = function(x: Integer32,,): Integer32 { return x; };"):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"error:", result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
