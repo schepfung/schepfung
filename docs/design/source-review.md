@@ -1835,6 +1835,14 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [구현 문서 갱신 요청](codex-turns.md#turn-core1-fixed-width-bitwise-docs)에 따라
+  현재 부트스트랩의 `Integer32`·`Byte` 범위에 적용된
+  [비트 반전](types.md#정수의-비트-반전),
+  [이항 비트 연산](types.md#이항-비트-연산의-피연산자),
+  [폭 이상의 시프트](types.md#폭-이상의-시프트),
+  [음수 시프트 횟수](types.md#음수-시프트-횟수)를 기록했다.
+  런타임과 `compile`은 같은 규칙을 적용한다. 다른 폭의 정수는 후속 범위다.
+
 - [후속 구현 위임](codex-turns.md#turn-opencode-core1-42-fixed-width-integer-operations)에 따라
   [고정 폭 정수의 산술 경계](types.md#고정-폭-정수의-산술-경계),
   [폭이 다른 정수의 연산](types.md#폭이-다른-정수의-연산),

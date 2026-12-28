@@ -21,15 +21,16 @@
 
 ## 현재 컴파일러 실행
 
-저장소의 부트스트랩 컴파일러는 Core 0.25.2 언어 기능에 더해 Core 1.0의 제어 흐름,
-결점 처리, 수치 리터럴과 연산, 텍스트 입출력을 단계적으로 지원한다. 새 체크아웃에서는 Clang 20으로 LLVM 시드와 컴파일러 런타임을 링크한다.
+저장소의 부트스트랩 컴파일러는 Core 1.0의 제어 흐름, 결점 처리, 텍스트 입출력,
+`Integer32`·`Byte`의 산술·비트 연산과 시프트를 단계적으로 지원한다. 새 체크아웃에서는 Clang 20으로 LLVM 시드와 컴파일러 런타임을 링크한다.
 
 ```sh
 mkdir -p build
 clang -O0 -Wno-override-module bootstrap/schc.ll "$PWD/runtime/compiler_driver.c" -o build/schc
-build/schc examples/core0_25_2.schepf
-build/schc --emit-llvm examples/core0_25_2.schepf
-build/schc --emit-llvm -o copy.ll examples/core0_25_2.schepf
+printf 'print(inputLine() handle quit 1) handle quit 1;\n' > build/copy-line.schepf
+build/schc build/copy-line.schepf
+build/schc --emit-llvm build/copy-line.schepf
+build/schc --emit-llvm -o copy.ll build/copy-line.schepf
 ```
 
 기본 출력은 작업 디렉터리의 실행 파일 `a.out`이며,
@@ -37,7 +38,7 @@ build/schc --emit-llvm -o copy.ll examples/core0_25_2.schepf
 `-o FILE` 또는 `--output FILE`로 출력 경로를 바꿀 수 있다.
 `build/`가 `PATH`에 있으면 `schc`로 호출할 수 있다.
 
-이 예제는 표준 입력을 표준 출력에 복사한다. 성공 시 종료 상태는 0이고
+이 예제는 표준 입력에서 한 줄을 읽고 줄 끝을 보존해 표준 출력에 쓴다. 성공 시 종료 상태는 0이고
 읽기 또는 쓰기 실패 시 1이다.
 
 64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
@@ -45,14 +46,14 @@ build/schc --emit-llvm -o copy.ll examples/core0_25_2.schepf
 스크립트는 POSIX 파일 런타임을 링크하고, 프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
 
 ```sh
-printf 'Hello, Schepfung!\n' | ./scripts/run.sh examples/core0_25_2.schepf
+printf 'Hello, Schepfung!\n' | ./scripts/run.sh build/copy-line.schepf
 ```
 
 실행 파일 없이 LLVM IR을 저장하려면 [emit-llvm.sh](scripts/emit-llvm.sh)를 사용한다.
 스크립트는 Clang의 `-O3`를 적용한 LLVM IR을 표준 출력에 쓴다.
 
 ```sh
-./scripts/emit-llvm.sh examples/core0_25_2.schepf > example.ll
+./scripts/emit-llvm.sh build/copy-line.schepf > example.ll
 ```
 
 64비트 POSIX 환경에서 처음 빌드하거나 설치된 컴파일러를 갱신하려면
@@ -62,7 +63,7 @@ printf 'Hello, Schepfung!\n' | ./scripts/run.sh examples/core0_25_2.schepf
 ```sh
 mkdir -p build &&
 clang -O0 -Wno-override-module bootstrap/schc.ll "$PWD/runtime/compiler_driver.c" -o build/schc &&
-./scripts/emit-llvm.sh examples/core0_25_2.schepf > build/example.ll &&
+./scripts/emit-llvm.sh build/copy-line.schepf > build/example.ll &&
 clang -Wno-override-module build/example.ll runtime/file.c -o build/example &&
 printf 'Hello, Schepfung!\n' | build/example
 ```
@@ -89,14 +90,13 @@ printf 'if true { print(1); }\n' | build/schc
 
 [Core 1.0 표준](docs/core/1.0.md) · [부트스트랩 재현 절차](bootstrap/README.md) · [버전별 변경 이력](CHANGELOG.md)
 
-### 회귀 테스트
+### Core 1 회귀 테스트
 
 프로젝트 루트에서 실행한다. Python 표준 라이브러리와 Clang을 사용한다.
 
 ```sh
-python3 -B -m unittest discover -s tests -v
+python3 -B -m unittest discover -s tests -p test_bootstrap.py -v
 ```
 
-테스트는 이전 버전 예제와 현재 기능의 실행 결과를 검증한다. 이전 문장 종결 규칙을 쓰는 예제는 해당 구문을 지원하는 컴파일러로 실행한다. 옛 바이트 읽기 규칙이나 `!=`를 쓰는 Core 0.6, 0.7 및 0.20 예제는 Core 0.22로 실행한다. Core 0.10 및 0.14의 `match` 예제는
-Core 0.14로, 이전 `hold` 표기를 쓰는 Core 0.15 및 0.16 예제는 Core 0.16으로 실행한다.
-현재 컴파일러가 해당 이전 구문을 거부하는지도 확인한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.
+현재 LLVM 시드와 컴파일러 소스로 셀프호스팅을 확인하고 Core 1 프로그램의
+실행 결과를 검증한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.

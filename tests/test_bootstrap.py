@@ -1182,6 +1182,106 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_fixed_width_bitwise_and_shift_operations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "fixed-width-bitwise.schepf"
+            program = directory / "fixed-width-bitwise"
+            source.write_text("""
+                let b: Byte = 0xA5;
+                let min: Integer32 = -2147483648;
+                let max: Integer32 = 2147483647;
+                let neg: Integer32 = -1;
+                printLine(~b) handle quit 9;
+                printLine(~0u8) handle quit 9;
+                printLine(~neg) handle quit 9;
+                printLine(~0i32) handle quit 9;
+                printLine(~min) handle quit 9;
+                printLine(b & 0x0Fu8) handle quit 9;
+                printLine(b | 0x0Fu8) handle quit 9;
+                printLine(b ^ 0xFFu8) handle quit 9;
+                printLine(neg & 0xFFi32) handle quit 9;
+                printLine(1u8 << 7u8) handle quit 9;
+                printLine(255u8 << 1u8) handle quit 9;
+                printLine(0x80u8 >> 1u8) handle quit 9;
+                printLine(0x80u8 >>> 0u8) handle quit 9;
+                printLine(-2i32 >> 1i32) handle quit 9;
+                printLine(-2i32 >>> 1i32) handle quit 9;
+                printLine(min >> 31i32) handle quit 9;
+                printLine(min >>> 31i32) handle quit 9;
+                printLine(min >>> 1i32) handle quit 9;
+                printLine(max << 1i32) handle quit 9;
+                printLine(1u8 << 8u8) handle quit 9;
+                printLine(1u8 >>> 8u8) handle quit 9;
+                printLine(neg >> 32i32) handle quit 9;
+                printLine(0i32 >> 99i32) handle quit 9;
+                printLine(neg >>> 32i32) handle quit 9;
+                printLine(0x80u8 << neg) handle quit 9;
+                printLine(-2i32 << (-8i32)) handle quit 9;
+                printLine(16i32 >> (-2i32)) handle quit 9;
+                printLine(16i32 >>> (-2i32)) handle quit 9;
+                printLine(-2i32 << min) handle quit 9;
+                printLine(1u8 << 2u8 + 1u8) handle quit 9;
+                printLine(1u8 + 2u8 << 1u8) handle quit 9;
+                printLine(1u8 << 2u8 << 1u8) handle quit 9;
+                printLine(1u8 | 2u8 ^ 3u8 & 1u8) handle quit 9;
+                printLine((0x80u8 & 0xFFu8) == 0x80u8) handle quit 9;
+                let c1 = compile ~0xA5u8;
+                let c2 = compile ~0i32;
+                let c3 = compile (0xA5u8 & 0x0Fu8);
+                let c4 = compile (-2i32 >> 1i32);
+                let c5 = compile (-1i32 >>> 1i32);
+                let c6 = compile (1u8 << 8u8);
+                let c7 = compile (0x80u8 >> 1u8);
+                let c8 = compile (-2i32 << (-8i32));
+                let c9 = compile (0x80u8 << (-1i32));
+                let c10 = compile (-2i32 >>> (-1i32));
+                let c11 = compile (-0x8000_0000i32 >> 31i32);
+                let c12 = compile (-0x8000_0000i32 >>> 31i32);
+                let c13 = compile (~0x7FFFFFFFi32);
+                printLine(c1) handle quit 9;
+                printLine(c2) handle quit 9;
+                printLine(c3) handle quit 9;
+                printLine(c4) handle quit 9;
+                printLine(c5) handle quit 9;
+                printLine(c6) handle quit 9;
+                printLine(c7) handle quit 9;
+                printLine(c8) handle quit 9;
+                printLine(c9) handle quit 9;
+                printLine(c10) handle quit 9;
+                printLine(c11) handle quit 9;
+                printLine(c12) handle quit 9;
+                printLine(c13) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(
+                self.run_checked(program),
+                b"90\n255\n0\n-1\n2147483647\n5\n175\n90\n255\n128\n254\n64\n"
+                b"128\n-1\n2147483647\n-1\n1\n1073741824\n-2\n0\n0\n-1\n0\n0\n"
+                b"64\n-1\n64\n64\n-1\n8\n6\n8\n3\ntrue\n90\n-1\n5\n-1\n2147483647\n"
+                b"0\n64\n-1\n64\n-4\n-1\n1\n-2147483648\n",
+            )
+
+            for invalid, diagnostic in (
+                (b"let x = 1u8 & 1i32;", b"type mismatch"),
+                (b"let x = 1i32 | 2u8;", b"type mismatch"),
+                (b"let x = 1i32 ^ 2u8;", b"type mismatch"),
+                (b"let x = ~true;", b"type mismatch"),
+                (b"let x = 1u8 << true;", b"type mismatch"),
+                (b"let x = true >> 1u8;", b"type mismatch"),
+                (b"let x = 1u8 & (2u8 == 2u8);", b"type mismatch"),
+                (b"let x = 1u8 & 2u8 == 2u8;", b"type mismatch"),
+                (b"let x: Integer32 = 1u8 << 2u8;", b"type mismatch"),
+                (b"let x = compile (1u8 & 1i32);", b"type mismatch"),
+                (b"let x = compile (~true);", b"type mismatch"),
+            ):
+                with self.subTest(source=invalid):
+                    result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_core1_boolean_and_byte_match_are_exhaustive(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

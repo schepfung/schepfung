@@ -22815,3 +22815,30 @@ Core 0 표준 문서 정리와 Core 1의 32개 구현 단계를 구분했고, �
 [구현 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자)
 
 </details>
+
+<a id="turn-core1-fixed-width-bitwise-docs"></a>
+
+<details>
+<summary>10. Core 1 비트 연산과 시프트 문서 갱신</summary>
+
+**사용자 발화 요지** · 전체 테스트와 셀프호스팅이 통과했다고 설명하고,
+`core-1_42`의 기록 형식에 맞춰 변경 이력, README, 진행률과 결정 문서를
+갱신해 달라고 요청했다.
+
+**최종 응답 요지** · `Integer32`·`Byte` 비트 연산과 시프트의 구현 범위,
+Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 갱신했다.
+[구현 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자)
+
+</details>
+
+<a id="turn-core1-fixed-width-bitwise-commit"></a>
+
+<details>
+<summary>11. Core 1 비트 연산 구현 커밋</summary>
+
+**사용자 발화** · git commit
+
+**최종 응답 요지** · 비트 연산과 시프트 구현, LLVM 시드, 회귀 테스트와
+문서 변경을 `core-1_43`으로 커밋했다.
+
+</details>

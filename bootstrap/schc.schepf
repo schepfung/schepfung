@@ -114,6 +114,9 @@ let TYPE_TYPE_VALUE = compile 366;
 let TOKEN_ASSERT = compile 367;
 let TOKEN_NAMED = compile 368;
 let TOKEN_TO = compile 369;
+let TOKEN_SHL = compile 370;
+let TOKEN_SHR = compile 371;
+let TOKEN_USHR = compile 372;
 
 let STANDARD_INPUT = compile 0;
 let STANDARD_OUTPUT = compile 1;
@@ -226,10 +229,14 @@ let PRECEDENCE_ASSIGNMENT = compile 1;
 let PRECEDENCE_COALESCE = compile 2;
 let PRECEDENCE_OR = compile 3;
 let PRECEDENCE_AND = compile 4;
-let PRECEDENCE_COMPARISON = compile 5;
-let PRECEDENCE_ADDITIVE = compile 6;
-let PRECEDENCE_MULTIPLICATIVE = compile 7;
-let PRECEDENCE_PREFIX = compile 8;
+let PRECEDENCE_BITWISE_OR = compile 5;
+let PRECEDENCE_BITWISE_XOR = compile 6;
+let PRECEDENCE_BITWISE_AND = compile 7;
+let PRECEDENCE_COMPARISON = compile 8;
+let PRECEDENCE_SHIFT = compile 9;
+let PRECEDENCE_ADDITIVE = compile 10;
+let PRECEDENCE_MULTIPLICATIVE = compile 11;
+let PRECEDENCE_PREFIX = compile 12;
 
 // Internal categories for compile-time diagnostics.
 let ERROR_RESOURCE_LIMIT = compile 1;
@@ -588,7 +595,8 @@ let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
     if (byte == b'<') && (next == b'=') { return TOKEN_LESS_EQUAL; };
     if (byte == b'>') && (next == b'=') { return TOKEN_GREATER_EQUAL; };
     if (byte == b'=') && (next == b'=') { return TOKEN_EQUAL; };
-    if (byte == b'&') || (byte == b'%') || (byte == b'/') || (byte == b'.') || (byte == b'|') { return byte; };
+    if (byte == b'&') || (byte == b'%') || (byte == b'/') || (byte == b'.') || (byte == b'|')
+            || (byte == b'^') || (byte == b'~') { return byte; };
     if (b'(' <= byte && byte <= b'-')
         || (b':' <= byte && byte <= b'>') || (byte == b'!') || (byte == b'@')
         || (byte == b'[') || (byte == b']') || (byte == b'{') || (byte == b'}') {
@@ -662,6 +670,14 @@ let isArithmeticOperator = function(kind: Integer32): Boolean {
     return kind == b'+' || kind == b'-' || kind == b'*' || kind == b'/' || kind == b'%';
 };
 
+let isBitwiseOperator = function(kind: Integer32): Boolean {
+    return kind == b'&' || kind == b'|' || kind == b'^';
+};
+
+let isShiftOperator = function(kind: Integer32): Boolean {
+    return kind == TOKEN_SHL || kind == TOKEN_SHR || kind == TOKEN_USHR;
+};
+
 let arithmeticResultType = function(kind: Integer32, leftType: Integer32,
         rightType: Integer32): Integer32 {
     if leftType == rightType { return leftType; };
@@ -670,6 +686,17 @@ let arithmeticResultType = function(kind: Integer32, leftType: Integer32,
         return TOKEN_INTEGER32;
     };
     return 0;
+};
+
+let bitwiseResultType = function(leftType: Integer32, rightType: Integer32): Integer32 {
+    if !isSupportedIntegerType(leftType) || !isSupportedIntegerType(rightType) { return 0; };
+    if leftType == rightType { return leftType; };
+    return 0;
+};
+
+let integerWidth = function(code: Integer32): Integer32 {
+    if code == TOKEN_BYTE { return 8; };
+    return 32;
 };
 
 let wrapByteValue = function(value: Integer32): Integer32 {
@@ -862,10 +889,22 @@ let tokenize = function(source: &GrowBuffer<Integer32>,
                     && !isNameStart(byteAt(&source, offset + 3)) && !isDigit(byteAt(&source, offset + 3)) {
                 kind = TOKEN_NOT_IS;
                 offset = offset + 3;
+            } else if byte == b'<' && next == b'<' {
+                kind = TOKEN_SHL;
+                offset = offset + 2;
+            } else if byte == b'>' && next == b'>' {
+                if third == b'>' {
+                    kind = TOKEN_USHR;
+                    offset = offset + 3;
+                } else {
+                    kind = TOKEN_SHR;
+                    offset = offset + 2;
+                };
             } else if byte == b'!' {
                 kind = negatedOperator(next, third);
             };
-            if kind == TOKEN_STRICT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL || kind == TOKEN_NOT_IS {
+            if kind == TOKEN_STRICT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL || kind == TOKEN_NOT_IS
+                    || kind == TOKEN_SHL || kind == TOKEN_SHR || kind == TOKEN_USHR {
                 // These operators already consumed their full spelling.
             } else if kind > 0 {
                 offset = offset + 2;
@@ -1231,9 +1270,13 @@ let precedence = function(kind: Integer32): Integer32 {
     if kind == TOKEN_COALESCE { return PRECEDENCE_COALESCE; };
     if kind == TOKEN_OR || kind == TOKEN_NOR { return PRECEDENCE_OR; };
     if kind == TOKEN_AND || kind == TOKEN_NAND { return PRECEDENCE_AND; };
+    if (kind == b'|') { return PRECEDENCE_BITWISE_OR; };
+    if (kind == b'^') { return PRECEDENCE_BITWISE_XOR; };
+    if (kind == b'&') { return PRECEDENCE_BITWISE_AND; };
     if (kind == b'<') || (kind == b'>') || (kind == TOKEN_LESS_EQUAL) || (kind == TOKEN_GREATER_EQUAL)
         || kind == TOKEN_EQUAL || kind == TOKEN_NOT_EQUAL || kind == TOKEN_STRICT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL || kind == TOKEN_IS || kind == TOKEN_NOT_IS
         || (TOKEN_NOT_LESS <= kind && kind <= TOKEN_NOT_GREATER_EQUAL) { return PRECEDENCE_COMPARISON; };
+    if (kind == TOKEN_SHL) || (kind == TOKEN_SHR) || (kind == TOKEN_USHR) { return PRECEDENCE_SHIFT; };
     if (kind == b'+') || (kind == b'-') { return PRECEDENCE_ADDITIVE; };
     if (kind == b'*') || (kind == b'/') || (kind == b'%') { return PRECEDENCE_MULTIPLICATIVE; };
     return 0;
@@ -1275,7 +1318,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 reject(&source, tokens[token].byteOffset, ERROR_TYPE);
             };
             left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PREFIX, token, operand, 0, 0);
-        } else if kind == b'!' || kind == b'-' || kind == b'&' || kind == b'*' {
+        } else if kind == b'!' || kind == b'-' || kind == b'&' || kind == b'*' || kind == b'~' {
             advance(parser);
             left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PREFIX, token, parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_PREFIX, depth + 1), 0, 0);
         } else if kind == TOKEN_IF || kind == TOKEN_MATCH || kind == TOKEN_SCOPE || kind == TOKEN_WHILE
@@ -3544,6 +3587,135 @@ let evalBoolean = function(flag: Boolean): EvaluatedValue {
     return evaluated(TOKEN_BOOLEAN, 0);
 };
 
+let floorHalf = function(value: Integer32): Integer32 {
+    let quotient = value / 2;
+    if value % 2 < 0 { return quotient - 1; };
+    return quotient;
+};
+
+let lowBit = function(value: Integer32): Integer32 {
+    let remainder = value % 2;
+    if remainder < 0 { return remainder + 2; };
+    return remainder;
+};
+
+let combinedBit = function(operator: Integer32, left: Integer32, right: Integer32): Integer32 {
+    if operator == b'&' {
+        if left !== 0 && right !== 0 { return 1; };
+        return 0;
+    };
+    if operator == b'|' {
+        if left !== 0 || right !== 0 { return 1; };
+        return 0;
+    };
+    if left !== right { return 1; };
+    return 0;
+};
+
+let evaluateBitwise = function(operator: Integer32, typeCode: Integer32,
+        left: Integer32, right: Integer32): Integer32 {
+    let width = integerWidth(typeCode);
+    hold first: *Integer32 = left;
+    hold second: *Integer32 = right;
+    hold result: *Integer32 = 0;
+    hold place: *Integer32 = 1;
+    hold position: *Integer32 = 0;
+    while position < width - 1 {
+        if combinedBit(operator, lowBit(first), lowBit(second)) !== 0 { result = result + place; };
+        first = floorHalf(first);
+        second = floorHalf(second);
+        if position < width - 2 { place = place * 2; };
+        position = position + 1;
+    };
+    if combinedBit(operator, lowBit(first), lowBit(second)) !== 0 {
+        if width == 8 { result = result + 128; }
+        else { result = result + INT32_MIN; };
+    };
+    return result;
+};
+
+let evaluateBitwiseNot = function(typeCode: Integer32, value: Integer32): Integer32 {
+    let width = integerWidth(typeCode);
+    hold current: *Integer32 = value;
+    hold result: *Integer32 = 0;
+    hold place: *Integer32 = 1;
+    hold position: *Integer32 = 0;
+    while position < width - 1 {
+        if lowBit(current) == 0 { result = result + place; };
+        current = floorHalf(current);
+        if position < width - 2 { place = place * 2; };
+        position = position + 1;
+    };
+    if lowBit(current) == 0 {
+        if width == 8 { result = result + 128; }
+        else { result = result + INT32_MIN; };
+    };
+    return result;
+};
+
+let evaluateShift = function(operator: Integer32, leftType: Integer32,
+        value: Integer32, count: Integer32): Integer32 {
+    let width = integerWidth(leftType);
+    let leftOperation = operator == TOKEN_SHL;
+    let negative = count < 0;
+    let effectiveLeft = if negative !leftOperation else leftOperation;
+    hold large: *Boolean = false;
+    hold magnitude: *Integer32 = 0;
+    if negative {
+        if count <= 0 - width { large = true; }
+        else { magnitude = 0 - count; };
+    } else {
+        if count >= width { large = true; }
+        else { magnitude = count; };
+    };
+    let arithmeticRight = leftType == TOKEN_INTEGER32 && operator !== TOKEN_USHR;
+    hold result: *Integer32 = 0;
+    if large {
+        if !effectiveLeft && arithmeticRight && value < 0 { result = -1; };
+    } else if effectiveLeft {
+        result = value;
+        hold index: *Integer32 = 0;
+        while index < magnitude {
+            result = result * 2;
+            index = index + 1;
+        };
+    } else if arithmeticRight {
+        result = value;
+        hold index: *Integer32 = 0;
+        while index < magnitude {
+            result = floorHalf(result);
+            index = index + 1;
+        };
+    } else {
+        hold current: *Integer32 = value;
+        hold skipped: *Integer32 = 0;
+        while skipped < magnitude {
+            current = floorHalf(current);
+            skipped = skipped + 1;
+        };
+        let remainingWidth = width - magnitude;
+        hold place: *Integer32 = 1;
+        hold position: *Integer32 = 0;
+        while position < remainingWidth - 1 {
+            if lowBit(current) !== 0 { result = result + place; };
+            current = floorHalf(current);
+            if !(width == 32 && remainingWidth == 32 && position == remainingWidth - 2) {
+                place = place * 2;
+            };
+            position = position + 1;
+        };
+        if lowBit(current) !== 0 {
+            if width == 32 && remainingWidth == 32 {
+                result = result + INT32_MIN;
+            } else {
+                result = result + place;
+            };
+        };
+    };
+    if leftType == TOKEN_BYTE { return wrapByteValue(result); };
+    return result;
+};
+
 let evalNumericBinary = function(source: &GrowBuffer<Integer32>, kind: Integer32,
         leftType: Integer32, rightType: Integer32, left: Integer32, right: Integer32,
         offset: Integer32): EvaluatedValue {
@@ -3564,6 +3736,14 @@ let evalNumericBinary = function(source: &GrowBuffer<Integer32>, kind: Integer32
         else { result = left % right; };
         if resultType == TOKEN_BYTE { result = wrapByteValue(result); };
         return evaluated(resultType, result);
+    };
+    if isBitwiseOperator(kind) {
+        let resultType = bitwiseResultType(leftType, rightType);
+        if resultType == 0 { reject(&source, offset, ERROR_TYPE); };
+        return evaluated(resultType, evaluateBitwise(kind, resultType, left, right));
+    };
+    if isShiftOperator(kind) {
+        return evaluated(leftType, evaluateShift(kind, leftType, left, right));
     };
     if kind == TOKEN_EQUAL { return evalBoolean(left == right); };
     if kind == TOKEN_NOT_EQUAL { return evalBoolean(left !== right); };
@@ -3964,6 +4144,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         if operator == b'!' && value.typeCode == TOKEN_BOOLEAN { return evalBoolean(value.data == 0); };
         if operator == b'-' && value.typeCode == TOKEN_INTEGER32 {
             return evaluated(TOKEN_INTEGER32, 0 - value.data);
+        };
+        if operator == b'~' && isSupportedIntegerType(value.typeCode) {
+            return evaluated(value.typeCode, evaluateBitwiseNot(value.typeCode, value.data));
         };
         reject(&source, offset, ERROR_TYPE);
     };
@@ -6357,6 +6540,23 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if value.typeCode == TYPE_NO_FLOW { return value; };
+            if kind == b'~' {
+                if !isSupportedIntegerType(value.typeCode) {
+                    reject(&source, tokens[mem[first + NODE_TOKEN]].byteOffset, ERROR_TYPE);
+                };
+                let id = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"xor i32 ");
+                emitRegister(&output, value.registerId);
+                appendBytes(&output, b", -1\n");
+                if value.typeCode == TOKEN_BYTE {
+                    let masked = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"and i32 ");
+                    emitRegister(&output, id);
+                    appendBytes(&output, b", 255\n");
+                    return emitted(TOKEN_BYTE, masked);
+                };
+                return emitted(value.typeCode, id);
+            };
             let id = startInstruction(&mem, &output, codegen);
             hold typeCode: *Integer32 = TOKEN_INTEGER32;
             if (kind == b'!') {
@@ -6592,10 +6792,35 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if isArithmeticOperator(kind) {
                 resultType = arithmeticResultType(kind, left.typeCode, right.typeCode);
                 if resultType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+            } else if isBitwiseOperator(kind) {
+                resultType = bitwiseResultType(left.typeCode, right.typeCode);
+                if resultType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+            } else if isShiftOperator(kind) {
+                resultType = left.typeCode;
             } else if precedence(kind) !== PRECEDENCE_COMPARISON {
                 reject(&source, tokens[token].byteOffset, ERROR_TYPE);
             };
             let numericId = startInstruction(&mem, &output, codegen);
+            if isShiftOperator(kind) {
+                appendBytes(&output, b"call i32 @sch.int.shift(i32 ");
+                emitRegister(&output, left.registerId);
+                appendBytes(&output, b", i32 ");
+                emitRegister(&output, right.registerId);
+                appendBytes(&output, b", i32 ");
+                emitNumber(&output, integerWidth(left.typeCode));
+                appendBytes(&output, b", i1 ");
+                if kind == TOKEN_SHL {
+                    appendBytes(&output, b"true, i1 ");
+                } else {
+                    appendBytes(&output, b"false, i1 ");
+                };
+                if left.typeCode == TOKEN_INTEGER32 && kind !== TOKEN_USHR {
+                    appendBytes(&output, b"true)\n");
+                } else {
+                    appendBytes(&output, b"false)\n");
+                };
+                return emitted(resultType, numericId);
+            };
             if (kind == b'/') || (kind == b'%') {
                 appendBytes(&output, b"call i32 @sch.int.divide(i32 ");
                 emitRegister(&output, left.registerId);
@@ -6636,6 +6861,12 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 appendBytes(&output, b"sub i32 ");
             } else if kind == b'*' {
                 appendBytes(&output, b"mul i32 ");
+            } else if kind == b'&' {
+                appendBytes(&output, b"and i32 ");
+            } else if kind == b'|' {
+                appendBytes(&output, b"or i32 ");
+            } else if kind == b'^' {
+                appendBytes(&output, b"xor i32 ");
             };
             emitRegister(&output, left.registerId);
             appendBytes(&output, b", ");
@@ -7384,6 +7615,44 @@ let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
     appendBytes(&output, b"  %result = select i1 %remainder, i64 %rest, i64 %quotient\n");
     appendBytes(&output, b"  %value = trunc i64 %result to i32\n");
     appendBytes(&output, b"  ret i32 %value\n");
+    appendBytes(&output, b"}\n");
+    appendBytes(&output, b"define internal i32 @sch.int.shift(i32 %value, i32 %count, i32 %width, i1 %base_left, i1 %arithmetic_right) {\n");
+    appendBytes(&output, b"entry:\n");
+    appendBytes(&output, b"  %negative = icmp slt i32 %count, 0\n");
+    appendBytes(&output, b"  %effective_left = xor i1 %base_left, %negative\n");
+    appendBytes(&output, b"  %count64 = sext i32 %count to i64\n");
+    appendBytes(&output, b"  %negated = sub i64 0, %count64\n");
+    appendBytes(&output, b"  %magnitude = select i1 %negative, i64 %negated, i64 %count64\n");
+    appendBytes(&output, b"  %width64 = sext i32 %width to i64\n");
+    appendBytes(&output, b"  %large = icmp sge i64 %magnitude, %width64\n");
+    appendBytes(&output, b"  br i1 %large, label %oversized, label %small\n");
+    appendBytes(&output, b"oversized:\n");
+    appendBytes(&output, b"  %negative_value = icmp slt i32 %value, 0\n");
+    appendBytes(&output, b"  %not_left = xor i1 %effective_left, true\n");
+    appendBytes(&output, b"  %fill = and i1 %arithmetic_right, %not_left\n");
+    appendBytes(&output, b"  %should_fill = and i1 %fill, %negative_value\n");
+    appendBytes(&output, b"  %filled = select i1 %should_fill, i32 -1, i32 0\n");
+    appendBytes(&output, b"  br label %finish\n");
+    appendBytes(&output, b"small:\n");
+    appendBytes(&output, b"  %amount = trunc i64 %magnitude to i32\n");
+    appendBytes(&output, b"  br i1 %effective_left, label %left_shift, label %right_shift\n");
+    appendBytes(&output, b"left_shift:\n");
+    appendBytes(&output, b"  %left_result = shl i32 %value, %amount\n");
+    appendBytes(&output, b"  br label %finish\n");
+    appendBytes(&output, b"right_shift:\n");
+    appendBytes(&output, b"  br i1 %arithmetic_right, label %arithmetic, label %logical\n");
+    appendBytes(&output, b"arithmetic:\n");
+    appendBytes(&output, b"  %arith_result = ashr i32 %value, %amount\n");
+    appendBytes(&output, b"  br label %finish\n");
+    appendBytes(&output, b"logical:\n");
+    appendBytes(&output, b"  %logical_result = lshr i32 %value, %amount\n");
+    appendBytes(&output, b"  br label %finish\n");
+    appendBytes(&output, b"finish:\n");
+    appendBytes(&output, b"  %result = phi i32 [ %filled, %oversized ], [ %left_result, %left_shift ], [ %arith_result, %arithmetic ], [ %logical_result, %logical ]\n");
+    appendBytes(&output, b"  %byte = icmp eq i32 %width, 8\n");
+    appendBytes(&output, b"  %mask = select i1 %byte, i32 255, i32 -1\n");
+    appendBytes(&output, b"  %masked = and i32 %result, %mask\n");
+    appendBytes(&output, b"  ret i32 %masked\n");
     appendBytes(&output, b"}\n");
     appendBytes(&output, b"define internal ptr @sch.buffer.range(ptr %base, i32 %index, i32 %length) {\n");
     appendBytes(&output, b"entry:\n");
