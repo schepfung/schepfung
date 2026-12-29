@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-50-ungrouped-read-result)에서
+  타입의 합집합 뒤에 결점을 결합하는 기존 규칙을 부트스트랩의 정수
+  읽기 계약에 적용했다. `Integer32 | Null ! ReadError`와
+  `(Integer32 | Null) ! ReadError`는 동일한 결과 타입으로 해석된다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-49-compile-named-match)에서
   [이름을 지정하는 제어 이동](syntax.md#이름을-지정하는-제어-이동)을
   컴파일 시점의 값·타입 분기에 적용했다. 매치는 자신을 대상으로 한

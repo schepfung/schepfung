@@ -22914,3 +22914,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 지정 `yield`를 검증하고 `core-1_49`로 커밋해 푸시했다.
 
 </details>
+
+<a id="turn-core1-50-ungrouped-read-result"></a>
+
+<details>
+<summary>Core 1 예약 회차와 괄호 없는 정수 읽기 결과</summary>
+
+**요청 근거** · 10분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 정수 읽기 결과의 괄호 없는 선언을 검증하고
+`core-1_50`으로 커밋해 푸시했다.
+
+</details>

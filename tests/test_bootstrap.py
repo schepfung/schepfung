@@ -210,6 +210,27 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"error:", result.stderr)
 
+    def test_core1_ungrouped_nullable_integer_read_result(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nullable-read.schepf"
+            program = directory / "nullable-read"
+            source.write_text("""
+                let read = function(): Integer32 | Null ! ReadError {
+                    return readByte();
+                };
+                let state: (Integer32 | Null) ! ReadError = read();
+                printLine((state handle quit 7) ?? 42) handle quit 8;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"A"), b"65\n")
+            self.assertEqual(self.run_checked(program, input=b""), b"42\n")
+            with (directory / "write-only").open("wb") as stream:
+                result = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (7, b"", b""))
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

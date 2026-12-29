@@ -1104,7 +1104,10 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         advance(parser);
         advance(parser);
         expect(&source, parser, &tokens, TOKEN_NULL_TYPE);
-        return NULLABLE_TYPE_BASE + kind;
+        if accept(parser, &tokens, b'!') == 0 { return NULLABLE_TYPE_BASE + kind; };
+        if kind !== TOKEN_INTEGER32 { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
+        expect(&source, parser, &tokens, TOKEN_READ_ERROR);
+        return TYPE_READ_RESULT;
     };
     if kind == TOKEN_NULL_TYPE || kind == TOKEN_INTEGER32 {
         advance(parser);
