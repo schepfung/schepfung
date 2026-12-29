@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `Readable.readByte()` 실패에서 호스트 오류 번호를 보존한다. 핸들러는 `ReadError.code`를 `Integer32 | Null`로 읽을 수 있다.
+
 - 쓰기 결점 핸들러에서 `WriteError.code`를 `Integer32 | Null`로 읽을 수 있다. 호스트 오류 번호가 있는 경우 그 값을 보존한다.
 
 - `OpenError.reason`과 `CloseError.reason`을 제공한다. 열기 실패는 `Missing`, `PermissionDenied`, `Other`로 분류하고 닫기 실패에는 `CloseErrorReason::Other`를 제공한다. `code`에서 호스트 오류 번호를 읽을 수 있다.

@@ -2845,7 +2845,7 @@ let emitNullIOResult = function(source: &GrowBuffer<Integer32>, mem: &Buffer, ou
         return emitted(expected, value.registerId);
     };
     if actual == TOKEN_NULL || (actual == TOKEN_READ_ERROR && hasNullReadError(expected)) {
-        let present = emitConstant(&mem, &output, codegen, 1);
+        let present = if actual == TOKEN_NULL then emitConstant(&mem, &output, codegen, 1) else value.registerId;
         let field = if actual == TOKEN_NULL 0 else 1;
         return emitted(expected, insertCell(&mem, &output, codegen, expected, 0, present, field));
     };
@@ -2901,8 +2901,7 @@ let emitNumberResult = function(source: &GrowBuffer<Integer32>, mem: &Buffer, ou
         return emitted(expected, insertCell(&mem, &output, codegen, expected, payload, present, 3));
     };
     if value.typeCode == TOKEN_READ_ERROR && hasNumberReadError(expected) {
-        let present = emitConstant(&mem, &output, codegen, 1);
-        return emitted(expected, insertCell(&mem, &output, codegen, expected, 0, present, 2));
+        return emitted(expected, insertCell(&mem, &output, codegen, expected, 0, value.registerId, 2));
     };
     rejectTypeMismatch(&source, &mem, &tokens, offset, expected, value.typeCode);
     return value;
@@ -5821,13 +5820,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if value.typeCode == TYPE_NO_FLOW { return value; };
             let recordNode = value.typeCode;
-            if recordNode == TYPE_WRITE_ERROR {
+            if recordNode == TYPE_WRITE_ERROR || recordNode == TOKEN_READ_ERROR {
                 let name = tokens[token];
                 if !matchesBytes(&source, name.byteOffset, name.byteLength, b"code") {
                     rejectUnknownName(&source, name);
                 };
                 let present = startInstruction(&mem, &output, codegen);
-                appendBytes(&output, b"icmp ne i32 ");
+                appendBytes(&output, b"icmp sgt i32 ");
                 emitRegister(&output, value.registerId);
                 appendBytes(&output, b", 0\n");
                 let optionalType = NULLABLE_TYPE_BASE + TOKEN_INTEGER32;
@@ -6504,7 +6503,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                         TYPE_READABLE_BORROW, receiverType);
                 };
                 let result = startInstruction(&mem, &output, codegen);
-                appendBytes(&output, b"call [2 x i32] @sch.io.readByte(i32 ");
+                appendBytes(&output, b"call [2 x i32] @sch.file.readByte(i32 ");
                 emitRegister(&output, receiver.registerId);
                 appendBytes(&output, b")\n");
                 return emitted(TYPE_FILE_READ_RESULT, result);
@@ -8099,7 +8098,9 @@ let emitRuntime = function(output: &GrowBuffer<Integer32>): Integer32 {
     appendBytes(&output, b"no_byte:\n");
     appendBytes(&output, b"  %eof = icmp eq i64 %count, 0\n");
     appendBytes(&output, b"  %status = select i1 %eof, i32 1, i32 2\n");
-    appendBytes(&output, b"  %empty_result = insertvalue [2 x i32] zeroinitializer, i32 %status, 0\n");
+    appendBytes(&output, b"  %tagged = insertvalue [2 x i32] zeroinitializer, i32 %status, 0\n");
+    appendBytes(&output, b"  %legacy_error = select i1 %eof, i32 0, i32 -1\n");
+    appendBytes(&output, b"  %empty_result = insertvalue [2 x i32] %tagged, i32 %legacy_error, 1\n");
     appendBytes(&output, b"  ret [2 x i32] %empty_result\n");
     appendBytes(&output, b"}\n");
     appendBytes(&output, b"\n");
@@ -8279,7 +8280,8 @@ let emitProgram = function(mem: &Buffer,
                 || (fileKind == NODE_CALL && (tokens[mem[fileCursor + NODE_TOKEN]].kind == TOKEN_PRINT
                     || tokens[mem[fileCursor + NODE_TOKEN]].kind == TOKEN_PRINT_LINE
                     || tokens[mem[fileCursor + NODE_TOKEN]].kind == TOKEN_INPUT_LINE))
-                || (fileKind == NODE_METHOD_CALL && tokens[mem[fileCursor + NODE_TOKEN]].kind == TOKEN_WRITE_BYTE)
+                || (fileKind == NODE_METHOD_CALL && (tokens[mem[fileCursor + NODE_TOKEN]].kind == TOKEN_WRITE_BYTE
+                    || tokens[mem[fileCursor + NODE_TOKEN]].kind == TOKEN_READ_BYTE))
                 || (fileKind == NODE_QUALIFIED_CALL
                     && (standardDescriptor(&source, &tokens, mem[fileCursor + NODE_TOKEN], mem[fileCursor + NODE_SECOND]) >= 0
                         || fileOpeningAccess(&source, &tokens, mem[fileCursor + NODE_TOKEN], mem[fileCursor + NODE_SECOND]) >= 0))
@@ -8290,6 +8292,17 @@ let emitProgram = function(mem: &Buffer,
     };
     if fileCursor < nodeEnd {
         (*codegen).fileUsedFlag = true;
+        appendBytes(&output, b"declare i32 @sch_file_read_byte(i32, ptr)\n");
+        appendBytes(&output, b"define internal [2 x i32] @sch.file.readByte(i32 %fd) {\n");
+        appendBytes(&output, b"  %slot = alloca i32\n  store i32 -1, ptr %slot\n");
+        appendBytes(&output, b"  %error = call i32 @sch_file_read_byte(i32 %fd, ptr %slot)\n");
+        appendBytes(&output, b"  %value = load i32, ptr %slot\n");
+        appendBytes(&output, b"  %failed = icmp ne i32 %error, 0\n  %eof = icmp eq i32 %value, -1\n");
+        appendBytes(&output, b"  %success_tag = select i1 %eof, i32 1, i32 0\n");
+        appendBytes(&output, b"  %tag = select i1 %failed, i32 2, i32 %success_tag\n");
+        appendBytes(&output, b"  %payload = select i1 %failed, i32 %error, i32 %value\n");
+        appendBytes(&output, b"  %tagged = insertvalue [2 x i32] zeroinitializer, i32 %tag, 0\n");
+        appendBytes(&output, b"  %result = insertvalue [2 x i32] %tagged, i32 %payload, 1\n  ret [2 x i32] %result\n}\n");
         appendBytes(&output, b"declare i32 @sch_file_open_core_string(ptr, i32, i32, i32)\ndeclare i32 @sch_file_open_error_reason(i32)\ndeclare i32 @sch_file_write_core_byte(i32, i32)\ndeclare ptr @sch_file_scope_mark()\ndeclare ptr @sch_file_scope_release(ptr)\ndeclare void @sch_file_free_failures(ptr)\ndeclare void @sch_file_retain_failures(ptr)\ndeclare i32 @sch_file_failure_count(ptr)\ndeclare i32 @sch_file_failure_code_at(ptr, i32)\n");
         appendBytes(&output, b"declare void @sch_file_input_core_line(i32, ptr)\ndeclare i32 @sch_file_print_core_text(i32, ptr, i32)\ndeclare i32 @sch_file_print_core_integer(i32, i32, i32)\n");
         appendBytes(&output, b"@.line.true = private constant [5 x i32] [i32 4, i32 116, i32 114, i32 117, i32 101]\n");

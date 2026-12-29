@@ -2829,15 +2829,15 @@ let b: Integer32 ! ReadError = a handle (error: ScopeExit<CloseError>) {{
     yield 7;
 }};
 assert b is Integer32 ! ReadError handle quit 94;
-let c: Integer32 = b handle (_: ReadError) {{
-    printLine(102);
+let c: Integer32 = b handle (error: ReadError) {{
+    printLine(error.code);
     yield 9;
 }};
 printLine(c);
 """.encode()
             ir = directory / "effects.ll"
             generated = self.run_checked(compiler, input=source)
-            ir.write_bytes(generated.replace(b"@read(", b"@observe_read("))
+            ir.write_bytes(generated)
             probe = directory / "probe.c"
             probe.write_text("""
 #include <errno.h>
@@ -2863,14 +2863,14 @@ int observe_close(int fd) {
 }
 """)
             runtime = directory / "file.o"
-            self.run_checked("clang", "-Dclose=observe_close", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
+            self.run_checked("clang", "-Dclose=observe_close", "-Dread=observe_read", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
             program = directory / "effects"
             self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", program)
             for fail_read, fail_close, expected in (
                 (False, False, b"5\n"),
                 (False, True, b"1\n7\n"),
-                (True, False, b"102\n9\n"),
-                (True, True, b"1\n102\n9\n"),
+                (True, False, f"{errno.EIO}\n9\n".encode()),
+                (True, True, f"1\n{errno.EIO}\n9\n".encode()),
             ):
                 with self.subTest(fail_read=fail_read, fail_close=fail_close):
                     environment = {
@@ -2884,13 +2884,13 @@ int observe_close(int fd) {
                     self.assertEqual(self.run_checked(program, env=environment), expected)
 
             keeping = source.replace(b"yield 7;", b"keep;").replace(b"yield 9;", b"keep else 0;")
-            ir.write_bytes(self.run_checked(compiler, input=keeping).replace(b"@read(", b"@observe_read("))
+            ir.write_bytes(self.run_checked(compiler, input=keeping))
             keep_program = directory / "keep"
             self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", keep_program)
             failed_close = dict(os.environ, SCHEPFUNG_TEST_CLOSE_FAILURE="1")
             self.assertEqual(self.run_checked(keep_program, env=failed_close), b"1\n5\n")
             failed_both = dict(failed_close, SCHEPFUNG_TEST_READ_FAILURE="1")
-            self.assertEqual(self.run_checked(keep_program, env=failed_both), b"1\n102\n0\n")
+            self.assertEqual(self.run_checked(keep_program, env=failed_both), f"1\n{errno.EIO}\n0\n".encode())
 
             unsafe_keep = keeping.replace(b"keep else 0;", b"keep;")
             rejected = subprocess.run([compiler], input=unsafe_keep, capture_output=True, check=False, timeout=30)
@@ -2899,10 +2899,10 @@ int observe_close(int fd) {
 
             fallback = b"let fallback = function(): Integer32 { printLine(123); return 0; };\n"
             lazy_keep = fallback + keeping.replace(b"keep;\n};", b"keep else fallback();\n};", 1)
-            ir.write_bytes(self.run_checked(compiler, input=lazy_keep).replace(b"@read(", b"@observe_read("))
+            ir.write_bytes(self.run_checked(compiler, input=lazy_keep))
             self.run_checked("clang", "-Wno-override-module", ir, runtime, probe, "-o", keep_program)
             self.assertEqual(self.run_checked(keep_program, env=failed_close), b"1\n5\n")
-            self.assertEqual(self.run_checked(keep_program, env=failed_both), b"1\n102\n0\n")
+            self.assertEqual(self.run_checked(keep_program, env=failed_both), f"1\n{errno.EIO}\n0\n".encode())
 
             unreadable = source[:source.index(b"let c:")] + b"printLine(b);"
             rejected = subprocess.run([compiler], input=unreadable, capture_output=True, check=False, timeout=30)
