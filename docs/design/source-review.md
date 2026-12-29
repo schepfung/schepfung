@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-51-byte-read-contract)에서
+  [입출력 규칙](io.md)의 `Readable.readByte()` 결과를 바인딩과 함수
+  매개변수·반환 타입에 선언할 수 있게 했다. 성공한 바이트, EOF의
+  `null`, 읽기 결점을 함수 경계에서 보존한다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-50-ungrouped-read-result)에서
   타입의 합집합 뒤에 결점을 결합하는 기존 규칙을 부트스트랩의 정수
   읽기 계약에 적용했다. `Integer32 | Null ! ReadError`와

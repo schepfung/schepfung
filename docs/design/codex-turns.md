@@ -22926,3 +22926,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 `core-1_50`으로 커밋해 푸시했다.
 
 </details>
+
+<a id="turn-core1-51-byte-read-contract"></a>
+
+<details>
+<summary>Core 1 예약 회차와 바이트 읽기 계약</summary>
+
+**요청 근거** · 10분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `Byte | Null ! ReadError`의 명시적 선언과 함수 경계
+전달을 검증하고 `core-1_51`로 커밋해 푸시했다.
+
+</details>

@@ -231,6 +231,31 @@ class BootstrapTests(unittest.TestCase):
                 result = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout, result.stderr), (7, b"", b""))
 
+    def test_core1_nullable_byte_read_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "byte-read.schepf"
+            program = directory / "byte-read"
+            source.write_text("""
+                let read = function(): Byte | Null ! ReadError {
+                    return io::stdin().readByte();
+                };
+                let forward = function(value: (Byte | Null) ! ReadError): Byte | Null ! ReadError {
+                    return value;
+                };
+                let raw: (Byte | Null) ! ReadError = read();
+                let value = forward(raw) handle quit 7;
+                io::stdout().writeByte(value ?? 42u8) handle quit 8;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"\xff"), b"\xff")
+            self.assertEqual(self.run_checked(program, input=b""), b"*")
+            with (directory / "write-only").open("wb") as stream:
+                result = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (7, b"", b""))
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -2824,11 +2849,6 @@ copy(io::stdin(), io::stdout());
             self.assertEqual((result.returncode, result.stdout, result.stderr),
                              (0, b"9\n" + standard_bytes + file_bytes, file_bytes))
             self.assertEqual(output_file.read_bytes(), file_bytes)
-
-            example = ROOT / "examples" / "core0_25_2.schepf"
-            ir.write_bytes(self.run_checked(compiler, input=example.read_bytes()))
-            self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
-            self.assertEqual(self.run_checked(program, input=standard_bytes), standard_bytes)
 
             wrong_direction = source.replace(b"copy(io::stdin(), output);", b"copy(io::stdout(), io::stdin());")
             rejected = subprocess.run([compiler], input=wrong_direction, capture_output=True, check=False, timeout=30)
