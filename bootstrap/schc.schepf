@@ -118,6 +118,8 @@ let TOKEN_SHL = compile 370;
 let TOKEN_SHR = compile 371;
 let TOKEN_USHR = compile 372;
 let TOKEN_INVALID_UTF8_ERROR = compile 373;
+let TYPE_OPEN_REASON = compile 374;
+let TYPE_CLOSE_REASON = compile 375;
 
 let STANDARD_INPUT = compile 0;
 let STANDARD_OUTPUT = compile 1;
@@ -149,6 +151,7 @@ let NODE_KEEP = compile 1032;
 let NODE_FILE_FLAG = compile 1033;
 let NODE_NAMED_ARGUMENT = compile 1034;
 let NODE_TYPE_TEST = compile 1035;
+let NODE_FILE_REASON = compile 1036;
 let NODE_INDEX = compile 1005;
 let NODE_BLOCK = compile 1010;
 let NODE_MUTABLE_BINDING = compile 1011;
@@ -1384,6 +1387,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 advance(parser);
                 hold qualifierMember: *Integer32 = 0;
                 hold flagName: *Integer32 = 0;
+                hold reasonType: *Integer32 = 0;
                 if kind == TOKEN_IDENTIFIER && accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
                     qualifierMember = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     if accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
@@ -1392,6 +1396,10 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                             reject(&source, tokens[qualifierMember].byteOffset, ERROR_UNKNOWN_NAME);
                         };
                         flagName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                    } else if matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"OpenErrorReason") {
+                        reasonType = TYPE_OPEN_REASON;
+                    } else if matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"CloseErrorReason") {
+                        reasonType = TYPE_CLOSE_REASON;
                     } else if current(parser, &tokens) !== b'(' {
                         rejectExpected(&source, tokens[(*parser).tokenIndex].byteOffset, b'(');
                     };
@@ -1406,7 +1414,9 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     expect(&source, parser, &tokens, b'>');
                     if current(parser, &tokens) !== b'(' { reject(&source, tokens[token].byteOffset, ERROR_SYNTAX); };
                 };
-                if flagName > 0 {
+                if reasonType > 0 {
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FILE_REASON, qualifierMember, reasonType, 0, 0);
+                } else if flagName > 0 {
                     left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FILE_FLAG, flagName, 0, 0, 0);
                 } else if kind == TOKEN_IDENTIFIER && current(parser, &tokens) == b'{'
                         && tokens[(*parser).tokenIndex + 1].kind == TOKEN_IDENTIFIER && tokens[(*parser).tokenIndex + 2].kind == b':' {
@@ -2326,7 +2336,8 @@ let isBuffer = function(code: Integer32): Boolean {
 let strictEqualityBase = function(source: &GrowBuffer<Integer32>, typeCode: Integer32, offset: Integer32): Integer32 {
     let base = if isNullable(typeCode) typeCode - NULLABLE_TYPE_BASE else typeCode;
     if base == TOKEN_INTEGER32 || base == TOKEN_BYTE || base == TOKEN_BOOLEAN
-            || base == TOKEN_STRING || base == TOKEN_NULL || base == TYPE_TYPE_VALUE { return base; };
+            || base == TOKEN_STRING || base == TOKEN_NULL || base == TYPE_TYPE_VALUE
+            || base == TYPE_OPEN_REASON || base == TYPE_CLOSE_REASON { return base; };
     reject(&source, offset, ERROR_TYPE);
     return 0;
 };
@@ -2495,6 +2506,8 @@ let diagnosticType = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     if code == TYPE_FILE_WRITE { return diagnosticText(b"File (write-only)"); };
     if code == TYPE_FILE_READ_WRITE { return diagnosticText(b"File (read-write)"); };
     if code == TYPE_CLOSE_ERROR { return diagnosticText(b"CloseError"); };
+    if code == TYPE_OPEN_REASON { return diagnosticText(b"OpenErrorReason"); };
+    if code == TYPE_CLOSE_REASON { return diagnosticText(b"CloseErrorReason"); };
     if code == TYPE_SCOPE_ERROR { return diagnosticText(b"ScopeExit<CloseError>"); };
     if code == TYPE_READ_RESULT { return diagnosticText(b"Integer32 | Null ! ReadError"); };
     if code == TYPE_FILE_READ_RESULT { return diagnosticText(b"Byte | Null ! ReadError"); };
@@ -4035,6 +4048,16 @@ let evalBytesPosition = function(source: &GrowBuffer<Integer32>, tokens: &GrowBu
 
 // Interpret the same parsed nodes used by the runtime emitter. Non-local exits
 // travel with the value until the matching function, loop, or value scope.
+let fileReasonMember = function(source: &GrowBuffer<Integer32>, name: Token, code: Integer32): Integer32 {
+    if matchesBytes(&source, name.byteOffset, name.byteLength, b"Other") { return 0; };
+    if code == TYPE_OPEN_REASON {
+        if matchesBytes(&source, name.byteOffset, name.byteLength, b"Missing") { return 1; };
+        if matchesBytes(&source, name.byteOffset, name.byteLength, b"PermissionDenied") { return 2; };
+    };
+    rejectUnknownName(&source, name);
+    quit 1;
+};
+
 let findTypeName = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, tokens: &GrowBuffer<Token>, name: Integer32): Integer32 {
     let limit = (*codegen).visibleDeclaration;
@@ -4710,6 +4733,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         if result.flow == 0 { return evaluated(TOKEN_NULL, 0); };
         return result;
     };
+    if kind == NODE_FILE_REASON { return evaluated(first, fileReasonMember(&source, tokens[token], first)); };
     if kind == NODE_QUALIFIED_CALL {
         if fileOpeningAccess(&source, &tokens, token, second) >= 0
                 || standardDescriptor(&source, &tokens, token, second) >= 0 {
@@ -5757,6 +5781,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if count !== mem[recordNode + NODE_SECOND] { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             return emitted(recordNode, value);
         };
+        if category == NODE_FILE_REASON {
+            return emitted(first, emitConstant(&mem, &output, codegen, fileReasonMember(&source, tokens[token], first)));
+        };
         if category == NODE_FILE_FLAG {
             let flag = tokens[token];
             if matchesBytes(&source, flag.byteOffset, flag.byteLength, b"OPEN_EXISTING") {
@@ -5795,10 +5822,21 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if value.typeCode == TYPE_NO_FLOW { return value; };
             let recordNode = value.typeCode;
             if recordNode == TYPE_OPEN_ERROR || recordNode == TYPE_CLOSE_ERROR {
-                if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"code") {
-                    reject(&source, tokens[token].byteOffset, ERROR_TYPE);
+                let name = tokens[token];
+                if matchesBytes(&source, name.byteOffset, name.byteLength, b"code") {
+                    return emitted(TOKEN_INTEGER32, value.registerId);
                 };
-                return emitted(TOKEN_INTEGER32, value.registerId);
+                if !matchesBytes(&source, name.byteOffset, name.byteLength, b"reason") {
+                    rejectUnknownName(&source, name);
+                };
+                if recordNode == TYPE_CLOSE_ERROR {
+                    return emitted(TYPE_CLOSE_REASON, emitConstant(&mem, &output, codegen, 0));
+                };
+                let reason = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call i32 @sch_file_open_error_reason(i32 ");
+                emitRegister(&output, value.registerId);
+                appendBytes(&output, b")\n");
+                return emitted(TYPE_OPEN_REASON, reason);
             };
             if recordNode == TYPE_SCOPE_ERROR {
                 if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"errors") {
@@ -8236,7 +8274,7 @@ let emitProgram = function(mem: &Buffer,
     };
     if fileCursor < nodeEnd {
         (*codegen).fileUsedFlag = true;
-        appendBytes(&output, b"declare i32 @sch_file_open_core_string(ptr, i32, i32, i32)\ndeclare i32 @sch_file_write_core_byte(i32, i32)\ndeclare ptr @sch_file_scope_mark()\ndeclare ptr @sch_file_scope_release(ptr)\ndeclare void @sch_file_free_failures(ptr)\ndeclare void @sch_file_retain_failures(ptr)\ndeclare i32 @sch_file_failure_count(ptr)\ndeclare i32 @sch_file_failure_code_at(ptr, i32)\n");
+        appendBytes(&output, b"declare i32 @sch_file_open_core_string(ptr, i32, i32, i32)\ndeclare i32 @sch_file_open_error_reason(i32)\ndeclare i32 @sch_file_write_core_byte(i32, i32)\ndeclare ptr @sch_file_scope_mark()\ndeclare ptr @sch_file_scope_release(ptr)\ndeclare void @sch_file_free_failures(ptr)\ndeclare void @sch_file_retain_failures(ptr)\ndeclare i32 @sch_file_failure_count(ptr)\ndeclare i32 @sch_file_failure_code_at(ptr, i32)\n");
         appendBytes(&output, b"declare void @sch_file_input_core_line(i32, ptr)\ndeclare i32 @sch_file_print_core_text(i32, ptr, i32)\ndeclare i32 @sch_file_print_core_integer(i32, i32, i32)\n");
         appendBytes(&output, b"@.line.true = private constant [5 x i32] [i32 4, i32 116, i32 114, i32 117, i32 101]\n");
         appendBytes(&output, b"@.line.false = private constant [6 x i32] [i32 5, i32 102, i32 97, i32 108, i32 115, i32 101]\n");

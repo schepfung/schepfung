@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `OpenError.reason`과 `CloseError.reason`을 제공한다. 열기 실패는 `Missing`, `PermissionDenied`, `Other`로 분류하고 닫기 실패에는 `CloseErrorReason::Other`를 제공한다. `code`에서 호스트 오류 번호를 읽을 수 있다.
+
 - 바인딩된 파일 열기 결과에 `is`와 `!is`를 사용할 수 있다. `result is OpenError`는 열기 성공과 실패 모두에서 거짓이다.
 
 - 파일 열기의 결점 가능 결과를 불변 변수에 저장할 수 있다. 이 결과를 출력이나 줄·바이트 입출력에 넘기면 사용 위치에 기대한 `Readable` 또는 `Writable`과 실제 타입을 표시한다.

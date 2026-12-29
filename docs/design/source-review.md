@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-file-error-reasons)에서
+  [열기와 닫기 결점의 원인 타입](io.md#열기와-닫기-결점의-원인-타입)을
+  부트스트랩에 적용했다. `reason`은 해당 열거 타입 값으로 제공하고
+  `code`는 호스트 오류 번호를 보존한다.
+
 - [예약 구현 회차](codex-turns.md#turn-open-result-type-test)에서
   [타입 검사 규칙](types.md#타입-단언과-명시적-축소)을 바인딩된 파일
   열기 결과에 적용했다. `is`는 자원을 복사하거나 결점을 검사하지 않고

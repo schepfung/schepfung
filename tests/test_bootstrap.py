@@ -2708,6 +2708,7 @@ let closeFiles = function(): Null ! ScopeExit<CloseError> {{
     return scope {{
         let first = File::open("{first}") handle (error: OpenError) {{
             assert error is OpenError && error !is CloseError handle quit 92;
+            assert error.reason === OpenErrorReason::Missing handle quit 95;
             printLine(error.code);
             quit 1;
         }};
@@ -2727,8 +2728,10 @@ result handle (failure: ScopeExit<CloseError>) {{
     let last = failure.errors[1];
     assert last is CloseError && last !is OpenError handle quit 93;
     assert (compile (CloseError !is OpenError)) handle quit 94;
+    assert last.reason === CloseErrorReason::Other handle quit 96;
     printLine(last.code);
 }};
+assert (compile (OpenErrorReason::Other !=== OpenErrorReason::PermissionDenied)) handle quit 97;
 printLine(999);
 """.encode()
             ir = directory / "file-errors.ll"
@@ -2749,7 +2752,12 @@ printLine(999);
 #include <stdlib.h>
 #include <unistd.h>
 
+int sch_file_open_error_reason(int code);
+
 int observe_close(int fd) {
+    if (sch_file_open_error_reason(EACCES) != 2 || sch_file_open_error_reason(EPERM) != 2 ||
+        sch_file_open_error_reason(EEXIST) != 0)
+        _Exit(96);
     char marker;
     if (read(fd, &marker, 1) != 1 || close(fd) != 0) _Exit(97);
     if (fcntl(fd, F_GETFD) != -1 || errno != EBADF) _Exit(98);

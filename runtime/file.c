@@ -135,6 +135,16 @@ static size_t core_string_byte_count(const int32_t *text)
     return length;
 }
 
+int sch_file_open_error_reason(int code)
+{
+    // Keep these tags in step with the compiler's fileReasonMember.
+    if (code == ENOENT)
+        return 1;
+    if (code == EACCES || code == EPERM)
+        return 2;
+    return 0;
+}
+
 int sch_file_open_core_string(const int32_t *text, int access, int existence, int mode)
 {
     size_t length = core_string_byte_count(text);

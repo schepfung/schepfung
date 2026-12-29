@@ -37,6 +37,7 @@ int sch_file_close(int descriptor);
 /* Opaque stack markers and close-failure chains for generated Core code. */
 struct sch_file_owner;
 struct sch_file_owner *sch_file_scope_mark(void);
+int sch_file_open_error_reason(int code);
 int sch_file_open_core_string(const int32_t *text, int access, int existence, int mode);
 int sch_file_write_core_byte(int descriptor, int byte);
 int sch_file_print_core_text(int descriptor, const int32_t *text, int newline);

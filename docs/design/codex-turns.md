@@ -23100,3 +23100,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 결점 가능 결과 타입 규칙을 적용하고 원격 `main`에 반영했다.
 
 </details>
+
+<a id="turn-file-error-reasons"></a>
+
+<details>
+<summary>Core 1 예약 회차와 파일 열기·닫기 결점의 원인</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `OpenError.reason`과 `CloseError.reason`을
+구현하고 원격 `main`에 반영했다.
+
+</details>
