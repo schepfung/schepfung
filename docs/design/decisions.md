@@ -98,6 +98,8 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 | Core 1 즉시 구현 회차 | [블록 주석 구현 요청](codex-turns.md#turn-core1-44-block-comments) | [일반 주석 구현 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자) |
 | 저장소 현황 확인과 후속 구현 | 2026-12-29 · OpenCode 대화, `폴더 내용이랑 최근 몇 개 커밋` 발화 · [11건](codex-turns.md#turn-baze-core1-37-compile-nullable-byte) | [`Byte \| Null`의 컴파일 시점 평가](source-review.md#core-1-출력과-제어-흐름-및-연산자) · [널 가능 상수의 값 분기](codex-turns.md#turn-opencode-core1-38-reachable-nullable-match) · [널 가능 상수의 타입 분기](codex-turns.md#turn-opencode-core1-39-reachable-nullable-type-match) · [정수 리터럴과 Core 1 진행률](codex-turns.md#turn-opencode-core1-40-integer-literal-radices) · [수치 리터럴 접미사와 양의 부호](codex-turns.md#turn-opencode-core1-41-numeric-literal-suffixes) · [고정 폭 정수 연산](codex-turns.md#turn-opencode-core1-42-fixed-width-integer-operations) · [비트 연산과 시프트](codex-turns.md#turn-core1-fixed-width-bitwise-docs) |
 
+| 이름 있는 인수와 매개변수 기본값 구현 | [이름 있는 인수와 매개변수 기본값](codex-turns.md#turn-named-arguments-defaults) | [이름 있는 인수와 기본값](objects.md#이름-있는-인수) · [앞쪽 기본값과 뒤쪽 명시 인수의 평가](source-review.md#앞쪽-기본값과-뒤쪽-명시-인수의-평가) |
+
 다른 작업 디렉터리의 대화와 로컬에 없는 대화는 이 목록의 확인 범위 밖이다.
 다른 위치에서 이루어진 설계·제안 논의를 확인하면 같은 목록에 추가한다.
 

@@ -26,8 +26,10 @@ class BootstrapTests(unittest.TestCase):
         )
 
     def link_bootstrap(self, executable):
+        # Optimization keeps the recursive compiler within the default stack
+        # when it compiles its own source, as in scripts/selfhost.sh.
         self.run_checked(
-            "clang", "-O0", "-Wno-override-module", ROOT / "bootstrap" / "schc.ll",
+            "clang", "-O1", "-Wno-override-module", ROOT / "bootstrap" / "schc.ll",
             ROOT / "runtime" / "compiler_driver.c", "-o", executable,
         )
 
@@ -82,6 +84,103 @@ class BootstrapTests(unittest.TestCase):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
+
+    def test_core1_named_arguments_and_parameter_defaults(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "named-defaults.schepf"
+            program = directory / "named-defaults"
+            source.write_text("""
+                let mark = function(n: Integer32): Integer32 { printLine(n); return n; };
+                let f = function(a: Integer32, b: Integer32 = mark(10), c: Integer32 ?= mark(20)): Integer32 { return a + b + c; };
+                printLine(f(1));
+                printLine(f(1, c: mark(3)));
+                printLine(f(b: mark(2), a: mark(1)));
+                let g = function(a: Integer32 ?= mark(1), b: Integer32 ?= mark(2), c: Integer32 ?= 0): Integer32 { return a + b + c; };
+                printLine(g(c: mark(3), a: mark(4)));
+                printLine(g());
+                let h = function(x: Integer32 | Null ?= mark(99)): Integer32 { if x == null { return -1; }; return x; };
+                printLine(h(x: null));
+                let Point = record { x: Integer32; y: Integer32; };
+                let sum = function(point: Point = Point { x: 1, y: 2 }): Integer32 { return point.x + point.y; };
+                printLine(sum());
+                printLine(sum(point: Point { x: 10, y: 20 }));
+                let Counter = class {
+                    public let count: Integer32 = 5;
+                    public let add = method(base: Integer32, extra: Integer32 ?= 100): Integer32 { return base + extra + this.count; };
+                };
+                let counter = Counter(count: 7);
+                printLine(counter.count);
+                printLine(counter.add(extra: 1, base: mark(3)));
+                printLine(Counter().count);
+                let Scaleable = interface { let scale: Method<Self> = method(value: Integer32, factor: Integer32 ?= 2): Integer32; };
+                let Scaled = class @ Scaleable {
+                    public let scale = method(value: Integer32, factor: Integer32 = 3): Integer32 { return value * factor; };
+                };
+                let scaled = Scaled();
+                printLine(scaled.scale(5));
+                printLine(scaled.scale(factor: 4, value: 5));
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(
+                self.run_checked(program),
+                b"10\n20\n31\n3\n14\n2\n1\n20\n23\n2\n3\n4\n9\n1\n2\n3\n-1\n3\n30\n7\n3\n11\n5\n15\n20\n",
+            )
+
+            compile_source = directory / "compile-named.schepf"
+            compile_program = directory / "compile-named"
+            compile_source.write_text("""
+                let add = compile function(a: Integer32, b: Integer32 = 10, c: Integer32 ?= 100): Integer32 { return a + b + c; };
+                let r1 = compile add(1);
+                let r2 = compile add(c: 3, a: 1);
+                let r3 = compile add(1, 2);
+                printLine(r1);
+                printLine(r2);
+                printLine(r3);
+            """)
+            self.run_checked(compiler, "-o", compile_program, compile_source)
+            self.assertEqual(self.run_checked(compile_program), b"111\n14\n103\n")
+
+            invalid = (
+                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(1, z: 2));",
+                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(a: 1, a: 2));",
+                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(b: 2, 1, 3));",
+                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(1));",
+                b"let f = function(a: Integer32 ?= 1, b: Integer32): Integer32 { return a; };",
+                b"let f = function(a: Integer32, b: Integer32 ?= a): Integer32 { return b; };",
+                b"let f = function(a: Integer32 ?= b, b: Integer32 ?= a): Integer32 { return a + b; };",
+                b"let S = interface { let scale: Method<Self> = method(value: Integer32, factor: Integer32 ?= 2): Integer32; }; let C = class @ S { public let scale = method(value: Integer32, factor: Integer32): Integer32 { return value; }; };",
+                b"let add = compile function(a: Integer32): Integer32 { return a; }; let r = compile add(z: 1);",
+            )
+            for program_source in invalid:
+                with self.subTest(source=program_source):
+                    result = subprocess.run([compiler], input=program_source, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"error:", result.stderr)
+
+    def test_core1_call_time_default_defects_propagate_from_the_call(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "default-defect.schepf"
+            program = directory / "default-defect"
+            source.write_text("""
+                let select = function(text: String ! ReadError, InvalidUTF8Error ?= inputLine()): String ! ReadError, InvalidUTF8Error { return text; };
+                let omitted = select();
+                assert omitted is String ! InvalidUTF8Error, ReadError handle quit 6;
+                let shown = omitted handle (_: InvalidUTF8Error) quit 10 handle (_: ReadError) quit 11;
+                printLine(shown) handle quit 6;
+                let explicit = select(text: "given");
+                let shownExplicit = explicit handle quit 12;
+                printLine(shownExplicit) handle quit 6;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"hello\n"), b"hello\n\ngiven\n")
+            rejected = subprocess.run([program], input=b"\xff\n", capture_output=True, timeout=30)
+            self.assertEqual((rejected.returncode, rejected.stdout), (10, b""))
 
     def test_core1_named_scope_yields_to_an_enclosing_scope(self):
         with tempfile.TemporaryDirectory() as temp:

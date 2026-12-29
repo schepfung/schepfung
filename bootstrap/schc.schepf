@@ -120,6 +120,7 @@ let TOKEN_USHR = compile 372;
 let TOKEN_INVALID_UTF8_ERROR = compile 373;
 let TYPE_OPEN_REASON = compile 374;
 let TYPE_CLOSE_REASON = compile 375;
+let TOKEN_CALL_DEFAULT = compile 376;
 
 let STANDARD_INPUT = compile 0;
 let STANDARD_OUTPUT = compile 1;
@@ -608,6 +609,7 @@ let punctuation = function(byte: Integer32, next: Integer32): Integer32 {
     if byte == b'!' && next == b'!' { return TOKEN_FALLBACK; };
     if byte == b':' && next == b':' { return TOKEN_QUALIFIER; };
     if byte == b'?' && next == b'?' { return TOKEN_COALESCE; };
+    if byte == b'?' && next == b'=' { return TOKEN_CALL_DEFAULT; };
     if (byte == b'&') && (next == b'&') { return TOKEN_AND; };
     if (byte == b'|') && (next == b'|') { return TOKEN_OR; };
     if (byte == b'<') && (next == b'=') { return TOKEN_LESS_EQUAL; };
@@ -947,7 +949,7 @@ let tokenize = function(source: &GrowBuffer<Integer32>,
                 kind = punctuation(byte, next);
                 if kind == 0 { reject(&source, start, ERROR_LEXER); };
                 offset = offset + 1;
-                if (TOKEN_AND <= kind && kind <= TOKEN_GREATER_EQUAL) || kind == TOKEN_EQUAL || kind == TOKEN_QUALIFIER || kind == TOKEN_COALESCE || kind == TOKEN_FALLBACK {
+                if (TOKEN_AND <= kind && kind <= TOKEN_GREATER_EQUAL) || kind == TOKEN_EQUAL || kind == TOKEN_QUALIFIER || kind == TOKEN_COALESCE || kind == TOKEN_CALL_DEFAULT || kind == TOKEN_FALLBACK {
                     offset = offset + 1;
                 };
             };
@@ -1479,7 +1481,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     if (current(parser, &tokens) !== b')') {
                         while true {
                             hold name: *Integer32 = 0;
-                            if (kind == TOKEN_PRINT || kind == TOKEN_PRINT_LINE || kind == TOKEN_INPUT_LINE) && current(parser, &tokens) == TOKEN_IDENTIFIER
+                            if qualifierMember == 0 && current(parser, &tokens) == TOKEN_IDENTIFIER
                                     && tokens[(*parser).tokenIndex + 1].kind == b':' {
                                 name = advance(parser);
                                 advance(parser);
@@ -1515,7 +1517,16 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                         hold tail: *Integer32 = 0;
                         if current(parser, &tokens) !== b')' {
                             while true {
-                                let argument = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                                hold name: *Integer32 = 0;
+                                if field > 0 && tokens[field].kind == TOKEN_IDENTIFIER && current(parser, &tokens) == TOKEN_IDENTIFIER
+                                        && tokens[(*parser).tokenIndex + 1].kind == b':' {
+                                    name = advance(parser);
+                                    advance(parser);
+                                };
+                                hold argument: *Integer32 = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                                if name > 0 {
+                                    argument = addNode(&source, &mem, parser, &syntax, &tokens, NODE_NAMED_ARGUMENT, name, argument, 0, 0);
+                                };
                                 head = appendNode(&mem, head, tail, argument);
                                 tail = argument;
                                 if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
@@ -1851,12 +1862,24 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     expect(&source, parser, &tokens, b'(');
                     hold params: *Integer32 = 0;
                     hold tail: *Integer32 = 0;
+                    hold seenDefault: *Boolean = false;
                     if current(parser, &tokens) !== b')' {
                         while true {
                             let param = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                             expect(&source, parser, &tokens, b':');
                             let code = expectType(&source, parser, &tokens, false);
-                            let parameter = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PARAMETER, param, code, 0, 0);
+                            hold defaultExpr: *Integer32 = 0;
+                            hold defaultMode: *Integer32 = 0;
+                            if accept(parser, &tokens, b'=') > 0 {
+                                defaultMode = 1;
+                                defaultExpr = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                            } else if accept(parser, &tokens, TOKEN_CALL_DEFAULT) > 0 {
+                                defaultMode = 2;
+                                defaultExpr = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                            };
+                            if defaultMode > 0 { seenDefault = true; }
+                            else if seenDefault { reject(&source, tokens[param].byteOffset, ERROR_TYPE); };
+                            let parameter = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PARAMETER, param, code, defaultExpr, defaultMode);
                             params = appendNode(&mem, params, tail, parameter);
                             tail = parameter;
                             if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
@@ -1924,12 +1947,24 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             expect(&source, parser, &tokens, b'(');
             hold head: *Integer32 = 0;
             hold tail: *Integer32 = 0;
+            hold seenDefault: *Boolean = false;
             if (current(parser, &tokens) !== b')') {
                 while true {
                     let parameter = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     expect(&source, parser, &tokens, b':');
                     let parameterType = expectType(&source, parser, &tokens, true);
-                    let node = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PARAMETER, parameter, parameterType, 0, 0);
+                    hold defaultExpr: *Integer32 = 0;
+                    hold defaultMode: *Integer32 = 0;
+                    if accept(parser, &tokens, b'=') > 0 {
+                        defaultMode = 1;
+                        defaultExpr = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                    } else if accept(parser, &tokens, TOKEN_CALL_DEFAULT) > 0 {
+                        defaultMode = 2;
+                        defaultExpr = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                    };
+                    if defaultMode > 0 { seenDefault = true; }
+                    else if seenDefault { reject(&source, tokens[parameter].byteOffset, ERROR_TYPE); };
+                    let node = addNode(&source, &mem, parser, &syntax, &tokens, NODE_PARAMETER, parameter, parameterType, defaultExpr, defaultMode);
                     head = appendNode(&mem, head, tail, node);
                     tail = node;
                     if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
@@ -4345,6 +4380,128 @@ let leaveEvalNamedScope = function(codegen: &*CodegenState, flows: &GrowBuffer<F
     return 0;
 };
 
+let countParameters = function(mem: &Buffer, parameters: Integer32): Integer32 {
+    hold count: *Integer32 = 0;
+    hold parameter: *Integer32 = parameters;
+    while parameter > 0 {
+        count = count + 1;
+        parameter = mem[parameter + NODE_NEXT];
+    };
+    return count;
+};
+
+let parameterAtIndex = function(mem: &Buffer, parameters: Integer32, index: Integer32): Integer32 {
+    hold parameter: *Integer32 = parameters;
+    hold current: *Integer32 = 0;
+    while parameter > 0 {
+        if current == index { return parameter; };
+        current = current + 1;
+        parameter = mem[parameter + NODE_NEXT];
+    };
+    return 0;
+};
+
+let parameterIndexByName = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
+        tokens: &GrowBuffer<Token>, parameters: Integer32, name: Integer32): Integer32 {
+    hold parameter: *Integer32 = parameters;
+    hold index: *Integer32 = 0;
+    while parameter > 0 {
+        if sameName(&source, &tokens, mem[parameter + NODE_TOKEN], name) { return index; };
+        index = index + 1;
+        parameter = mem[parameter + NODE_NEXT];
+    };
+    return -1;
+};
+
+let convertCallValue = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
+        output: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>, codegen: &*CodegenState,
+        value: EmittedValue, expected: Integer32, token: Integer32): Integer32 {
+    hold converted: *Integer32 = value.registerId;
+    if isLineResult(expected) || isNullable(expected) {
+        converted = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, value, expected, tokens[token].byteOffset).registerId;
+    } else if isNullIOResult(expected) {
+        converted = emitNullIOResult(&source, &mem, &output, codegen, value, expected, tokens[token].byteOffset).registerId;
+    } else if isNumberResult(expected) {
+        converted = emitNumberResult(&source, &mem, &output, &tokens, codegen, value, expected, tokens[token].byteOffset).registerId;
+    } else if isAggregate(expected) || isReadResult(expected) {
+        converted = convertAggregate(&source, &mem, &output, codegen, &tokens, converted, value.typeCode, expected, token);
+    } else {
+        requireType(&source, &mem, &tokens, value, expected, tokens[token].byteOffset);
+    };
+    return converted;
+};
+
+let containsParameterReference = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
+        syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, node: Integer32,
+        root: Integer32, target: Integer32): Boolean {
+    if node < AST_BASE || node > root { return false; };
+    let kind = mem[node];
+    if kind == NODE_ATOM && sameName(&source, &tokens, mem[node + NODE_TOKEN], target) { return true; };
+    hold part: *Integer32 = 0;
+    hold partCount: *Integer32 = 3;
+    if kind == TOKEN_WHILE || kind == NODE_CALL || kind == NODE_BINARY { partCount = 2; };
+    while part < partCount {
+        hold child: *Integer32 = 0;
+        if kind == TOKEN_WHILE || kind == NODE_CALL || kind == NODE_BINARY {
+            child = nodePart(&mem, &syntax, node, part);
+        } else {
+            child = mem[node + NODE_FIRST + part];
+        };
+        while child >= AST_BASE && child <= root {
+            if containsParameterReference(&mem, &source, &syntax, &tokens, child, root, target) { return true; };
+            child = mem[child + NODE_NEXT];
+        };
+        part = part + 1;
+    };
+    return false;
+};
+
+let validateParameterDefaults = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
+        syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, owner: Integer32): Integer32 {
+    hold parameter: *Integer32 = mem[owner + NODE_FIRST];
+    hold seenDefault: *Boolean = false;
+    while parameter > 0 {
+        let name = mem[parameter + NODE_TOKEN];
+        hold prior: *Integer32 = mem[owner + NODE_FIRST];
+        while prior < parameter {
+            if sameName(&source, &tokens, mem[prior + NODE_TOKEN], name) {
+                reject(&source, tokens[name].byteOffset, ERROR_TYPE);
+            };
+            prior = mem[prior + NODE_NEXT];
+        };
+        if mem[parameter + NODE_SECOND] > 0 && (mem[parameter + NODE_THIRD] == 1 || mem[parameter + NODE_THIRD] == 2) {
+            seenDefault = true;
+        } else if seenDefault {
+            reject(&source, tokens[name].byteOffset, ERROR_TYPE);
+        };
+        parameter = mem[parameter + NODE_NEXT];
+    };
+    parameter = mem[owner + NODE_FIRST];
+    while parameter > 0 {
+        let expression = mem[parameter + NODE_SECOND];
+        if expression > 0 {
+            hold sibling: *Integer32 = mem[owner + NODE_FIRST];
+            while sibling > 0 {
+                if containsParameterReference(&mem, &source, &syntax, &tokens, expression, expression, mem[sibling + NODE_TOKEN]) {
+                    reject(&source, tokens[mem[sibling + NODE_TOKEN]].byteOffset, ERROR_TYPE);
+                };
+                sibling = mem[sibling + NODE_NEXT];
+            };
+        };
+        parameter = mem[parameter + NODE_NEXT];
+    };
+    return 0;
+};
+
+let zeroBuffer = function(values: &GrowBuffer<Integer32>, count: Integer32): Integer32 {
+    hold index: *Integer32 = 0;
+    while index < count {
+        append(&values, 0);
+        index = index + 1;
+    };
+    return 0;
+};
+
 let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
         flows: &GrowBuffer<FlowState>, heap: &GrowBuffer<Integer32>, node: Integer32, mode: Integer32,
@@ -4897,27 +5054,164 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let local = evalFind(&source, &tokens, &heap, (*codegen).evalHead, token);
         let routine = findFunction(&mem, &source, codegen, &tokens, token);
         if routine == 0 || local > 0 { rejectUnknownName(&source, tokens[token]); };
-        hold parameter: *Integer32 = mem[routine + NODE_FIRST];
+        let parameterCount = countParameters(&mem, mem[routine + NODE_FIRST]);
+        hold evalArgumentCount: *Integer32 = 0;
+        hold countEvalArgument: *Integer32 = first;
+        while countEvalArgument > 0 {
+            evalArgumentCount = evalArgumentCount + 1;
+            countEvalArgument = mem[countEvalArgument + NODE_NEXT];
+        };
+        let assignedArguments = growBuffer<Integer32>();
+        zeroBuffer(&assignedArguments, parameterCount + 1);
+        let argumentTargets = growBuffer<Integer32>();
+        zeroBuffer(&argumentTargets, evalArgumentCount + 1);
+        hold scanArgument: *Integer32 = first;
+        hold scanIndex: *Integer32 = 0;
+        while scanArgument > 0 {
+            if mem[scanArgument] == NODE_NAMED_ARGUMENT {
+                let target = parameterIndexByName(&mem, &source, &tokens, mem[routine + NODE_FIRST], mem[scanArgument + NODE_TOKEN]);
+                if target < 0 { reject(&source, tokens[mem[scanArgument + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                if assignedArguments[target] > 0 { reject(&source, tokens[mem[scanArgument + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                assignedArguments[target] = scanArgument;
+                argumentTargets[scanIndex] = target;
+            };
+            scanIndex = scanIndex + 1;
+            scanArgument = mem[scanArgument + NODE_NEXT];
+        };
+        hold positionalIndex: *Integer32 = 0;
+        scanArgument = first;
+        scanIndex = 0;
+        while scanArgument > 0 {
+            if mem[scanArgument] !== NODE_NAMED_ARGUMENT {
+                while positionalIndex < parameterCount && assignedArguments[positionalIndex] > 0 { positionalIndex = positionalIndex + 1; };
+                if positionalIndex >= parameterCount { reject(&source, offset, ERROR_TYPE); };
+                assignedArguments[positionalIndex] = scanArgument;
+                argumentTargets[scanIndex] = positionalIndex;
+                positionalIndex = positionalIndex + 1;
+            };
+            scanIndex = scanIndex + 1;
+            scanArgument = mem[scanArgument + NODE_NEXT];
+        };
+        hold checkIndex: *Integer32 = 0;
+        while checkIndex < parameterCount {
+            let checked = parameterAtIndex(&mem, mem[routine + NODE_FIRST], checkIndex);
+            if assignedArguments[checkIndex] == 0 && mem[checked + NODE_SECOND] == 0 { reject(&source, offset, ERROR_TYPE); };
+            checkIndex = checkIndex + 1;
+        };
+        let resultTypes = growBuffer<Integer32>();
+        zeroBuffer(&resultTypes, parameterCount + 1);
+        let resultData = growBuffer<Integer32>();
+        zeroBuffer(&resultData, parameterCount + 1);
+        let resultFilled = growBuffer<Integer32>();
+        zeroBuffer(&resultFilled, parameterCount + 1);
+        hold fixedIndex: *Integer32 = 0;
+        while fixedIndex < parameterCount {
+            let fixedParameter = parameterAtIndex(&mem, mem[routine + NODE_FIRST], fixedIndex);
+            if mem[fixedParameter + NODE_THIRD] == 1 && mem[fixedParameter + NODE_SECOND] > 0 {
+                hold cache: *FlowState = flows[nodeIndex(fixedParameter)];
+                if cache.constantType == 0 {
+                    let savedHead = (*codegen).evalHead;
+                    let savedVisible = (*codegen).visibleDeclaration;
+                    (*codegen).evalHead = 0;
+                    (*codegen).visibleDeclaration = routine;
+                    let fixedValue = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+                        mem[fixedParameter + NODE_SECOND], EVAL_VALUE, depth + 1, mem[fixedParameter + NODE_FIRST]);
+                    (*codegen).evalHead = savedHead;
+                    (*codegen).visibleDeclaration = savedVisible;
+                    if fixedValue.flow !== 0 { return fixedValue; };
+                    let fixedConverted = evalConvert(&mem, &source, &tokens, &heap, fixedValue, mem[fixedParameter + NODE_FIRST], mem[fixedParameter + NODE_TOKEN]);
+                    cache.constantType = fixedConverted.typeCode;
+                    cache.constantData = fixedConverted.data;
+                    flows[nodeIndex(fixedParameter)] = cache;
+                };
+            };
+            fixedIndex = fixedIndex + 1;
+        };
         hold argument: *Integer32 = first;
-        hold arguments: *Integer32 = 0;
-        while parameter > 0 && argument > 0 {
+        hold argumentIndex: *Integer32 = 0;
+        while argument > 0 {
+            let target = argumentTargets[argumentIndex];
+            hold defaultIndex: *Integer32 = 0;
+            while defaultIndex < target {
+                if resultFilled[defaultIndex] == 0 && assignedArguments[defaultIndex] == 0 {
+                    let defaultParameter = parameterAtIndex(&mem, mem[routine + NODE_FIRST], defaultIndex);
+                    if mem[defaultParameter + NODE_THIRD] == 2 && mem[defaultParameter + NODE_SECOND] > 0 {
+                        let code = mem[defaultParameter + NODE_FIRST];
+                        let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+                            mem[defaultParameter + NODE_SECOND], EVAL_VALUE, depth + 1, code);
+                        if value.flow !== 0 { return value; };
+                        let converted = evalConvert(&mem, &source, &tokens, &heap, value, code, mem[defaultParameter + NODE_TOKEN]);
+                        hold data: *Integer32 = converted.data;
+                        hold localCode: *Integer32 = code;
+                        if isBuffer(code) { data = evalBufferCopy(&source, &tokens, &heap, data, mem[defaultParameter + NODE_TOKEN]); };
+                        if isBufferBorrow(code) { localCode = code + BUFFER_BORROW_OFFSET; };
+                        if isGrowBorrow(code) { localCode = GROW_BUFFER_BASE + (code - GROW_BUFFER_BORROW_BASE); };
+                        resultTypes[defaultIndex] = localCode;
+                        resultData[defaultIndex] = data;
+                        resultFilled[defaultIndex] = 1;
+                    };
+                };
+                defaultIndex = defaultIndex + 1;
+            };
+            let parameter = parameterAtIndex(&mem, mem[routine + NODE_FIRST], target);
             let code = mem[parameter + NODE_FIRST];
+            hold expression: *Integer32 = argument;
+            if mem[argument] == NODE_NAMED_ARGUMENT { expression = mem[argument + NODE_FIRST]; };
             let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
-                argument, EVAL_VALUE, depth + 1, code);
+                expression, EVAL_VALUE, depth + 1, code);
             if value.flow !== 0 { return value; };
-            let argumentToken = mem[argument + NODE_TOKEN];
-            let converted = evalConvert(&mem, &source, &tokens, &heap, value, code, argumentToken);
+            let converted = evalConvert(&mem, &source, &tokens, &heap, value, code, mem[expression + NODE_TOKEN]);
             hold data: *Integer32 = converted.data;
             hold localCode: *Integer32 = code;
-            if isBuffer(code) { data = evalBufferCopy(&source, &tokens, &heap, data, argumentToken); };
+            if isBuffer(code) { data = evalBufferCopy(&source, &tokens, &heap, data, mem[expression + NODE_TOKEN]); };
             if isBufferBorrow(code) { localCode = code + BUFFER_BORROW_OFFSET; };
             if isGrowBorrow(code) { localCode = GROW_BUFFER_BASE + (code - GROW_BUFFER_BORROW_BASE); };
-            arguments = evalBind(&source, &tokens, &heap, arguments, mem[parameter + NODE_TOKEN],
-                evaluated(localCode, data), EVAL_IMMUTABLE);
-            parameter = mem[parameter + NODE_NEXT];
+            resultTypes[target] = localCode;
+            resultData[target] = data;
+            resultFilled[target] = 1;
             argument = mem[argument + NODE_NEXT];
+            argumentIndex = argumentIndex + 1;
         };
-        if parameter > 0 || argument > 0 { reject(&source, offset, ERROR_TYPE); };
+        hold trailingIndex: *Integer32 = 0;
+        while trailingIndex < parameterCount {
+            if resultFilled[trailingIndex] == 0 && assignedArguments[trailingIndex] == 0 {
+                let defaultParameter = parameterAtIndex(&mem, mem[routine + NODE_FIRST], trailingIndex);
+                let code = mem[defaultParameter + NODE_FIRST];
+                if mem[defaultParameter + NODE_THIRD] == 2 && mem[defaultParameter + NODE_SECOND] > 0 {
+                    let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+                        mem[defaultParameter + NODE_SECOND], EVAL_VALUE, depth + 1, code);
+                    if value.flow !== 0 { return value; };
+                    let converted = evalConvert(&mem, &source, &tokens, &heap, value, code, mem[defaultParameter + NODE_TOKEN]);
+                    hold data: *Integer32 = converted.data;
+                    hold localCode: *Integer32 = code;
+                    if isBuffer(code) { data = evalBufferCopy(&source, &tokens, &heap, data, mem[defaultParameter + NODE_TOKEN]); };
+                    if isBufferBorrow(code) { localCode = code + BUFFER_BORROW_OFFSET; };
+                    if isGrowBorrow(code) { localCode = GROW_BUFFER_BASE + (code - GROW_BUFFER_BORROW_BASE); };
+                    resultTypes[trailingIndex] = localCode;
+                    resultData[trailingIndex] = data;
+                    resultFilled[trailingIndex] = 1;
+                } else if mem[defaultParameter + NODE_THIRD] == 1 {
+                    let cache = flows[nodeIndex(defaultParameter)];
+                    hold data: *Integer32 = cache.constantData;
+                    hold localCode: *Integer32 = code;
+                    if isBuffer(code) { data = evalBufferCopy(&source, &tokens, &heap, data, mem[defaultParameter + NODE_TOKEN]); };
+                    if isBufferBorrow(code) { localCode = code + BUFFER_BORROW_OFFSET; };
+                    if isGrowBorrow(code) { localCode = GROW_BUFFER_BASE + (code - GROW_BUFFER_BORROW_BASE); };
+                    resultTypes[trailingIndex] = localCode;
+                    resultData[trailingIndex] = data;
+                    resultFilled[trailingIndex] = 1;
+                };
+            };
+            trailingIndex = trailingIndex + 1;
+        };
+        hold arguments: *Integer32 = 0;
+        hold bindIndex: *Integer32 = 0;
+        while bindIndex < parameterCount {
+            let parameter = parameterAtIndex(&mem, mem[routine + NODE_FIRST], bindIndex);
+            arguments = evalBind(&source, &tokens, &heap, arguments, mem[parameter + NODE_TOKEN],
+                evaluated(resultTypes[bindIndex], resultData[bindIndex]), EVAL_IMMUTABLE);
+            bindIndex = bindIndex + 1;
+        };
         let before = (*codegen).evalHead;
         let visible = (*codegen).visibleDeclaration;
         let runtimeConstants = (*codegen).evalRuntimeConstants;
@@ -6840,51 +7134,216 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if functionNode == 0 {
                     let classNode = findRecord(&mem, &source, codegen, &tokens, token, (*codegen).visibleDeclaration + 1);
                     if classNode == 0 || mem[classNode] !== TOKEN_CLASS { rejectUnknownName(&source, tokens[token]); };
-                    if first !== 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
-                    let id = startInstruction(&mem, &output, codegen);
+                    if first == 0 {
+                        let id = startInstruction(&mem, &output, codegen);
+                        appendBytes(&output, b"call ");
+                        emitValueType(&mem, &output, codegen, classNode);
+                        appendBytes(&output, b"@c");
+                        emitNumber(&output, classNode);
+                        appendBytes(&output, b"()\n");
+                        return emitted(classNode, id);
+                    };
+                    let fieldCount = countParameters(&mem, mem[classNode + NODE_FIRST]);
+                    hold constructorArgumentCount: *Integer32 = 0;
+                    hold countConstructorArgument: *Integer32 = first;
+                    while countConstructorArgument > 0 {
+                        constructorArgumentCount = constructorArgumentCount + 1;
+                        countConstructorArgument = mem[countConstructorArgument + NODE_NEXT];
+                    };
+                    let assignedFields = growBuffer<Integer32>();
+                    zeroBuffer(&assignedFields, fieldCount + 1);
+                    let fieldTargets = growBuffer<Integer32>();
+                    zeroBuffer(&fieldTargets, constructorArgumentCount + 1);
+                    hold scanFieldArgument: *Integer32 = first;
+                    hold scanFieldIndex: *Integer32 = 0;
+                    while scanFieldArgument > 0 {
+                        if mem[scanFieldArgument] == NODE_NAMED_ARGUMENT {
+                            let target = parameterIndexByName(&mem, &source, &tokens, mem[classNode + NODE_FIRST], mem[scanFieldArgument + NODE_TOKEN]);
+                            if target < 0 { reject(&source, tokens[mem[scanFieldArgument + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                            if assignedFields[target] > 0 { reject(&source, tokens[mem[scanFieldArgument + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                            assignedFields[target] = scanFieldArgument;
+                            fieldTargets[scanFieldIndex] = target;
+                        };
+                        scanFieldIndex = scanFieldIndex + 1;
+                        scanFieldArgument = mem[scanFieldArgument + NODE_NEXT];
+                    };
+                    hold positionalFieldIndex: *Integer32 = 0;
+                    scanFieldArgument = first;
+                    scanFieldIndex = 0;
+                    while scanFieldArgument > 0 {
+                        if mem[scanFieldArgument] !== NODE_NAMED_ARGUMENT {
+                            while positionalFieldIndex < fieldCount && assignedFields[positionalFieldIndex] > 0 { positionalFieldIndex = positionalFieldIndex + 1; };
+                            if positionalFieldIndex >= fieldCount { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+                            assignedFields[positionalFieldIndex] = scanFieldArgument;
+                            fieldTargets[scanFieldIndex] = positionalFieldIndex;
+                            positionalFieldIndex = positionalFieldIndex + 1;
+                        };
+                        scanFieldIndex = scanFieldIndex + 1;
+                        scanFieldArgument = mem[scanFieldArgument + NODE_NEXT];
+                    };
+                    let fieldRegisters = growBuffer<Integer32>();
+                    zeroBuffer(&fieldRegisters, fieldCount + 1);
+                    let fieldFilled = growBuffer<Integer32>();
+                    zeroBuffer(&fieldFilled, fieldCount + 1);
+                    hold evaluateField: *Integer32 = first;
+                    hold evaluateFieldIndex: *Integer32 = 0;
+                    while evaluateField > 0 {
+                        let target = fieldTargets[evaluateFieldIndex];
+                        hold earlierField: *Integer32 = 0;
+                        while earlierField < target {
+                            if fieldFilled[earlierField] == 0 && assignedFields[earlierField] == 0 {
+                                let earlier = parameterAtIndex(&mem, mem[classNode + NODE_FIRST], earlierField);
+                                let earlierCode = mem[earlier + NODE_FIRST];
+                                if mem[earlier + NODE_THIRD] == 0 { reject(&source, tokens[mem[earlier + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                                let earlierResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[earlier + NODE_THIRD], EMIT_VALUE, depth + 1, earlierCode);
+                                if earlierResult.typeCode == TYPE_NO_FLOW { return earlierResult; };
+                                fieldRegisters[earlierField] = convertCallValue(&source, &mem, &output, &tokens, codegen, earlierResult, earlierCode, mem[earlier + NODE_TOKEN]);
+                                fieldFilled[earlierField] = 1;
+                            };
+                            earlierField = earlierField + 1;
+                        };
+                        let fieldNode = parameterAtIndex(&mem, mem[classNode + NODE_FIRST], target);
+                        let fieldCode = mem[fieldNode + NODE_FIRST];
+                        hold fieldExpression: *Integer32 = evaluateField;
+                        if mem[evaluateField] == NODE_NAMED_ARGUMENT { fieldExpression = mem[evaluateField + NODE_FIRST]; };
+                        let fieldResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, fieldExpression, EMIT_VALUE, depth + 1, fieldCode);
+                        if fieldResult.typeCode == TYPE_NO_FLOW { return fieldResult; };
+                        fieldRegisters[target] = convertCallValue(&source, &mem, &output, &tokens, codegen, fieldResult, fieldCode, mem[fieldExpression + NODE_TOKEN]);
+                        fieldFilled[target] = 1;
+                        evaluateField = mem[evaluateField + NODE_NEXT];
+                        evaluateFieldIndex = evaluateFieldIndex + 1;
+                    };
+                    hold remainingField: *Integer32 = 0;
+                    while remainingField < fieldCount {
+                        if fieldFilled[remainingField] == 0 {
+                            let remaining = parameterAtIndex(&mem, mem[classNode + NODE_FIRST], remainingField);
+                            let remainingCode = mem[remaining + NODE_FIRST];
+                            if mem[remaining + NODE_THIRD] == 0 { reject(&source, tokens[mem[remaining + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                            let remainingResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[remaining + NODE_THIRD], EMIT_VALUE, depth + 1, remainingCode);
+                            if remainingResult.typeCode == TYPE_NO_FLOW { return remainingResult; };
+                            fieldRegisters[remainingField] = convertCallValue(&source, &mem, &output, &tokens, codegen, remainingResult, remainingCode, mem[remaining + NODE_TOKEN]);
+                            fieldFilled[remainingField] = 1;
+                        };
+                        remainingField = remainingField + 1;
+                    };
+                    let constructorId = startInstruction(&mem, &output, codegen);
                     appendBytes(&output, b"call ");
                     emitValueType(&mem, &output, codegen, classNode);
                     appendBytes(&output, b"@c");
                     emitNumber(&output, classNode);
-                    appendBytes(&output, b"()\n");
-                    return emitted(classNode, id);
+                    appendBytes(&output, b"a(");
+                    hold callField: *Integer32 = 0;
+                    while callField < fieldCount {
+                        if callField > 0 { appendBytes(&output, b", "); };
+                        let calledField = parameterAtIndex(&mem, mem[classNode + NODE_FIRST], callField);
+                        emitValueType(&mem, &output, codegen, mem[calledField + NODE_FIRST]);
+                        emitRegister(&output, fieldRegisters[callField]);
+                        callField = callField + 1;
+                    };
+                    appendBytes(&output, b")\n");
+                    return emitted(classNode, constructorId);
                 };
             };
             if mem[functionNode] == NODE_COMPILE_FUNCTION { reject(&source, tokens[token].byteOffset, ERROR_COMPILE_CALL); };
-            hold remainingParameters: *Integer32 = mem[functionNode + NODE_FIRST];
-            hold remainingArguments: *Integer32 = first;
-            while remainingArguments > 0 && remainingParameters > 0 {
-                remainingArguments = mem[remainingArguments + NODE_NEXT];
-                remainingParameters = mem[remainingParameters + NODE_NEXT];
+            let parameterCount = countParameters(&mem, mem[functionNode + NODE_FIRST]);
+            hold argumentCount: *Integer32 = 0;
+            hold countArgument: *Integer32 = first;
+            while countArgument > 0 {
+                argumentCount = argumentCount + 1;
+                countArgument = mem[countArgument + NODE_NEXT];
             };
-            if remainingArguments > 0 || remainingParameters > 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
-            hold parameter: *Integer32 = mem[functionNode + NODE_FIRST];
-            hold argument: *Integer32 = first;
+            let assignedArguments = growBuffer<Integer32>();
+            zeroBuffer(&assignedArguments, parameterCount + 1);
+            let argumentTargets = growBuffer<Integer32>();
+            zeroBuffer(&argumentTargets, argumentCount + 1);
+            hold scanArgument: *Integer32 = first;
+            hold scanIndex: *Integer32 = 0;
+            while scanArgument > 0 {
+                if mem[scanArgument] == NODE_NAMED_ARGUMENT {
+                    let target = parameterIndexByName(&mem, &source, &tokens, mem[functionNode + NODE_FIRST], mem[scanArgument + NODE_TOKEN]);
+                    if target < 0 { reject(&source, tokens[mem[scanArgument + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                    if assignedArguments[target] > 0 { reject(&source, tokens[mem[scanArgument + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                    assignedArguments[target] = scanArgument;
+                    argumentTargets[scanIndex] = target;
+                };
+                scanIndex = scanIndex + 1;
+                scanArgument = mem[scanArgument + NODE_NEXT];
+            };
+            hold positionalIndex: *Integer32 = 0;
+            scanArgument = first;
+            scanIndex = 0;
+            while scanArgument > 0 {
+                if mem[scanArgument] !== NODE_NAMED_ARGUMENT {
+                    while positionalIndex < parameterCount && assignedArguments[positionalIndex] > 0 { positionalIndex = positionalIndex + 1; };
+                    if positionalIndex >= parameterCount { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+                    assignedArguments[positionalIndex] = scanArgument;
+                    argumentTargets[scanIndex] = positionalIndex;
+                    positionalIndex = positionalIndex + 1;
+                };
+                scanIndex = scanIndex + 1;
+                scanArgument = mem[scanArgument + NODE_NEXT];
+            };
+            hold checkIndex: *Integer32 = 0;
+            while checkIndex < parameterCount {
+                let checked = parameterAtIndex(&mem, mem[functionNode + NODE_FIRST], checkIndex);
+                if assignedArguments[checkIndex] == 0 && mem[checked + NODE_SECOND] == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+                checkIndex = checkIndex + 1;
+            };
+            let resultRegisters = growBuffer<Integer32>();
+            zeroBuffer(&resultRegisters, parameterCount + 1);
+            let resultFilled = growBuffer<Integer32>();
+            zeroBuffer(&resultFilled, parameterCount + 1);
             hold savedStack: *Integer32 = 0;
             let enclosingCall = (*codegen).callOwner;
             hold savedOwners: *Integer32 = 0;
-            let arguments = growBuffer<EmittedValue>();
-            if owner > 0 { append(&arguments, receiver); };
-            while argument > 0 && parameter > 0 {
+            hold argument: *Integer32 = first;
+            hold argumentIndex: *Integer32 = 0;
+            while argument > 0 {
+                let target = argumentTargets[argumentIndex];
+                hold defaultIndex: *Integer32 = 0;
+                while defaultIndex < target {
+                    if resultFilled[defaultIndex] == 0 && assignedArguments[defaultIndex] == 0 {
+                        let defaultParameter = parameterAtIndex(&mem, mem[functionNode + NODE_FIRST], defaultIndex);
+                        if mem[defaultParameter + NODE_THIRD] == 2 && mem[defaultParameter + NODE_SECOND] > 0 {
+                            let defaultCode = mem[defaultParameter + NODE_FIRST];
+                            let defaultResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[defaultParameter + NODE_SECOND], EMIT_VALUE, depth + 1, defaultCode);
+                            if defaultResult.typeCode == TYPE_NO_FLOW { (*codegen).callOwner = enclosingCall; return defaultResult; };
+                            hold defaultValue: *Integer32 = convertCallValue(&source, &mem, &output, &tokens, codegen, defaultResult, defaultCode, mem[defaultParameter + NODE_TOKEN]);
+                            if isGrow(defaultCode) {
+                                if savedOwners == 0 { savedOwners = emitGrowMark(&mem, &output, codegen); };
+                                let snapshot = startInstruction(&mem, &output, codegen);
+                                appendBytes(&output, b"call ptr @sch.grow.copy(ptr ");
+                                emitRegister(&output, defaultValue);
+                                appendBytes(&output, b")\n");
+                                defaultValue = snapshot;
+                            } else if isBuffer(defaultCode) {
+                                if savedStack == 0 {
+                                    savedStack = startInstruction(&mem, &output, codegen);
+                                    appendBytes(&output, b"call ptr @llvm.stacksave.p0()\n");
+                                    hold call: *FlowState = flows[nodeIndex(node)];
+                                    call.argumentStack = savedStack;
+                                    call.enclosingCall = enclosingCall;
+                                    flows[nodeIndex(node)] = call;
+                                    (*codegen).callOwner = node;
+                                };
+                                defaultValue = copyBufferArgument(&mem, &output, codegen, defaultValue, defaultCode);
+                            };
+                            resultRegisters[defaultIndex] = defaultValue;
+                            resultFilled[defaultIndex] = 1;
+                        };
+                    };
+                    defaultIndex = defaultIndex + 1;
+                };
+                let parameter = parameterAtIndex(&mem, mem[functionNode + NODE_FIRST], target);
                 let code = mem[parameter + NODE_FIRST];
-                let result = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, argument, EMIT_VALUE, depth + 1, code);
+                hold expression: *Integer32 = argument;
+                if mem[argument] == NODE_NAMED_ARGUMENT { expression = mem[argument + NODE_FIRST]; };
+                let result = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, expression, EMIT_VALUE, depth + 1, code);
                 if result.typeCode == TYPE_NO_FLOW {
                     (*codegen).callOwner = enclosingCall;
                     return result;
                 };
-                hold value: *Integer32 = result.registerId;
-                if isLineResult(code) || isNullable(code) {
-                    value = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset).registerId;
-                } else if isNullIOResult(code) {
-                    value = emitNullIOResult(&source, &mem, &output, codegen, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset).registerId;
-                } else if isNumberResult(code) {
-                    value = emitNumberResult(&source, &mem, &output, &tokens, codegen, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset).registerId;
-                } else if isAggregate(code) || isReadResult(code) {
-                    value = convertAggregate(&source, &mem, &output, codegen, &tokens, value,
-                        result.typeCode, code, mem[argument + NODE_TOKEN]);
-                } else {
-                    requireType(&source, &mem, &tokens, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset);
-                };
+                hold value: *Integer32 = convertCallValue(&source, &mem, &output, &tokens, codegen, result, code, mem[expression + NODE_TOKEN]);
                 if isGrow(code) {
                     if savedOwners == 0 { savedOwners = emitGrowMark(&mem, &output, codegen); };
                     let snapshot = startInstruction(&mem, &output, codegen);
@@ -6904,9 +7363,82 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     };
                     value = copyBufferArgument(&mem, &output, codegen, value, code);
                 };
-                append(&arguments, emitted(code, value));
+                resultRegisters[target] = value;
+                resultFilled[target] = 1;
                 argument = mem[argument + NODE_NEXT];
-                parameter = mem[parameter + NODE_NEXT];
+                argumentIndex = argumentIndex + 1;
+            };
+            hold trailingIndex: *Integer32 = 0;
+            while trailingIndex < parameterCount {
+                if resultFilled[trailingIndex] == 0 && assignedArguments[trailingIndex] == 0 {
+                    let defaultParameter = parameterAtIndex(&mem, mem[functionNode + NODE_FIRST], trailingIndex);
+                    if mem[defaultParameter + NODE_THIRD] == 2 && mem[defaultParameter + NODE_SECOND] > 0 {
+                        let defaultCode = mem[defaultParameter + NODE_FIRST];
+                        let defaultResult = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[defaultParameter + NODE_SECOND], EMIT_VALUE, depth + 1, defaultCode);
+                        if defaultResult.typeCode == TYPE_NO_FLOW { (*codegen).callOwner = enclosingCall; return defaultResult; };
+                        hold defaultValue: *Integer32 = convertCallValue(&source, &mem, &output, &tokens, codegen, defaultResult, defaultCode, mem[defaultParameter + NODE_TOKEN]);
+                        if isGrow(defaultCode) {
+                            if savedOwners == 0 { savedOwners = emitGrowMark(&mem, &output, codegen); };
+                            let snapshot = startInstruction(&mem, &output, codegen);
+                            appendBytes(&output, b"call ptr @sch.grow.copy(ptr ");
+                            emitRegister(&output, defaultValue);
+                            appendBytes(&output, b")\n");
+                            defaultValue = snapshot;
+                        } else if isBuffer(defaultCode) {
+                            if savedStack == 0 {
+                                savedStack = startInstruction(&mem, &output, codegen);
+                                appendBytes(&output, b"call ptr @llvm.stacksave.p0()\n");
+                                hold call: *FlowState = flows[nodeIndex(node)];
+                                call.argumentStack = savedStack;
+                                call.enclosingCall = enclosingCall;
+                                flows[nodeIndex(node)] = call;
+                                (*codegen).callOwner = node;
+                            };
+                            defaultValue = copyBufferArgument(&mem, &output, codegen, defaultValue, defaultCode);
+                        };
+                        resultRegisters[trailingIndex] = defaultValue;
+                        resultFilled[trailingIndex] = 1;
+                    };
+                };
+                trailingIndex = trailingIndex + 1;
+            };
+            let arguments = growBuffer<EmittedValue>();
+            if owner > 0 { append(&arguments, receiver); };
+            hold assembleIndex: *Integer32 = 0;
+            while assembleIndex < parameterCount {
+                let parameter = parameterAtIndex(&mem, mem[functionNode + NODE_FIRST], assembleIndex);
+                let code = mem[parameter + NODE_FIRST];
+                hold value: *Integer32 = resultRegisters[assembleIndex];
+                if resultFilled[assembleIndex] == 0 {
+                    let loaded = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"load ");
+                    emitValueType(&mem, &output, codegen, code);
+                    appendBytes(&output, b", ptr @sch.default.");
+                    emitNumber(&output, parameter);
+                    appendBytes(&output, b"\n");
+                    value = loaded;
+                    if isGrow(code) {
+                        if savedOwners == 0 { savedOwners = emitGrowMark(&mem, &output, codegen); };
+                        let snapshot = startInstruction(&mem, &output, codegen);
+                        appendBytes(&output, b"call ptr @sch.grow.copy(ptr ");
+                        emitRegister(&output, value);
+                        appendBytes(&output, b")\n");
+                        value = snapshot;
+                    } else if isBuffer(code) {
+                        if savedStack == 0 {
+                            savedStack = startInstruction(&mem, &output, codegen);
+                            appendBytes(&output, b"call ptr @llvm.stacksave.p0()\n");
+                            hold call: *FlowState = flows[nodeIndex(node)];
+                            call.argumentStack = savedStack;
+                            call.enclosingCall = enclosingCall;
+                            flows[nodeIndex(node)] = call;
+                            (*codegen).callOwner = node;
+                        };
+                        value = copyBufferArgument(&mem, &output, codegen, value, code);
+                    };
+                };
+                append(&arguments, emitted(code, value));
+                assembleIndex = assembleIndex + 1;
             };
             let id = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"call ");
@@ -7392,6 +7924,38 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         if mode == EMIT_TOP_LEVEL { (*codegen).visibleDeclaration = node; };
         if kind == TOKEN_FUNCTION || kind == NODE_COMPILE_FUNCTION || kind == TOKEN_RECORD
                 || kind == TOKEN_CLASS || kind == TOKEN_INTERFACE || kind == NODE_UNION_DECLARATION {
+            if kind == TOKEN_FUNCTION || kind == TOKEN_CLASS || kind == TOKEN_INTERFACE {
+                hold pending: *Integer32 = 0;
+                hold nextMethod: *Integer32 = 0;
+                hold useNodeItself: *Boolean = kind == TOKEN_FUNCTION;
+                if kind == TOKEN_CLASS || kind == TOKEN_INTERFACE { nextMethod = mem[node + NODE_THIRD]; };
+                while useNodeItself || nextMethod > 0 {
+                    if useNodeItself {
+                        pending = node;
+                        useNodeItself = false;
+                    } else {
+                        pending = nextMethod;
+                        nextMethod = mem[nextMethod + NODE_NEXT];
+                    };
+                    hold defaultParameter: *Integer32 = mem[pending + NODE_FIRST];
+                    while defaultParameter > 0 {
+                        if mem[defaultParameter + NODE_THIRD] == 1 && mem[defaultParameter + NODE_SECOND] > 0 {
+                            let defaultCode = mem[defaultParameter + NODE_FIRST];
+                            let rawDefault = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                                mem[defaultParameter + NODE_SECOND], EMIT_VALUE, depth + 1, defaultCode);
+                            if rawDefault.typeCode == TYPE_NO_FLOW { return rawDefault; };
+                            let stored = convertCallValue(&source, &mem, &output, &tokens, codegen, rawDefault, defaultCode, mem[defaultParameter + NODE_TOKEN]);
+                            appendBytes(&output, b"  store ");
+                            emitValueType(&mem, &output, codegen, defaultCode);
+                            emitRegister(&output, stored);
+                            appendBytes(&output, b", ptr @sch.default.");
+                            emitNumber(&output, defaultParameter);
+                            appendBytes(&output, b"\n");
+                        };
+                        defaultParameter = mem[defaultParameter + NODE_NEXT];
+                    };
+                };
+            };
             node = mem[node + NODE_NEXT];
             continue;
         };
@@ -8253,6 +8817,7 @@ let validateMethods = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         if findMethod(&mem, &source, &tokens, owner, name) !== methodNode {
             reject(&source, tokens[name].byteOffset, ERROR_TYPE);
         };
+        validateParameterDefaults(&mem, &source, &syntax, &tokens, methodNode);
         methodNode = mem[methodNode + NODE_NEXT];
     };
     if contract == 0 { return 0; };
@@ -8274,7 +8839,9 @@ let validateMethods = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold actual: *Integer32 = mem[implementation + NODE_FIRST];
             while expected > 0 && actual > 0 {
                 if mem[expected + NODE_FIRST] !== mem[actual + NODE_FIRST]
-                        || !sameName(&source, &tokens, mem[expected + NODE_TOKEN], mem[actual + NODE_TOKEN]) {
+                        || !sameName(&source, &tokens, mem[expected + NODE_TOKEN], mem[actual + NODE_TOKEN])
+                        || ((mem[expected + NODE_SECOND] > 0) && mem[actual + NODE_SECOND] == 0)
+                        || ((mem[actual + NODE_SECOND] > 0) && mem[expected + NODE_SECOND] == 0) {
                     reject(&source, tokens[mem[actual + NODE_TOKEN]].byteOffset, ERROR_TYPE);
                 };
                 expected = mem[expected + NODE_NEXT];
@@ -8320,6 +8887,73 @@ let emitConstructor = function(mem: &Buffer, source: &GrowBuffer<Integer32>, out
     emitDeferredAllocations(&mem, &output, codegen, &flows);
     appendBytes(&output, b"}\n");
     (*codegen).memberOwner = 0;
+    return 0;
+};
+
+let emitConstructorArguments = function(mem: &Buffer, source: &GrowBuffer<Integer32>, output: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
+        flows: &GrowBuffer<FlowState>, assignments: &GrowBuffer<Integer32>, evalHeap: &GrowBuffer<Integer32>,
+        node: Integer32, base: Integer32): Integer32 {
+    (*codegen).visibleDeclaration = node;
+    (*codegen).returnType = node;
+    (*codegen).memberOwner = node;
+    appendBytes(&output, b"define internal ");
+    emitValueType(&mem, &output, codegen, node);
+    appendBytes(&output, b"@c");
+    emitNumber(&output, node);
+    appendBytes(&output, b"a(");
+    hold fieldIndex: *Integer32 = 0;
+    hold signatureField: *Integer32 = mem[node + NODE_FIRST];
+    while signatureField > 0 {
+        if fieldIndex > 0 { appendBytes(&output, b", "); };
+        emitValueType(&mem, &output, codegen, mem[signatureField + NODE_FIRST]);
+        appendBytes(&output, b"%a");
+        emitNumber(&output, fieldIndex);
+        fieldIndex = fieldIndex + 1;
+        signatureField = mem[signatureField + NODE_NEXT];
+    };
+    appendBytes(&output, b") {\n");
+    emitEntry(&mem, &source, &output, codegen, &syntax, &tokens, &flows, base, node + NODE_SIZE, false, node);
+    hold buildField: *Integer32 = mem[node + NODE_FIRST];
+    hold buildIndex: *Integer32 = 0;
+    hold result: *Integer32 = 0;
+    while buildField > 0 {
+        let code = mem[buildField + NODE_FIRST];
+        let value = startInstruction(&mem, &output, codegen);
+        appendBytes(&output, b"freeze ");
+        emitValueType(&mem, &output, codegen, code);
+        appendBytes(&output, b"%a");
+        emitNumber(&output, buildIndex);
+        appendBytes(&output, b"\n");
+        result = insertCell(&mem, &output, codegen, node, result, value, mem[buildField + NODE_SECOND]);
+        buildIndex = buildIndex + 1;
+        buildField = mem[buildField + NODE_NEXT];
+    };
+    emitGrowRelease(&mem, &output, codegen, (*codegen).functionMark);
+    appendBytes(&output, b"  ret ");
+    emitValueType(&mem, &output, codegen, node);
+    if result > 0 { emitRegister(&output, result); }
+    else { appendBytes(&output, b"zeroinitializer"); };
+    emitByte(&output, b'\n');
+    emitDeferredAllocations(&mem, &output, codegen, &flows);
+    appendBytes(&output, b"}\n");
+    (*codegen).memberOwner = 0;
+    return 0;
+};
+
+let emitDefaultGlobals = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, owner: Integer32): Integer32 {
+    hold parameter: *Integer32 = mem[owner + NODE_FIRST];
+    while parameter > 0 {
+        if mem[parameter + NODE_THIRD] == 1 && mem[parameter + NODE_SECOND] > 0 {
+            appendBytes(&output, b"@sch.default.");
+            emitNumber(&output, parameter);
+            appendBytes(&output, b" = internal global ");
+            emitValueType(&mem, &output, codegen, mem[parameter + NODE_FIRST]);
+            appendBytes(&output, b"zeroinitializer\n");
+        };
+        parameter = mem[parameter + NODE_NEXT];
+    };
     return 0;
 };
 
@@ -8393,6 +9027,11 @@ let emitProgram = function(mem: &Buffer,
                 reject(&source, tokens[name].byteOffset, ERROR_TYPE);
             };
             validateMethods(&mem, &source, &tokens, &syntax, node, 0);
+            hold defaultInterfaceMethod: *Integer32 = mem[node + NODE_THIRD];
+            while defaultInterfaceMethod > 0 {
+                emitDefaultGlobals(&mem, &output, codegen, defaultInterfaceMethod);
+                defaultInterfaceMethod = mem[defaultInterfaceMethod + NODE_NEXT];
+            };
         };
         if mem[node] == TOKEN_RECORD || mem[node] == TOKEN_CLASS {
             let name = mem[node + NODE_TOKEN];
@@ -8415,7 +9054,13 @@ let emitProgram = function(mem: &Buffer,
                 syntax[nodeIndex(node)] = ClassNode { interfaceName: contract };
             };
             validateMethods(&mem, &source, &tokens, &syntax, node, contract);
+            hold defaultClassMethod: *Integer32 = mem[node + NODE_THIRD];
+            while defaultClassMethod > 0 {
+                emitDefaultGlobals(&mem, &output, codegen, defaultClassMethod);
+                defaultClassMethod = mem[defaultClassMethod + NODE_NEXT];
+            };
             emitConstructor(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, node, base);
+            emitConstructorArguments(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, node, base);
             hold methodNode: *Integer32 = mem[node + NODE_THIRD];
             while methodNode > 0 {
                 emitFunction(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
@@ -8458,6 +9103,8 @@ let emitProgram = function(mem: &Buffer,
         };
         if mem[node] == TOKEN_FUNCTION || mem[node] == NODE_COMPILE_FUNCTION {
             resolveFunctionTypes(&mem, &source, codegen, &tokens, node);
+            validateParameterDefaults(&mem, &source, &syntax, &tokens, node);
+            if mem[node] == TOKEN_FUNCTION { emitDefaultGlobals(&mem, &output, codegen, node); };
         };
         if mem[node] == TOKEN_LET {
             let initializer = mem[node + NODE_SECOND];
