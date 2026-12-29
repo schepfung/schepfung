@@ -23060,3 +23060,31 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 검증하고 원격 `main`에 반영했다.
 
 </details>
+
+<a id="turn-open-result-stream-diagnostic"></a>
+
+<details>
+<summary>파일 열기 결과와 출력 스트림의 타입 오류 위치</summary>
+
+**사용자 발화 요지** · `let file = File::openWrite("a.txt");`가
+먼저 거부되는 문제를 지적했다. `printLine("Hello", file) !! quit 1;`의
+스트림 사용 위치에서 타입 불일치를 보고해야 한다.
+
+**최종 응답 요지** · 열기 결과를 불변 변수에 담고 출력 호출이
+`OpenError` 가능 결과를 `Writable`로 받으려는 위치에서 진단한다.
+
+</details>
+
+<a id="turn-stream-use-diagnostics"></a>
+
+<details>
+<summary>Core 1 예약 회차와 줄·바이트 입출력의 스트림 타입 진단</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약과
+[파일 열기 결과의 오류 위치 수정](#turn-open-result-stream-diagnostic).
+
+**최종 응답 요지** · `inputLine`, `readByte`, `writeByte`가 결점
+가능 열기 결과나 맞지 않는 권한의 파일을 받으면 사용 위치에 기대 타입과
+실제 타입을 표시하도록 구현하고 원격 `main`에 반영했다.
+
+</details>

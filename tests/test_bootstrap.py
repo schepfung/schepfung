@@ -403,6 +403,60 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_open_result_is_rejected_at_stream_use(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "open-result.schepf"
+            program = directory / "open-result"
+            output = directory / "a.txt"
+            opening = 'let file = File::openWrite("a.txt")'
+            for stream, column in (("file", 20), ("stream: file", 28)):
+                with self.subTest(stream=stream):
+                    result = subprocess.run(
+                        [compiler], input=f'{opening};\nprintLine("Hello", {stream}) !! quit 1;'.encode(),
+                        capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(
+                        f"2:{column}: error: type mismatch or invalid operation: "
+                        "expected Writable, got File (write-only) ! OpenError".encode(),
+                        result.stderr,
+                    )
+
+            for initializer, use, diagnostic in (
+                ('File::open("a.txt")', "inputLine(stream: file)",
+                 b"expected Readable, got File (read-only) ! OpenError"),
+                ('File::open("a.txt")', "file.readByte()",
+                 b"expected Readable, got File (read-only) ! OpenError"),
+                ('File::openWrite("a.txt")', "file.writeByte(65u8)",
+                 b"expected Writable, got File (write-only) ! OpenError"),
+                ('File::openWrite("a.txt") !! quit 1', "file.readByte()",
+                 b"expected Readable, got File (write-only)"),
+            ):
+                with self.subTest(use=use, initializer=initializer):
+                    result = subprocess.run(
+                        [compiler], input=f"let file = {initializer};\n{use} !! quit 1;".encode(),
+                        capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertTrue(result.stderr.startswith(b"2:"), result.stderr)
+                    self.assertIn(diagnostic, result.stderr)
+
+            source.write_text(f"{opening};\n")
+            self.run_checked(compiler, "-o", program, source)
+            self.assertFalse(output.exists())
+            ran = subprocess.run([program], cwd=directory, capture_output=True, timeout=30)
+            self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, b"", b""))
+            self.assertEqual(output.read_bytes(), b"")
+
+            source.write_text(f'{opening} !! quit 1;\nprintLine("Hello", file) !! quit 1;\n')
+            self.run_checked(compiler, "-o", program, source)
+            ran = subprocess.run([program], cwd=directory, capture_output=True, timeout=30)
+            self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, b"", b""))
+            self.assertEqual(output.read_bytes(), b"Hello\n")
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
