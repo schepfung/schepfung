@@ -22902,3 +22902,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 `yield`를 처리하도록 구현해 `core-1_48`로 검증·커밋·푸시했다.
 
 </details>
+
+<a id="turn-core1-49-compile-named-match"></a>
+
+<details>
+<summary>Core 1 예약 회차와 컴파일 시점의 이름 있는 match</summary>
+
+**요청 근거** · 10분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 컴파일 시점의 이름 있는 값·타입 분기와
+지정 `yield`를 검증하고 `core-1_49`로 커밋해 푸시했다.
+
+</details>

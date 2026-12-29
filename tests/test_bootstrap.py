@@ -182,6 +182,34 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(b"error:", result.stderr)
 
+    def test_core1_compile_named_match_routes_yield(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-named-match.schepf"
+            program = directory / "compile-named-match"
+            source.write_text("""
+                let value: Byte = compile match 1 named chosen {
+                    1 { scope inner { yield 255 to chosen; }; },
+                    otherwise 0,
+                };
+                let result = compile scope outer {
+                    match getType(let item = 7) named chosen {
+                        Integer32 { yield item to outer; },
+                    };
+                    yield 0;
+                };
+                printLine(value) handle quit 9;
+                printLine(result) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"255\n7\n")
+            invalid = b"let x = compile scope a { match 1 named a { otherwise, }; };"
+            result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"error:", result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
