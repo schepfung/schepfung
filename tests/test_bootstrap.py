@@ -705,11 +705,15 @@ class BootstrapTests(unittest.TestCase):
                     input.readByte() handle (error: ReadError) { return error; };
                     return forward(write(output));
                 };
-                let raw: Null ! ReadError, WriteError = copyOne(io::stdin(), io::stdout());
+                hold raw: *Null ! ReadError, WriteError = null;
+                raw = null;
+                raw = copyOne(io::stdin(), io::stdout());
                 let result = forward(raw) handle (_: ReadError) {
                     yield null;
                 };
                 result handle (_: WriteError) quit 8;
+                raw = null;
+                raw handle quit 9;
             """)
             self.run_checked(compiler, "-o", program, source)
             with (directory / "bad-input").open("wb") as bad_input:

@@ -7083,6 +7083,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let offset = tokens[mem[second + NODE_TOKEN]].byteOffset;
             let assigned = if isNumberResult(code)
                 then emitNumberResult(&source, &mem, &output, &tokens, codegen, value, code, offset)
+                else if isNullIOResult(code)
+                then emitNullIOResult(&source, &mem, &output, codegen, value, code, offset)
                 else emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, value, code, offset);
             requireType(&source, &mem, &tokens, assigned, code, tokens[mem[second + NODE_TOKEN]].byteOffset);
             emitTypedStore(&mem, &output, codegen, code, assigned.registerId, pointer);
