@@ -22986,3 +22986,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 검증하고 `core-1_55`로 커밋해 푸시했다.
 
 </details>
+
+<a id="turn-core1-56-file-error-types"></a>
+
+<details>
+<summary>Core 1 예약 회차와 파일 열기·닫기 결점 타입 검사</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `OpenError`와 `CloseError`의 타입 검사를 검증하고
+`core-1_56`으로 커밋해 푸시했다.
+
+</details>

@@ -2576,6 +2576,7 @@ scope {{
 let closeFiles = function(): Null ! ScopeExit<CloseError> {{
     return scope {{
         let first = File::open("{first}") handle (error: OpenError) {{
+            assert error is OpenError && error !is CloseError handle quit 92;
             printLine(error.code);
             quit 1;
         }};
@@ -2591,6 +2592,8 @@ result handle (failure: ScopeExit<CloseError>) {{
     printLine(failure.errors.length);
     printLine(failure.errors[0].code);
     let last = failure.errors[1];
+    assert last is CloseError && last !is OpenError handle quit 93;
+    assert (compile (CloseError !is OpenError)) handle quit 94;
     printLine(last.code);
 }};
 printLine(999);

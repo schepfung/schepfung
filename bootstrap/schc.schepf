@@ -587,6 +587,8 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"Null") { return TOKEN_NULL_TYPE; };
     if matchesBytes(&source, start, size, b"ReadError") { return TOKEN_READ_ERROR; };
     if matchesBytes(&source, start, size, b"WriteError") { return TYPE_WRITE_ERROR; };
+    if matchesBytes(&source, start, size, b"OpenError") { return TYPE_OPEN_ERROR; };
+    if matchesBytes(&source, start, size, b"CloseError") { return TYPE_CLOSE_ERROR; };
     if matchesBytes(&source, start, size, b"InvalidUTF8Error") { return TOKEN_INVALID_UTF8_ERROR; };
     if matchesBytes(&source, start, size, b"null") { return TOKEN_NULL; };
     if matchesBytes(&source, start, size, b"compile") { return TOKEN_COMPILE; };
@@ -669,7 +671,8 @@ let builtinTypeName = function(kind: Integer32): Integer32 {
     if kind == TOKEN_NULL_TYPE { return TOKEN_NULL; };
     if kind == TOKEN_INTEGER32 || kind == TOKEN_BYTE || kind == TOKEN_BOOLEAN
             || kind == TOKEN_STRING || kind == TOKEN_BYTES || kind == TOKEN_READ_ERROR
-            || kind == TOKEN_INVALID_UTF8_ERROR || kind == TYPE_WRITE_ERROR { return kind; };
+            || kind == TOKEN_INVALID_UTF8_ERROR || kind == TYPE_WRITE_ERROR
+            || kind == TYPE_OPEN_ERROR || kind == TYPE_CLOSE_ERROR { return kind; };
     return 0;
 };
 
@@ -1153,10 +1156,9 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
             } else {
                 let errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                 expect(&source, parser, &tokens, b'<');
-                let cause = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                expect(&source, parser, &tokens, TYPE_CLOSE_ERROR);
                 expect(&source, parser, &tokens, b'>');
-                if scopeError || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit")
-                        || !matchesBytes(&source, tokens[cause].byteOffset, tokens[cause].byteLength, b"CloseError") {
+                if scopeError || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit") {
                     reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
                 };
                 scopeError = true;
@@ -1507,10 +1509,12 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     parameter = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     expect(&source, parser, &tokens, b':');
                     let defect = current(parser, &tokens);
-                    if isNullIODefect(defect) || defect == TOKEN_INVALID_UTF8_ERROR { errorName = advance(parser); };
+                    if isNullIODefect(defect) || defect == TOKEN_INVALID_UTF8_ERROR || defect == TYPE_OPEN_ERROR {
+                        errorName = advance(parser);
+                    };
                     if errorName == 0 { errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); };
                     if accept(parser, &tokens, b'<') > 0 {
-                        causeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+                        causeName = expect(&source, parser, &tokens, TYPE_CLOSE_ERROR);
                         expect(&source, parser, &tokens, b'>');
                     };
                     expect(&source, parser, &tokens, b')');
@@ -6022,7 +6026,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     } else if !hasScopeError(value.typeCode) || (errorName > 0
                             && (!matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit")
                                 || causeName == 0
-                                || !matchesBytes(&source, tokens[causeName].byteOffset, tokens[causeName].byteLength, b"CloseError"))) {
+                                || tokens[causeName].kind !== TYPE_CLOSE_ERROR)) {
                         reject(&source, tokens[token].byteOffset, ERROR_TYPE);
                     };
                     let failure = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, if handleRead 2 else 1);
@@ -6155,15 +6159,15 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if scopeResult {
                 if errorName > 0 && (!matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit")
                         || causeName == 0
-                        || !matchesBytes(&source, tokens[causeName].byteOffset, tokens[causeName].byteLength, b"CloseError")) {
+                        || tokens[causeName].kind !== TYPE_CLOSE_ERROR) {
                     reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
                 };
                 appendBytes(&output, b"icmp ne ptr ");
                 emitRegister(&output, errorValue);
                 appendBytes(&output, b", null\n");
             } else {
-                let errorType = if writeResult b"WriteError" else b"OpenError";
-                if errorName > 0 && (causeName > 0 || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, errorType)) {
+                let errorType = if writeResult TYPE_WRITE_ERROR else TYPE_OPEN_ERROR;
+                if errorName > 0 && (causeName > 0 || tokens[errorName].kind !== errorType) {
                     reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
                 };
                 appendBytes(&output, if writeResult b"icmp ne i32 " else b"icmp slt i32 ");

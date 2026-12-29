@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-56-file-error-types)에서
+  [파일 열기와 닫기 결점](io.md#열기와-닫기-결점의-원인-타입)의
+  `OpenError`와 `CloseError`를 타입 이름으로 사용할 수 있게 했다.
+  열기 핸들러와 자동 닫기 실패 목록에서 얻은 결점의 타입을 검사한다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-55-write-error-type)에서
   [문자열 출력](io.md#core-1-문자열-출력)의 `WriteError`와
   `Null ! WriteError`를 타입 검사에 적용했다. 출력 결과의 타입과
