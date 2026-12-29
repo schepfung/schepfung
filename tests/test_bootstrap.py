@@ -358,6 +358,28 @@ class BootstrapTests(unittest.TestCase):
                 failed = subprocess.run([program], stdout=stream, stderr=subprocess.PIPE, timeout=30)
             self.assertEqual((failed.returncode, failed.stderr), (10, b""))
 
+    def test_core1_success_type_is_related_to_its_defect_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "defect-type-relation.schepf"
+            program = directory / "defect-type-relation"
+            source.write_text("""
+                assert Integer32 is (Integer32 ! ReadError) handle quit 6;
+                assert Null is (Null ! ScopeExit<CloseError>) handle quit 7;
+                assert ReadError !is (Integer32 ! ReadError) handle quit 8;
+                assert (compile (Byte is (Byte | Null ! ReadError))) handle quit 9;
+                assert (compile (Integer32 !is (Byte | Null ! ReadError))) handle quit 10;
+                assert (42 !is (Integer32 ! ReadError)) handle quit 11;
+                let line: String | Null = inputLine() handle;
+                let kind = getType(line);
+                assert kind is (String | Null ! ReadError, InvalidUTF8Error) handle quit 12;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"ok\n"), b"")
+            self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"")
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

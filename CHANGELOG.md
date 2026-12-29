@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- 런타임과 `compile`에서 성공 타입과 결점 가능 계약의 타입 관계를 검사할 수 있다. 예를 들어 `Integer32 is (Integer32 ! ReadError)`는 참이다.
+
 - `is`와 `!is`로 `Null ! ScopeExit<CloseError>` 및 `Integer32`의 `ScopeExit<CloseError>`·`ReadError` 가능 타입을 검사할 수 있다. 결점 이름의 나열 순서에 관계없이 같은 계약으로 해석한다.
 
 - `OpenError`와 `CloseError`를 `is`와 `!is`에서 타입 이름으로 사용할 수 있다. 열기 핸들러에서 받은 결점과 `ScopeExit<CloseError>`의 닫기 결점을 서로의 타입과 구별한다.

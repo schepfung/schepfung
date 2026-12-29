@@ -3935,10 +3935,23 @@ let findTypeName = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
     return findRecord(&mem, &source, codegen, &tokens, name, limit);
 };
 
+let defectContractSuccessType = function(code: Integer32): Integer32 {
+    if code == TYPE_READ_RESULT { return NULLABLE_TYPE_BASE + TOKEN_INTEGER32; };
+    if code == TYPE_FILE_READ_RESULT { return NULLABLE_TYPE_BASE + TOKEN_BYTE; };
+    if isNullableLineResult(code) { return TYPE_NULLABLE_STRING; };
+    if isLineResult(code) { return TOKEN_STRING; };
+    if isNumberResult(code) { return TOKEN_INTEGER32; };
+    if code == TYPE_SCOPE_RESULT || code == TYPE_WRITE_RESULT || isNullIOResult(code) { return TOKEN_NULL; };
+    return 0;
+};
+
 let actualTypeMatches = function(mem: &Buffer, syntax: &Buffer<SyntaxNode>,
         actual: Integer32, target: Integer32): Boolean {
     if actual == target { return true; };
-    if isNullable(target) { return actual == TOKEN_NULL || actual == target - NULLABLE_TYPE_BASE; };
+    let success = defectContractSuccessType(target);
+    let base = if success > 0 success else target;
+    if actual == base { return true; };
+    if isNullable(base) { return actual == TOKEN_NULL || actual == base - NULLABLE_TYPE_BASE; };
     if hasMember(&mem, target, actual) { return true; };
     return isAggregate(actual) && mem[actual] == TOKEN_CLASS && classInterface(&syntax, actual) == target;
 };
@@ -3990,9 +4003,12 @@ let appendTypeCase = function(mem: &Buffer, output: &GrowBuffer<Integer32>, code
 let emitTypeValueTest = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tag: Integer32, target: Integer32, negated: Boolean): EmittedValue {
     hold matches: *Integer32 = appendTypeCase(&mem, &output, codegen, tag, target, 0);
-    if isNullable(target) {
+    let success = defectContractSuccessType(target);
+    let base = if success > 0 success else target;
+    if success > 0 { matches = appendTypeCase(&mem, &output, codegen, tag, success, matches); };
+    if isNullable(base) {
         matches = appendTypeCase(&mem, &output, codegen, tag, TOKEN_NULL, matches);
-        matches = appendTypeCase(&mem, &output, codegen, tag, target - NULLABLE_TYPE_BASE, matches);
+        matches = appendTypeCase(&mem, &output, codegen, tag, base - NULLABLE_TYPE_BASE, matches);
     } else if isAggregate(target) && mem[target] == NODE_UNION_DECLARATION {
         hold member: *Integer32 = mem[target + NODE_FIRST];
         while member > 0 {

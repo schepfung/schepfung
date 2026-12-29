@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-58-success-type-relation)에서
+  [성공 타입과 결점 계약의 관계](#성공값을-결점-가능-타입에-담기)를
+  부트스트랩에서 표기할 수 있는 입출력과 스코프 정리 결점 계약에 적용했다.
+  런타임과 `compile`에서 타입 값 사이의 관계를 검사한다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-57-scope-result-type)에서
   [타입 검사 우변 확정](#타입-식과-모호한-else-확정)을 부트스트랩의
   `Null`·`Integer32` 정리 결점 계약과 `Integer32 ! ReadError`에 적용했다.
