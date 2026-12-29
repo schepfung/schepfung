@@ -1713,14 +1713,17 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             let armKind = current(parser, &tokens);
             hold typeName: *Integer32 = 0;
             let fallback = armKind == TOKEN_OTHERWISE;
-            hold negative: *Integer32 = 0;
+            hold armDetail: *Integer32 = 0;
             if fallback || (!typeMatch && (armKind == TOKEN_TRUE || armKind == TOKEN_FALSE || armKind == TOKEN_NULL
                     || armKind == TOKEN_STRING_LITERAL)) {
                 typeName = advance(parser);
             } else if !typeMatch {
-                negative = accept(parser, &tokens, b'-');
-                if negative == 0 { accept(parser, &tokens, b'+'); };
+                armDetail = accept(parser, &tokens, b'-');
+                if armDetail == 0 { accept(parser, &tokens, b'+'); };
                 typeName = expect(&source, parser, &tokens, TOKEN_INTEGER_LITERAL);
+            } else if startsScopeExitType(&source, &tokens, (*parser).tokenIndex) {
+                typeName = expectScopeExitType(&source, parser, &tokens);
+                armDetail = TYPE_SCOPE_ERROR;
             } else if builtinTypeName(armKind) > 0 {
                 typeName = advance(parser);
             } else {
@@ -1737,7 +1740,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 block = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_BLOCK, PRECEDENCE_ASSIGNMENT, depth + 1);
             };
             expect(&source, parser, &tokens, b',');
-            let arm = addNode(&source, &mem, parser, &syntax, &tokens, NODE_MATCH_ARM, typeName, localName, block, negative);
+            let arm = addNode(&source, &mem, parser, &syntax, &tokens, NODE_MATCH_ARM, typeName, localName, block, armDetail);
             head = appendNode(&mem, head, tail, arm);
             tail = arm;
             if fallback && current(parser, &tokens) !== b'}' {
@@ -2137,7 +2140,8 @@ let isScalarTypeMatchSubject = function(code: Integer32): Boolean {
 
 let isKnownTypeMatchSubject = function(code: Integer32): Boolean {
     return isScalarTypeMatchSubject(code) || code == TYPE_OPEN_REASON || code == TYPE_CLOSE_REASON
-        || code == TOKEN_READ_ERROR || code == TYPE_WRITE_ERROR || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR;
+        || code == TOKEN_READ_ERROR || code == TYPE_WRITE_ERROR || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR
+        || code == TYPE_SCOPE_ERROR;
 };
 
 let matchDomainSize = function(source: &GrowBuffer<Integer32>, typeCode: Integer32, offset: Integer32): Integer32 {
@@ -2212,7 +2216,8 @@ let scalarTypeMatchArm = function(mem: &Buffer, source: &GrowBuffer<Integer32>, 
     if first == 0 { reject(&source, offset, ERROR_INCOMPLETE_MATCH); };
     let name = tokens[mem[first + NODE_TOKEN]];
     if name.kind == TOKEN_OTHERWISE { return first; };
-    if builtinTypeName(name.kind) !== subjectType { reject(&source, name.byteOffset, ERROR_TYPE); };
+    let code = if mem[first + NODE_THIRD] == TYPE_SCOPE_ERROR then TYPE_SCOPE_ERROR else builtinTypeName(name.kind);
+    if code !== subjectType { reject(&source, name.byteOffset, ERROR_TYPE); };
     let following = mem[first + NODE_NEXT];
     if following > 0 {
         let nextName = tokens[mem[following + NODE_TOKEN]];
