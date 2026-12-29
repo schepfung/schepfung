@@ -1266,6 +1266,8 @@ class BootstrapTests(unittest.TestCase):
                 match getType(let item = 8) { Integer32 { assigned = item + 1; }, };
                 let computed = compile match getType(let number = 6) { Integer32 then number + 1, };
                 let compileSize = compile match getType(let text = "한") { String then text.length, };
+                let bytesSize = match getType(let bytes = b"abc") { Bytes then bytes.length, };
+                let compiledBytes = compile match getType(let bytes = b"abc") { Bytes then bytes.length, };
                 let compileNull = compile match getType(let nothing = null) { Null then nothing, };
                 let compileFlag = compile match getType(let flag = false) { Boolean then !flag, };
                 printLine(classify(true, true)) handle quit 9;
@@ -1278,13 +1280,15 @@ class BootstrapTests(unittest.TestCase):
                 printLine(assigned) handle quit 9;
                 printLine(computed) handle quit 9;
                 printLine(compileSize) handle quit 9;
+                printLine(bytesSize) handle quit 9;
+                printLine(compiledBytes) handle quit 9;
                 printLine(compileNull) handle quit 9;
                 printLine(compileFlag) handle quit 9;
             """)
             built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
             self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
             self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 1)
-            self.assertEqual(self.run_checked(program), b"1\n2\n3\n5\n1\n255\n2\n9\n7\n1\nnull\ntrue\n")
+            self.assertEqual(self.run_checked(program), b"1\n2\n3\n5\n1\n255\n2\n9\n7\n1\n3\n3\nnull\ntrue\n")
 
             for invalid, diagnostic in (
                 (b"match getType(let x = 0) {};", b"missing match branch"),

@@ -23048,3 +23048,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 다를 때 두 타입을 표시하도록 구현하고 원격 `main`에 반영했다.
 
 </details>
+
+<a id="turn-bytes-type-match"></a>
+
+<details>
+<summary>Core 1 예약 회차와 Bytes 타입 분기</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 런타임과 컴파일 시점의 `Bytes` 타입 분기를
+검증하고 원격 `main`에 반영했다.
+
+</details>

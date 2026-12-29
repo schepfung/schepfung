@@ -1835,6 +1835,10 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-bytes-type-match)에서
+  [타입 분기](syntax.md#gettype으로-타입-분기)를 `Bytes` 값에 적용했다.
+  런타임과 `compile`의 분기 본문에서 검사한 바이트열을 그대로 사용한다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-58-success-type-relation)에서
   [성공 타입과 결점 계약의 관계](#성공값을-결점-가능-타입에-담기)를
   부트스트랩에서 표기할 수 있는 입출력과 스코프 정리 결점 계약에 적용했다.
