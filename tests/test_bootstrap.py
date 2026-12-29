@@ -457,6 +457,34 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, b"", b""))
             self.assertEqual(output.read_bytes(), b"Hello\n")
 
+    def test_core1_open_result_type_test_uses_known_type(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "open-type-test.schepf"
+            program = directory / "open-type-test"
+            source.write_text("""
+                let result = File::open("input.txt");
+                let errorType = OpenError;
+                assert result !is OpenError handle quit 1;
+                assert result !is errorType handle quit 2;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            for exists in (False, True):
+                with self.subTest(exists=exists):
+                    if exists:
+                        (directory / "input.txt").write_bytes(b"A")
+                    result = subprocess.run([program], cwd=directory, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
+
+            copied = subprocess.run(
+                [compiler], input=b'let result = File::open("input.txt"); let copy = result;',
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual((copied.returncode, copied.stdout), (1, b""))
+            self.assertIn(b"error:", copied.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

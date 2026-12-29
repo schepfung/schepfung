@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-open-result-type-test)에서
+  [타입 검사 규칙](types.md#타입-단언과-명시적-축소)을 바인딩된 파일
+  열기 결과에 적용했다. `is`는 자원을 복사하거나 결점을 검사하지 않고
+  결과의 알려진 타입을 검사한다.
+
 - [예약 구현 회차](codex-turns.md#turn-bytes-type-match)에서
   [타입 분기](syntax.md#gettype으로-타입-분기)를 `Bytes` 값에 적용했다.
   런타임과 `compile`의 분기 본문에서 검사한 바이트열을 그대로 사용한다.

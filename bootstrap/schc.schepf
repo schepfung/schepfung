@@ -5639,9 +5639,22 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             return emitEvaluated(&source, &mem, &output, &tokens, codegen, &evalHeap, value, tokens[token].byteOffset);
         };
         if category == TOKEN_GET_TYPE || category == NODE_TYPE_TEST {
-            let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
-                &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
-            if value.typeCode == TYPE_NO_FLOW { return value; };
+            hold value: *EmittedValue = emitted(0, 0);
+            if category == NODE_TYPE_TEST && mem[first] == NODE_ATOM {
+                let name = mem[first + NODE_TOKEN];
+                if tokens[name].kind == TOKEN_IDENTIFIER {
+                    let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
+                    if binding > 0 && isOpenResult(bindings[binding].typeCode) {
+                        // A type test only needs the known result type, without the owned descriptor.
+                        value = emitted(bindings[binding].typeCode, 0);
+                    };
+                };
+            };
+            if value.typeCode == 0 {
+                value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
+                    &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
+                if value.typeCode == TYPE_NO_FLOW { return value; };
+            };
             if category == TOKEN_GET_TYPE {
                 return emitActualType(&source, &mem, &output, codegen, value, tokens[token].byteOffset);
             };
