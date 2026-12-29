@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `WriteError`와 `Null ! WriteError`를 타입 검사에 사용할 수 있다. 출력 결과와 핸들러에서 바인딩한 쓰기 결점은 각각의 타입으로 검사된다.
+
 - `InvalidUTF8Error` 타입 이름을 `is`와 `!is`에 사용할 수 있다. 줄 입력 결과의 타입 검사를 거친 뒤에도 UTF-8 디코딩과 읽기 결점은 각각 `handle`로 처리할 수 있다.
 
 - `ReadError` 타입 이름을 `is`와 `!is`에 사용할 수 있다. `Byte | Null ! ReadError` 값에 대한 `result is ReadError`는 거짓이며, 읽기 결점은 이후 `handle`에서 처리할 수 있다.

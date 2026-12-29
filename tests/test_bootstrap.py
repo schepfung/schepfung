@@ -335,6 +335,29 @@ class BootstrapTests(unittest.TestCase):
                 failed = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
             self.assertEqual((failed.returncode, failed.stdout, failed.stderr), (11, b"", b""))
 
+    def test_core1_write_error_type_check_preserves_defect(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "write-error-type.schepf"
+            program = directory / "write-error-type"
+            source.write_text("""
+                let result: Null ! WriteError = print("ok");
+                assert result is Null ! WriteError handle quit 6;
+                assert result !is WriteError handle quit 7;
+                assert (compile (WriteError !is ReadError)) handle quit 8;
+                result handle (error: WriteError) {
+                    assert error is WriteError handle quit 9;
+                    quit 10;
+                };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"ok")
+            with source.open("rb") as stream:
+                failed = subprocess.run([program], stdout=stream, stderr=subprocess.PIPE, timeout=30)
+            self.assertEqual((failed.returncode, failed.stderr), (10, b""))
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

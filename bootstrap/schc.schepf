@@ -586,6 +586,7 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"scope") { return TOKEN_SCOPE; };
     if matchesBytes(&source, start, size, b"Null") { return TOKEN_NULL_TYPE; };
     if matchesBytes(&source, start, size, b"ReadError") { return TOKEN_READ_ERROR; };
+    if matchesBytes(&source, start, size, b"WriteError") { return TYPE_WRITE_ERROR; };
     if matchesBytes(&source, start, size, b"InvalidUTF8Error") { return TOKEN_INVALID_UTF8_ERROR; };
     if matchesBytes(&source, start, size, b"null") { return TOKEN_NULL; };
     if matchesBytes(&source, start, size, b"compile") { return TOKEN_COMPILE; };
@@ -668,7 +669,7 @@ let builtinTypeName = function(kind: Integer32): Integer32 {
     if kind == TOKEN_NULL_TYPE { return TOKEN_NULL; };
     if kind == TOKEN_INTEGER32 || kind == TOKEN_BYTE || kind == TOKEN_BOOLEAN
             || kind == TOKEN_STRING || kind == TOKEN_BYTES || kind == TOKEN_READ_ERROR
-            || kind == TOKEN_INVALID_UTF8_ERROR { return kind; };
+            || kind == TOKEN_INVALID_UTF8_ERROR || kind == TYPE_WRITE_ERROR { return kind; };
     return 0;
 };
 
@@ -1044,6 +1045,29 @@ let isNullableScalarBase = function(kind: Integer32): Boolean {
     return kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || kind == TOKEN_BYTE;
 };
 
+let isNullIODefect = function(kind: Integer32): Boolean {
+    return kind == TOKEN_READ_ERROR || kind == TYPE_WRITE_ERROR;
+};
+
+let expectNullIODefects = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
+        tokens: &GrowBuffer<Token>): Integer32 {
+    let first = advance(parser);
+    if current(parser, &tokens) == b',' {
+        let second = (*parser).tokenIndex + 1;
+        if isNullIODefect(tokens[second].kind) {
+            if tokens[second].kind == tokens[first].kind { reject(&source, tokens[second].byteOffset, ERROR_TYPE); };
+            advance(parser);
+            advance(parser);
+            if current(parser, &tokens) == b',' {
+                let duplicate = tokens[(*parser).tokenIndex + 1];
+                if isNullIODefect(duplicate.kind) { reject(&source, duplicate.byteOffset, ERROR_TYPE); };
+            };
+            return TYPE_NULL_READ_WRITE_RESULT;
+        };
+    };
+    return if tokens[first].kind == TOKEN_READ_ERROR TYPE_NULL_READ_RESULT else TYPE_WRITE_RESULT;
+};
+
 let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         tokens: &GrowBuffer<Token>, bufferFlag: Boolean): Integer32 {
     if accept(parser, &tokens, b'(') > 0 {
@@ -1117,29 +1141,8 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         if accept(parser, &tokens, b'!') == 0 {
             return if kind == TOKEN_NULL_TYPE TOKEN_NULL else TOKEN_INTEGER32;
         };
-        if kind == TOKEN_NULL_TYPE && (current(parser, &tokens) == TOKEN_READ_ERROR
-                || matchesBytes(&source, tokens[(*parser).tokenIndex].byteOffset,
-                    tokens[(*parser).tokenIndex].byteLength, b"WriteError")) {
-            hold read: *Boolean = false;
-            hold write: *Boolean = false;
-            while true {
-                let errorToken = advance(parser);
-                let errorName = tokens[errorToken];
-                if errorName.kind == TOKEN_READ_ERROR && !read {
-                    read = true;
-                } else if !write && matchesBytes(&source, errorName.byteOffset, errorName.byteLength, b"WriteError") {
-                    write = true;
-                } else {
-                    reject(&source, errorName.byteOffset, ERROR_TYPE);
-                };
-                if current(parser, &tokens) !== b',' { break; };
-                let following = tokens[(*parser).tokenIndex + 1];
-                if following.kind !== TOKEN_READ_ERROR
-                        && !matchesBytes(&source, following.byteOffset, following.byteLength, b"WriteError") { break; };
-                advance(parser);
-            };
-            if read && write { return TYPE_NULL_READ_WRITE_RESULT; };
-            return if read TYPE_NULL_READ_RESULT else TYPE_WRITE_RESULT;
+        if kind == TOKEN_NULL_TYPE && isNullIODefect(current(parser, &tokens)) {
+            return expectNullIODefects(&source, parser, &tokens);
         };
         hold scopeError: *Boolean = false;
         hold readError: *Boolean = false;
@@ -1220,6 +1223,8 @@ let expectTestType = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
     if accept(parser, &tokens, b'!') > 0 {
         if kind == TOKEN_STRING {
             code = expectLineDefects(&source, parser, &tokens, nullable);
+        } else if kind == TOKEN_NULL_TYPE && isNullIODefect(current(parser, &tokens)) {
+            code = expectNullIODefects(&source, parser, &tokens);
         } else if nullable && (kind == TOKEN_INTEGER32 || kind == TOKEN_BYTE) {
             expect(&source, parser, &tokens, TOKEN_READ_ERROR);
             code = if kind == TOKEN_INTEGER32 TYPE_READ_RESULT else TYPE_FILE_READ_RESULT;
@@ -1502,7 +1507,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     parameter = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     expect(&source, parser, &tokens, b':');
                     let defect = current(parser, &tokens);
-                    if defect == TOKEN_READ_ERROR || defect == TOKEN_INVALID_UTF8_ERROR { errorName = advance(parser); };
+                    if isNullIODefect(defect) || defect == TOKEN_INVALID_UTF8_ERROR { errorName = advance(parser); };
                     if errorName == 0 { errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); };
                     if accept(parser, &tokens, b'<') > 0 {
                         causeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
