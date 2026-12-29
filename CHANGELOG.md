@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `Null ! ReadError, WriteError`를 변수와 함수 인수로 전달하고, 한 종류의 입출력 결점만 가능한 결과를 두 결점 가능 타입으로 넓힐 수 있다.
+
 - `ScopeExit<CloseError>`를 런타임과 `compile`에서 타입 값으로 저장하고 비교할 수 있다.
 
 - `match getType(…)`에서 `ScopeExit<CloseError>` 객체를 분기하고 분기 안에서 `errors` 목록을 읽을 수 있다.

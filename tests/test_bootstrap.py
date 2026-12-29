@@ -697,12 +697,16 @@ class BootstrapTests(unittest.TestCase):
                     let byte: Byte = 65;
                     return output.writeByte(byte);
                 };
+                let forward = function(result: Null ! ReadError, WriteError): Null ! ReadError, WriteError {
+                    return result;
+                };
                 let copyOne = function(input: &Readable, output: &Writable):
                         Null ! WriteError, ReadError {
                     input.readByte() handle (error: ReadError) { return error; };
-                    return write(output);
+                    return forward(write(output));
                 };
-                let result = copyOne(io::stdin(), io::stdout()) handle (_: ReadError) {
+                let raw: Null ! ReadError, WriteError = copyOne(io::stdin(), io::stdout());
+                let result = forward(raw) handle (_: ReadError) {
                     yield null;
                 };
                 result handle (_: WriteError) quit 8;

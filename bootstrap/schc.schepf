@@ -6875,6 +6875,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 hold value: *Integer32 = result.registerId;
                 if isLineResult(code) || isNullable(code) {
                     value = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset).registerId;
+                } else if isNullIOResult(code) {
+                    value = emitNullIOResult(&source, &mem, &output, codegen, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset).registerId;
                 } else if isNumberResult(code) {
                     value = emitNumberResult(&source, &mem, &output, &tokens, codegen, result, code, tokens[mem[argument + NODE_TOKEN]].byteOffset).registerId;
                 } else if isAggregate(code) || isReadResult(code) {
@@ -7486,6 +7488,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if isLineResult(expectedType) || isNullable(expectedType) {
                 value = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, raw, expectedType, tokens[token].byteOffset).registerId;
                 inferred = expectedType;
+            } else if isNullIOResult(expectedType) {
+                value = emitNullIOResult(&source, &mem, &output, codegen, raw, expectedType, tokens[mem[second + NODE_TOKEN]].byteOffset).registerId;
+                inferred = expectedType;
             } else if first >= ANNOTATION_NAME_BASE || isReadResult(first) {
                 value = convertAggregate(&source, &mem, &output, codegen, &tokens, raw.registerId, inferred, expectedType, token);
                 inferred = expectedType;
@@ -7912,6 +7917,7 @@ let emitFunction = function(mem: &Buffer,
             emitNumber(&output, index);
             appendBytes(&output, b", i32 0\n");
         } else if isAggregate(code) || isNumberResult(code) || isLineResult(code) || isNullable(code) || isReadResult(code)
+                || isNullIOResult(code)
                 || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR || code == TYPE_SCOPE_ERROR {
             address = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"freeze ");

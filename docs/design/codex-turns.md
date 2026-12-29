@@ -23256,3 +23256,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 런타임과 `compile`에서 비교할 수 있게 했다.
 
 </details>
+
+<a id="turn-null-io-contracts"></a>
+
+<details>
+<summary>Core 1 예약 회차와 읽기·쓰기 결점 계약의 인수 전달</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `Null ! ReadError, WriteError`의 변수 바인딩과
+인수 전달을 지원하고 두 결점의 독립적인 처리를 검증했다.
+
+</details>
