@@ -5821,6 +5821,22 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if value.typeCode == TYPE_NO_FLOW { return value; };
             let recordNode = value.typeCode;
+            if recordNode == TYPE_WRITE_ERROR {
+                let name = tokens[token];
+                if !matchesBytes(&source, name.byteOffset, name.byteLength, b"code") {
+                    rejectUnknownName(&source, name);
+                };
+                let present = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"icmp ne i32 ");
+                emitRegister(&output, value.registerId);
+                appendBytes(&output, b", 0\n");
+                let optionalType = NULLABLE_TYPE_BASE + TOKEN_INTEGER32;
+                let tagged = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"insertvalue { i1, i32 } zeroinitializer, i1 ");
+                emitRegister(&output, present);
+                appendBytes(&output, b", 0\n");
+                return emitted(optionalType, insertCell(&mem, &output, codegen, optionalType, tagged, value.registerId, 1));
+            };
             if recordNode == TYPE_OPEN_ERROR || recordNode == TYPE_CLOSE_ERROR {
                 let name = tokens[token];
                 if matchesBytes(&source, name.byteOffset, name.byteLength, b"code") {

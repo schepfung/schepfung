@@ -349,6 +349,8 @@ class BootstrapTests(unittest.TestCase):
                 assert (compile (WriteError !is ReadError)) handle quit 8;
                 result handle (error: WriteError) {
                     assert error is WriteError handle quit 9;
+                    let code: Integer32 | Null = error.code;
+                    printLine(code, stream: io::stderr()) handle quit 11;
                     quit 10;
                 };
             """)
@@ -356,7 +358,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program), b"ok")
             with source.open("rb") as stream:
                 failed = subprocess.run([program], stdout=stream, stderr=subprocess.PIPE, timeout=30)
-            self.assertEqual((failed.returncode, failed.stderr), (10, b""))
+            self.assertEqual((failed.returncode, failed.stderr), (10, f"{errno.EBADF}\n".encode()))
 
     def test_core1_success_type_is_related_to_its_defect_contract(self):
         with tempfile.TemporaryDirectory() as temp:

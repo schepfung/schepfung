@@ -23112,3 +23112,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 구현하고 원격 `main`에 반영했다.
 
 </details>
+
+<a id="turn-write-error-code"></a>
+
+<details>
+<summary>Core 1 예약 회차와 WriteError의 호스트 오류 번호</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · [쓰기 결점의 코드](io.md#확정)를 구현하고
+쓰기 실패 시 핸들러에서 호스트 오류 번호를 읽을 수 있게 했다.
+
+</details>
