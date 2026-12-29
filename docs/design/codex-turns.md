@@ -23220,3 +23220,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 명시하고 함수 전달 전후에 정리 실패 목록을 확인했다.
 
 </details>
+
+<a id="turn-scope-exit-type-test"></a>
+
+<details>
+<summary>Core 1 예약 회차와 스코프 정리 결점 객체의 타입 검사</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 결점 가능 결과와 핸들러가 받은
+`ScopeExit<CloseError>` 객체를 타입 검사에서 구분할 수 있게 했다.
+
+</details>

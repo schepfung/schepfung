@@ -2773,8 +2773,10 @@ let forward = function(): Null ! ScopeExit<CloseError> {{
 let result = forward();
 assert result is Null ! ScopeExit<CloseError> handle quit 90;
 assert result !is Null handle quit 91;
+assert result !is ScopeExit<CloseError> handle quit 88;
 result handle (failure: ScopeExit<CloseError>) {{
     let saved: ScopeExit<CloseError> = forwardCleanup(failure);
+    assert saved is ScopeExit<CloseError> && saved is (ScopeExit<CloseError>) handle quit 89;
     printLine(saved.errors.length);
     printLine(saved.errors[0].code);
     let last: CloseError = forwardClose(saved.errors[1]);

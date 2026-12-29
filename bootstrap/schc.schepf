@@ -1077,9 +1077,8 @@ let expectNullIODefects = function(source: &GrowBuffer<Integer32>, parser: &*Par
     return if tokens[first].kind == TOKEN_READ_ERROR TYPE_NULL_READ_RESULT else TYPE_WRITE_RESULT;
 };
 
-let startsScopeExitType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
-        tokens: &GrowBuffer<Token>): Boolean {
-    let cursor = (*parser).tokenIndex;
+let startsScopeExitType = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        cursor: Integer32): Boolean {
     let name = tokens[cursor];
     return name.kind == TOKEN_IDENTIFIER && tokens[cursor + 1].kind == b'<'
         && matchesBytes(&source, name.byteOffset, name.byteLength, b"ScopeExit");
@@ -1207,7 +1206,7 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         return GROW_BUFFER_NAME_BASE + expectGrowItem(&source, parser, &tokens);
     };
     if kind == TOKEN_IDENTIFIER {
-        if startsScopeExitType(&source, parser, &tokens) {
+        if startsScopeExitType(&source, &tokens, (*parser).tokenIndex) {
             expectScopeExitType(&source, parser, &tokens);
             return TYPE_SCOPE_ERROR;
         };
@@ -1229,9 +1228,12 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
     return 0;
 };
 
-let typeTestUsesExpression = function(parser: &*ParserState, tokens: &GrowBuffer<Token>): Boolean {
+let typeTestUsesExpression = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
+        tokens: &GrowBuffer<Token>): Boolean {
     let cursor = (*parser).tokenIndex;
     let kind = tokens[cursor].kind;
+    let typeStart = if kind == b'(' then cursor + 1 else cursor;
+    if startsScopeExitType(&source, &tokens, typeStart) { return false; };
     if kind == TOKEN_IDENTIFIER || kind == TOKEN_GET_TYPE { return true; };
     if kind !== b'(' { return false; };
     let first = tokens[cursor + 1].kind;
@@ -1244,6 +1246,11 @@ let expectTestType = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
         tokens: &GrowBuffer<Token>): Integer32 {
     let grouped = accept(parser, &tokens, b'(') > 0;
     let name = (*parser).tokenIndex;
+    if startsScopeExitType(&source, &tokens, name) {
+        expectScopeExitType(&source, parser, &tokens);
+        if grouped { expect(&source, parser, &tokens, b')'); };
+        return TYPE_SCOPE_ERROR;
+    };
     let kind = tokens[name].kind;
     hold code: *Integer32 = builtinTypeName(kind);
     if code == 0 { reject(&source, tokens[name].byteOffset, ERROR_TYPE); };
@@ -1526,7 +1533,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         while precedence(current(parser, &tokens)) >= minimum {
             let operator = advance(parser);
             if tokens[operator].kind == TOKEN_IS || tokens[operator].kind == TOKEN_NOT_IS {
-                if typeTestUsesExpression(parser, &tokens) {
+                if typeTestUsesExpression(&source, parser, &tokens) {
                     let right = parseNode(&source, &mem, parser, &syntax, &tokens,
                         PARSE_EXPRESSION, PRECEDENCE_COMPARISON + 1, depth + 1);
                     left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_TYPE_TEST, operator, left, right, 1);
@@ -1767,7 +1774,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             if current(parser, &tokens) == TOKEN_BYTES {
                 annotation = current(parser, &tokens);
                 advance(parser);
-            } else if current(parser, &tokens) == TOKEN_IDENTIFIER && !startsScopeExitType(&source, parser, &tokens) {
+            } else if current(parser, &tokens) == TOKEN_IDENTIFIER && !startsScopeExitType(&source, &tokens, (*parser).tokenIndex) {
                 annotation = ANNOTATION_NAME_BASE + advance(parser);
             } else {
                 annotation = expectType(&source, parser, &tokens, false);
@@ -1925,7 +1932,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             expect(&source, parser, &tokens, b':');
             hold result: *Integer32 = 0;
             let returnKind = current(parser, &tokens);
-            if returnKind == TOKEN_IDENTIFIER && !startsScopeExitType(&source, parser, &tokens) {
+            if returnKind == TOKEN_IDENTIFIER && !startsScopeExitType(&source, &tokens, (*parser).tokenIndex) {
                 result = NAMED_TYPE_BASE + advance(parser);
             } else if isTextType(returnKind) && returnKind !== TOKEN_STRING {
                 result = returnKind;
