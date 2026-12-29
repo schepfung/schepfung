@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-52-read-result-widening)에서
+  [성공값 초기화](#성공값을-결점-가능-타입에-담기) 규칙을 부트스트랩의
+  `Byte | Null`과 `Integer32 | Null`에 적용했다. 각 성공 타입을 대응하는
+  `ReadError` 가능 타입으로 넓힐 때 현재 구성값을 보존한다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-51-byte-read-contract)에서
   [입출력 규칙](io.md)의 `Readable.readByte()` 결과를 바인딩과 함수
   매개변수·반환 타입에 선언할 수 있게 했다. 성공한 바이트, EOF의

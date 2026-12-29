@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `Byte | Null`과 `Integer32 | Null` 성공값을 각각의 `ReadError` 가능 타입으로 넓힐 수 있다. 바인딩, 함수 인수와 반환에서 바이트·정수 값과 `null`을 보존한다.
+
 - `Readable.readByte()`의 `Byte | Null ! ReadError` 결과를 변수와 함수 매개변수·반환 타입에 선언할 수 있다. `(Byte | Null) ! ReadError`도 같은 타입이다.
 
 - 부트스트랩의 정수 읽기 결과를 `Integer32 | Null ! ReadError`로 선언할 수 있다. 결점 목록은 합집합 전체에 적용되며 괄호 있는 표기와 같은 타입이다.

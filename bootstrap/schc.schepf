@@ -2317,7 +2317,7 @@ let isReadResult = function(code: Integer32): Boolean {
 
 let isReadResultMember = function(code: Integer32, result: Integer32): Boolean {
     let item = if result == TYPE_FILE_READ_RESULT TOKEN_BYTE else TOKEN_INTEGER32;
-    return code == item || code == TOKEN_NULL || code == TOKEN_READ_ERROR;
+    return code == item || code == NULLABLE_TYPE_BASE + item || code == TOKEN_NULL || code == TOKEN_READ_ERROR;
 };
 
 let isAggregate = function(code: Integer32): Boolean {
@@ -2779,9 +2779,24 @@ let convertAggregate = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         if !isReadResultMember(actual, expected) {
             reject(&source, tokens[token].byteOffset, ERROR_TYPE);
         };
-        let tagValue = emitConstant(&mem, &output, codegen, tag);
+        hold tagValue: *Integer32 = 0;
+        hold payload: *Integer32 = value;
+        if isNullable(actual) {
+            let present = extractCell(&mem, &output, codegen, actual, value, 0);
+            payload = extractCell(&mem, &output, codegen, actual, value, 1);
+            tagValue = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"select i1 ");
+            emitRegister(&output, present);
+            appendBytes(&output, b", i32 ");
+            emitNumber(&output, READ_BYTE_VALUE);
+            appendBytes(&output, b", i32 ");
+            emitNumber(&output, READ_BYTE_EOF);
+            emitByte(&output, b'\n');
+        } else {
+            tagValue = emitConstant(&mem, &output, codegen, tag);
+        };
         let tagged = insertCell(&mem, &output, codegen, expected, 0, tagValue, 0);
-        return insertCell(&mem, &output, codegen, expected, tagged, value, 1);
+        return insertCell(&mem, &output, codegen, expected, tagged, payload, 1);
     };
     if !hasMember(&mem, expected, actual) { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
     let tag = emitConstant(&mem, &output, codegen, actual);

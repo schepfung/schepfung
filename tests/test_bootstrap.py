@@ -256,6 +256,34 @@ class BootstrapTests(unittest.TestCase):
                 result = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout, result.stderr), (7, b"", b""))
 
+    def test_core1_nullable_success_widens_to_read_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "read-widen.schepf"
+            program = directory / "read-widen"
+            source.write_text("""
+                let byteResult = function(value: Byte | Null): Byte | Null ! ReadError {
+                    return value;
+                };
+                let intResult = function(value: Integer32 | Null ! ReadError): Integer32 | Null ! ReadError {
+                    return value;
+                };
+                let byte: Byte | Null = io::stdin().readByte() handle quit 7;
+                let integer: Integer32 | Null = readByte() handle quit 7;
+                let widened: Byte | Null ! ReadError = byte;
+                io::stdout().writeByte((widened handle quit 8) ?? 42u8) handle quit 9;
+                io::stdout().writeByte((byteResult(byte) handle quit 8) ?? 42u8) handle quit 9;
+                printLine((intResult(integer) handle quit 8) ?? 42) handle quit 9;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"\xffA"), b"\xff\xff65\n")
+            self.assertEqual(self.run_checked(program, input=b""), b"**42\n")
+            invalid = b"let n: Integer32 | Null = 1; let result: Byte | Null ! ReadError = n;"
+            result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
