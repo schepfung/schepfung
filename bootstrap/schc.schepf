@@ -1690,9 +1690,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 negative = accept(parser, &tokens, b'-');
                 if negative == 0 { accept(parser, &tokens, b'+'); };
                 typeName = expect(&source, parser, &tokens, TOKEN_INTEGER_LITERAL);
-            } else if armKind == TOKEN_INTEGER32 || armKind == TOKEN_BYTE || armKind == TOKEN_BOOLEAN || armKind == TOKEN_STRING
-                    || armKind == TOKEN_BYTES || armKind == TOKEN_NULL_TYPE || armKind == TOKEN_READ_ERROR
-                    || armKind == TYPE_OPEN_REASON || armKind == TYPE_CLOSE_REASON {
+            } else if builtinTypeName(armKind) > 0 {
                 typeName = advance(parser);
             } else {
                 typeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -2107,7 +2105,8 @@ let isScalarTypeMatchSubject = function(code: Integer32): Boolean {
 };
 
 let isKnownTypeMatchSubject = function(code: Integer32): Boolean {
-    return isScalarTypeMatchSubject(code) || code == TYPE_OPEN_REASON || code == TYPE_CLOSE_REASON;
+    return isScalarTypeMatchSubject(code) || code == TYPE_OPEN_REASON || code == TYPE_CLOSE_REASON
+        || code == TOKEN_READ_ERROR || code == TYPE_WRITE_ERROR || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR;
 };
 
 let matchDomainSize = function(source: &GrowBuffer<Integer32>, typeCode: Integer32, offset: Integer32): Integer32 {

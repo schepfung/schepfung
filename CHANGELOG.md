@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `handle`에서 얻은 `ReadError`, `WriteError`, `OpenError`, `CloseError` 객체를 `match getType(…)`으로 분기하고 분기 본문에서 해당 객체의 필드를 읽을 수 있다.
+
 - 런타임과 `compile`에서 `match getType(…)`의 `OpenErrorReason`과 `CloseErrorReason` 분기를 지원한다.
 
 - `OpenErrorReason`과 `CloseErrorReason`을 변수와 함수 계약의 타입 주석 및 타입 검사에 사용할 수 있다.

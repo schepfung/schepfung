@@ -349,7 +349,7 @@ class BootstrapTests(unittest.TestCase):
                 assert (compile (WriteError !is ReadError)) handle quit 8;
                 result handle (error: WriteError) {
                     assert error is WriteError handle quit 9;
-                    let code: Integer32 | Null = error.code;
+                    let code: Integer32 | Null = match getType(error) { WriteError then error.code, };
                     printLine(code, stream: io::stderr()) handle quit 11;
                     quit 10;
                 };
@@ -499,7 +499,7 @@ class BootstrapTests(unittest.TestCase):
                     return inputLine();
                 };
                 let line = read() handle (error: ReadError) {
-                    let code: Integer32 | Null = error.code;
+                    let code: Integer32 | Null = match getType(error) { ReadError then error.code, };
                     printLine(code, stream: io::stderr()) handle quit 2;
                     yield "read failure";
                 } handle (_: InvalidUTF8Error) "invalid UTF-8";
@@ -2737,7 +2737,7 @@ let closeFiles = function(): Null ! ScopeExit<CloseError> {{
     return scope {{
         let first = File::open("{first}") handle (error: OpenError) {{
             assert error is OpenError && error !is CloseError handle quit 92;
-            let reason: OpenErrorReason = identity(error.reason);
+            let reason: OpenErrorReason = match getType(error) {{ OpenError then identity(error.reason), }};
             assert reason is OpenErrorReason handle quit 95;
             let missing = match getType(reason) {{
                 OpenErrorReason then reason === OpenErrorReason::Missing,
@@ -2762,7 +2762,7 @@ result handle (failure: ScopeExit<CloseError>) {{
     let last = failure.errors[1];
     assert last is CloseError && last !is OpenError handle quit 93;
     assert (compile (CloseError !is OpenError)) handle quit 94;
-    let reason: CloseErrorReason = last.reason;
+    let reason: CloseErrorReason = match getType(last) {{ CloseError then last.reason, }};
     assert reason is CloseErrorReason handle quit 96;
     let other = match getType(reason) {{
         CloseErrorReason then reason === CloseErrorReason::Other,

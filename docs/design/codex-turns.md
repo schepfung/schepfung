@@ -23172,3 +23172,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 시점의 `match getType`에서 분기할 수 있게 했다.
 
 </details>
+
+<a id="turn-io-defect-type-match"></a>
+
+<details>
+<summary>Core 1 예약 회차와 입출력 결점 객체의 타입 분기</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 읽기·쓰기·파일 열기·닫기의 결점 객체에
+`match getType` 분기를 적용하고 분기 안의 필드 접근을 검증했다.
+
+</details>
