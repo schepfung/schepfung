@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `ScopeExit<CloseError>` 객체를 변수와 함수 계약에 명시할 수 있다. 함수 경계를 거쳐도 `errors`의 정리 실패 목록을 읽을 수 있다.
+
 - `OpenError`와 `CloseError`를 변수 및 함수 계약에 명시할 수 있다. 함수 경계를 거쳐도 오류 번호와 원인을 읽을 수 있다.
 
 - `ReadError`와 `WriteError` 객체를 변수, 함수 매개변수와 반환 타입에 명시할 수 있다. 함수 경계를 거쳐도 `code`를 보존한다.

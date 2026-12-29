@@ -2745,6 +2745,10 @@ let forwardClose = function(error: CloseError): CloseError {{
     assert error.reason === CloseErrorReason::Other handle quit 91;
     return error;
 }};
+let forwardCleanup = function(failure: ScopeExit<CloseError>): ScopeExit<CloseError> {{
+    assert failure.errors.length > 0 handle quit 89;
+    return failure;
+}};
 let closeFiles = function(): Null ! ScopeExit<CloseError> {{
     return scope {{
         let first = File::open("{first}") handle (error: OpenError) {{
@@ -2770,9 +2774,10 @@ let result = forward();
 assert result is Null ! ScopeExit<CloseError> handle quit 90;
 assert result !is Null handle quit 91;
 result handle (failure: ScopeExit<CloseError>) {{
-    printLine(failure.errors.length);
-    printLine(failure.errors[0].code);
-    let last: CloseError = forwardClose(failure.errors[1]);
+    let saved: ScopeExit<CloseError> = forwardCleanup(failure);
+    printLine(saved.errors.length);
+    printLine(saved.errors[0].code);
+    let last: CloseError = forwardClose(saved.errors[1]);
     assert last is CloseError && last !is OpenError handle quit 93;
     assert (compile (CloseError !is OpenError)) handle quit 94;
     let reason: CloseErrorReason = match getType(last) {{ CloseError then last.reason, }};

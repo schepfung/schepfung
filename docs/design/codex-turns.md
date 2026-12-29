@@ -23208,3 +23208,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 계약에 명시하고 호출을 거친 객체의 필드 접근을 검증했다.
 
 </details>
+
+<a id="turn-scope-exit-contracts"></a>
+
+<details>
+<summary>Core 1 예약 회차와 스코프 정리 결점 객체의 함수 계약</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `ScopeExit<CloseError>`를 변수와 함수 계약에
+명시하고 함수 전달 전후에 정리 실패 목록을 확인했다.
+
+</details>

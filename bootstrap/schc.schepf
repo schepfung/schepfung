@@ -1077,6 +1077,27 @@ let expectNullIODefects = function(source: &GrowBuffer<Integer32>, parser: &*Par
     return if tokens[first].kind == TOKEN_READ_ERROR TYPE_NULL_READ_RESULT else TYPE_WRITE_RESULT;
 };
 
+let startsScopeExitType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
+        tokens: &GrowBuffer<Token>): Boolean {
+    let cursor = (*parser).tokenIndex;
+    let name = tokens[cursor];
+    return name.kind == TOKEN_IDENTIFIER && tokens[cursor + 1].kind == b'<'
+        && matchesBytes(&source, name.byteOffset, name.byteLength, b"ScopeExit");
+};
+
+let expectScopeExitType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
+        tokens: &GrowBuffer<Token>): Integer32 {
+    let token = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+    let name = tokens[token];
+    if !matchesBytes(&source, name.byteOffset, name.byteLength, b"ScopeExit") {
+        reject(&source, name.byteOffset, ERROR_TYPE);
+    };
+    expect(&source, parser, &tokens, b'<');
+    expect(&source, parser, &tokens, TYPE_CLOSE_ERROR);
+    expect(&source, parser, &tokens, b'>');
+    return token;
+};
+
 let expectScopeOrNumberDefects = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         tokens: &GrowBuffer<Token>, kind: Integer32): Integer32 {
     hold scopeError: *Boolean = false;
@@ -1086,11 +1107,8 @@ let expectScopeOrNumberDefects = function(source: &GrowBuffer<Integer32>, parser
             if readError { reject(&source, tokens[(*parser).tokenIndex - 1].byteOffset, ERROR_TYPE); };
             readError = true;
         } else {
-            let errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
-            expect(&source, parser, &tokens, b'<');
-            expect(&source, parser, &tokens, TYPE_CLOSE_ERROR);
-            expect(&source, parser, &tokens, b'>');
-            if scopeError || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit") {
+            let errorName = expectScopeExitType(&source, parser, &tokens);
+            if scopeError {
                 reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
             };
             scopeError = true;
@@ -1188,8 +1206,12 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         advance(parser);
         return GROW_BUFFER_NAME_BASE + expectGrowItem(&source, parser, &tokens);
     };
-    if bufferFlag && kind == TOKEN_IDENTIFIER {
-        return NAMED_TYPE_BASE + advance(parser);
+    if kind == TOKEN_IDENTIFIER {
+        if startsScopeExitType(&source, parser, &tokens) {
+            expectScopeExitType(&source, parser, &tokens);
+            return TYPE_SCOPE_ERROR;
+        };
+        if bufferFlag { return NAMED_TYPE_BASE + advance(parser); };
     };
     if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || kind == TOKEN_BYTE
             || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON || isNullIODefect(kind)
@@ -1745,7 +1767,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             if current(parser, &tokens) == TOKEN_BYTES {
                 annotation = current(parser, &tokens);
                 advance(parser);
-            } else if current(parser, &tokens) == TOKEN_IDENTIFIER {
+            } else if current(parser, &tokens) == TOKEN_IDENTIFIER && !startsScopeExitType(&source, parser, &tokens) {
                 annotation = ANNOTATION_NAME_BASE + advance(parser);
             } else {
                 annotation = expectType(&source, parser, &tokens, false);
@@ -1903,7 +1925,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             expect(&source, parser, &tokens, b':');
             hold result: *Integer32 = 0;
             let returnKind = current(parser, &tokens);
-            if returnKind == TOKEN_IDENTIFIER {
+            if returnKind == TOKEN_IDENTIFIER && !startsScopeExitType(&source, parser, &tokens) {
                 result = NAMED_TYPE_BASE + advance(parser);
             } else if isTextType(returnKind) && returnKind !== TOKEN_STRING {
                 result = returnKind;
@@ -7870,7 +7892,7 @@ let emitFunction = function(mem: &Buffer,
             emitNumber(&output, index);
             appendBytes(&output, b", i32 0\n");
         } else if isAggregate(code) || isNumberResult(code) || isLineResult(code) || isNullable(code) || isReadResult(code)
-                || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR {
+                || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR || code == TYPE_SCOPE_ERROR {
             address = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"freeze ");
             emitValueType(&mem, &output, codegen, code);
@@ -8300,6 +8322,7 @@ let emitProgram = function(mem: &Buffer,
                 || (fileKind == NODE_QUALIFIED_CALL
                     && (standardDescriptor(&source, &tokens, mem[fileCursor + NODE_TOKEN], mem[fileCursor + NODE_SECOND]) >= 0
                         || fileOpeningAccess(&source, &tokens, mem[fileCursor + NODE_TOKEN], mem[fileCursor + NODE_SECOND]) >= 0))
+                || (fileKind == NODE_PARAMETER && mem[fileCursor + NODE_FIRST] == TYPE_SCOPE_ERROR)
                 || (fileKind == TOKEN_FUNCTION && hasScopeError(mem[fileCursor + NODE_SECOND])) {
             break;
         };
