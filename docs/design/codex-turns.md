@@ -23196,3 +23196,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 명시하고, 함수를 거친 뒤에도 호스트 오류 번호가 남는지 확인했다.
 
 </details>
+
+<a id="turn-file-error-contracts"></a>
+
+<details>
+<summary>Core 1 예약 회차와 파일 열기·닫기 결점 객체의 함수 계약</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `OpenError`와 `CloseError`를 변수와 함수
+계약에 명시하고 호출을 거친 객체의 필드 접근을 검증했다.
+
+</details>

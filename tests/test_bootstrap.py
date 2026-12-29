@@ -2737,11 +2737,20 @@ scope {{
             second.write_bytes(b"B")
             source = f"""
 let identity = function(reason: OpenErrorReason): OpenErrorReason {{ return reason; }};
+let forwardOpen = function(error: OpenError): OpenError {{
+    assert error.code > 0 handle quit 90;
+    return error;
+}};
+let forwardClose = function(error: CloseError): CloseError {{
+    assert error.reason === CloseErrorReason::Other handle quit 91;
+    return error;
+}};
 let closeFiles = function(): Null ! ScopeExit<CloseError> {{
     return scope {{
         let first = File::open("{first}") handle (error: OpenError) {{
-            assert error is OpenError && error !is CloseError handle quit 92;
-            let reason: OpenErrorReason = match getType(error) {{ OpenError then identity(error.reason), }};
+            let saved: OpenError = forwardOpen(error);
+            assert saved is OpenError && saved !is CloseError handle quit 92;
+            let reason: OpenErrorReason = match getType(saved) {{ OpenError then identity(saved.reason), }};
             assert reason is OpenErrorReason handle quit 95;
             let missing = match getType(reason) {{
                 OpenErrorReason then reason === OpenErrorReason::Missing,
@@ -2763,7 +2772,7 @@ assert result !is Null handle quit 91;
 result handle (failure: ScopeExit<CloseError>) {{
     printLine(failure.errors.length);
     printLine(failure.errors[0].code);
-    let last = failure.errors[1];
+    let last: CloseError = forwardClose(failure.errors[1]);
     assert last is CloseError && last !is OpenError handle quit 93;
     assert (compile (CloseError !is OpenError)) handle quit 94;
     let reason: CloseErrorReason = match getType(last) {{ CloseError then last.reason, }};
