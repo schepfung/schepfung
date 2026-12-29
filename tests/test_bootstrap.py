@@ -380,6 +380,29 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program, input=b"ok\n"), b"")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"")
 
+    def test_type_diagnostics_report_expected_and_actual_types(self):
+        with tempfile.TemporaryDirectory() as temp:
+            compiler = Path(temp) / "schc"
+            self.link_bootstrap(compiler)
+            for source, diagnostic in (
+                (b"let number: Integer32 = true;", b"expected Integer32, got Boolean"),
+                (b"let byte: Byte | Null = true;", b"expected Byte | Null, got Boolean"),
+                (b"let number: Integer32 = 1u8;", b"expected Integer32, got Byte"),
+                (b"let byte: Byte | Null = compile +1i32;", b"expected Byte | Null, got Integer32"),
+                (b"let read = function(): String ! ReadError { return true; };",
+                 b"expected String ! ReadError, got Boolean"),
+                (b"let get = function(): Byte { return false; };", b"expected Byte, got Boolean"),
+                (b"let n: Integer32 = compile true;", b"expected Integer32, got Boolean"),
+                (b"let a: Byte = 1; let b = a - 2i32;", b"operand types Byte and Integer32"),
+                (b"let n = compile true / 2;", b"operand types Boolean and Integer32"),
+                (b"let A = record { n: Integer32; }; let B = record { n: Integer32; }; "
+                 b"let get = function(): A { return B { n: 1 }; };", b"expected A, got B"),
+            ):
+                with self.subTest(source=source):
+                    result = subprocess.run([compiler], input=source, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -3361,7 +3384,7 @@ match getType(next) {
             )
             self.assertEqual(literal_error.returncode, 1)
             self.assertEqual(literal_error.stdout, b"")
-            self.assertRegex(literal_error.stderr, rb"^\d+:\d+: error: type mismatch or invalid operation\n$")
+            self.assertRegex(literal_error.stderr, rb"^\d+:\d+: error: type mismatch or invalid operation: expected Bytes, got Integer32\n$")
 
             literals = rb"""
                 let cells = buffer(6);
@@ -4025,4 +4048,6 @@ match getType(next) {
                     )
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, b"")
+                    if diagnostic == rb"type mismatch or invalid operation":
+                        diagnostic += rb"(?:: [^\n]+)?"
                     self.assertRegex(result.stderr, rb"^[1-9]\d*:[1-9]\d*: error: " + diagnostic + rb"\n$")

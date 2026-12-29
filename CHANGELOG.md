@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- 타입 불일치 진단에 기대 타입과 실제 타입을 표시한다. 정수 리터럴의 타입 접미사가 문맥과 맞지 않을 때도 두 타입을 표시한다. 지원하지 않는 숫자 연산의 조합은 두 피연산자의 타입을 표시한다.
+
 - 런타임과 `compile`에서 성공 타입과 결점 가능 계약의 타입 관계를 검사할 수 있다. 예를 들어 `Integer32 is (Integer32 ! ReadError)`는 참이다.
 
 - `is`와 `!is`로 `Null ! ScopeExit<CloseError>` 및 `Integer32`의 `ScopeExit<CloseError>`·`ReadError` 가능 타입을 검사할 수 있다. 결점 이름의 나열 순서에 관계없이 같은 계약으로 해석한다.

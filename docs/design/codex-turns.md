@@ -23022,3 +23022,29 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 `core-1_58`로 커밋해 푸시했다.
 
 </details>
+
+<a id="turn-type-mismatch-diagnostics"></a>
+
+<details>
+<summary>컴파일러 타입 불일치 진단</summary>
+
+**사용자 발화 요지** · `type mismatch or invalid operation`을 보고할
+때 기대 타입과 실제 타입을 표시해 달라고 요청했다.
+
+**최종 응답 요지** · 목표 타입이 정해진 검사에서 기대 타입과 실제 타입을,
+지원하지 않는 숫자 연산 조합에서 실제 피연산자 타입을 표시한다.
+
+</details>
+
+<a id="turn-literal-type-diagnostics"></a>
+
+<details>
+<summary>Core 1 예약 회차와 정수 리터럴 접미사 진단</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약과
+[타입 불일치 진단 요청](#turn-type-mismatch-diagnostics).
+
+**최종 응답 요지** · 정수 리터럴의 명시적 타입 접미사가 기대 타입과
+다를 때 두 타입을 표시하도록 구현하고 원격 `main`에 반영했다.
+
+</details>
