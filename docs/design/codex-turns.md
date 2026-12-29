@@ -23160,3 +23160,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 계약에 명시하고 타입 검사에 사용할 수 있게 했다.
 
 </details>
+
+<a id="turn-file-reason-type-match"></a>
+
+<details>
+<summary>Core 1 예약 회차와 파일 결점 원인 타입 분기</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 파일 열기와 닫기 원인을 런타임 및 컴파일
+시점의 `match getType`에서 분기할 수 있게 했다.
+
+</details>

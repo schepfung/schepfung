@@ -1691,7 +1691,8 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 if negative == 0 { accept(parser, &tokens, b'+'); };
                 typeName = expect(&source, parser, &tokens, TOKEN_INTEGER_LITERAL);
             } else if armKind == TOKEN_INTEGER32 || armKind == TOKEN_BYTE || armKind == TOKEN_BOOLEAN || armKind == TOKEN_STRING
-                    || armKind == TOKEN_BYTES || armKind == TOKEN_NULL_TYPE || armKind == TOKEN_READ_ERROR {
+                    || armKind == TOKEN_BYTES || armKind == TOKEN_NULL_TYPE || armKind == TOKEN_READ_ERROR
+                    || armKind == TYPE_OPEN_REASON || armKind == TYPE_CLOSE_REASON {
                 typeName = advance(parser);
             } else {
                 typeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -2103,6 +2104,10 @@ let integerLiteral = function(source: &GrowBuffer<Integer32>,
 
 let isScalarTypeMatchSubject = function(code: Integer32): Boolean {
     return isNullableScalarBase(code) || isTextType(code) || code == TOKEN_NULL;
+};
+
+let isKnownTypeMatchSubject = function(code: Integer32): Boolean {
+    return isScalarTypeMatchSubject(code) || code == TYPE_OPEN_REASON || code == TYPE_CLOSE_REASON;
 };
 
 let matchDomainSize = function(source: &GrowBuffer<Integer32>, typeCode: Integer32, offset: Integer32): Integer32 {
@@ -4685,7 +4690,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         };
         hold selected: *Integer32 = 0;
         hold bound: *EvaluatedValue = subject;
-        if isScalarTypeMatchSubject(subject.typeCode) {
+        if isKnownTypeMatchSubject(subject.typeCode) {
             selected = scalarTypeMatchArm(&mem, &source, &tokens, second, subject.typeCode, offset);
         } else if isNullable(subject.typeCode) {
             let member = evalScalarMember(&heap, subject);
@@ -5435,7 +5440,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     };
                     if !constantSubject { appendBytes(&output, b"  unreachable\n"); };
                 };
-            } else if controlKind == TOKEN_MATCH && (isScalarTypeMatchSubject(subject.typeCode) || knownMemberType > 0) {
+            } else if controlKind == TOKEN_MATCH && (isKnownTypeMatchSubject(subject.typeCode) || knownMemberType > 0) {
                 let arms = mem[control + NODE_SECOND];
                 let offset = tokens[token].byteOffset;
                 hold arm: *Integer32 = 0;

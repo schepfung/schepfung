@@ -2738,7 +2738,11 @@ let closeFiles = function(): Null ! ScopeExit<CloseError> {{
         let first = File::open("{first}") handle (error: OpenError) {{
             assert error is OpenError && error !is CloseError handle quit 92;
             let reason: OpenErrorReason = identity(error.reason);
-            assert reason is OpenErrorReason && reason === OpenErrorReason::Missing handle quit 95;
+            assert reason is OpenErrorReason handle quit 95;
+            let missing = match getType(reason) {{
+                OpenErrorReason then reason === OpenErrorReason::Missing,
+            }};
+            assert missing handle quit 95;
             printLine(error.code);
             quit 1;
         }};
@@ -2759,10 +2763,18 @@ result handle (failure: ScopeExit<CloseError>) {{
     assert last is CloseError && last !is OpenError handle quit 93;
     assert (compile (CloseError !is OpenError)) handle quit 94;
     let reason: CloseErrorReason = last.reason;
-    assert reason is CloseErrorReason && reason === CloseErrorReason::Other handle quit 96;
+    assert reason is CloseErrorReason handle quit 96;
+    let other = match getType(reason) {{
+        CloseErrorReason then reason === CloseErrorReason::Other,
+    }};
+    assert other handle quit 96;
     printLine(last.code);
 }};
 assert (compile (OpenErrorReason::Other !=== OpenErrorReason::PermissionDenied)) handle quit 97;
+let compileReason = compile match getType(let reason = CloseErrorReason::Other) {{
+    CloseErrorReason then reason === CloseErrorReason::Other,
+}};
+assert compileReason handle quit 98;
 printLine(999);
 """.encode()
             ir = directory / "file-errors.ll"

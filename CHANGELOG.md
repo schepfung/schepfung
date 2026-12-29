@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- 런타임과 `compile`에서 `match getType(…)`의 `OpenErrorReason`과 `CloseErrorReason` 분기를 지원한다.
+
 - `OpenErrorReason`과 `CloseErrorReason`을 변수와 함수 계약의 타입 주석 및 타입 검사에 사용할 수 있다.
 
 - `inputLine()`의 타입 지정 `ReadError` 핸들러에서 결점 객체를 바인딩하고 `code`를 읽을 수 있다.
