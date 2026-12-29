@@ -665,7 +665,7 @@ let textLiteralType = function(kind: Integer32): Integer32 {
 let builtinTypeName = function(kind: Integer32): Integer32 {
     if kind == TOKEN_NULL_TYPE { return TOKEN_NULL; };
     if kind == TOKEN_INTEGER32 || kind == TOKEN_BYTE || kind == TOKEN_BOOLEAN
-            || kind == TOKEN_STRING || kind == TOKEN_BYTES { return kind; };
+            || kind == TOKEN_STRING || kind == TOKEN_BYTES || kind == TOKEN_READ_ERROR { return kind; };
     return 0;
 };
 

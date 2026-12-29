@@ -284,6 +284,29 @@ class BootstrapTests(unittest.TestCase):
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
 
+    def test_core1_read_error_type_check_preserves_read_defect(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "read-error-type.schepf"
+            program = directory / "read-error-type"
+            source.write_text("""
+                let result = io::stdin().readByte();
+                assert result is Byte | Null ! ReadError handle quit 6;
+                assert result !is ReadError handle quit 7;
+                assert (ReadError is ReadError) handle quit 8;
+                assert (compile (1 !is ReadError)) handle quit 9;
+                let value = result handle (_: ReadError) quit 10;
+                io::stdout().writeByte(value ?? 42u8) handle quit 11;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"A"), b"A")
+            self.assertEqual(self.run_checked(program, input=b""), b"*")
+            with (directory / "write-only").open("wb") as stream:
+                result = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (10, b"", b""))
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

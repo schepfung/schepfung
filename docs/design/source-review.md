@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-53-read-error-type)에서
+  [결점이 있는 결과의 타입 검사](#결점-검사와-검토-묶음-마무리) 규칙을
+  `ReadError` 타입 이름에 적용했다. 결과의 선언 타입과 결점 객체의
+  타입을 구별하며, 검사 이후 기존 `handle`에서 결점을 처리할 수 있다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-52-read-result-widening)에서
   [성공값 초기화](#성공값을-결점-가능-타입에-담기) 규칙을 부트스트랩의
   `Byte | Null`과 `Integer32 | Null`에 적용했다. 각 성공 타입을 대응하는

@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `ReadError` 타입 이름을 `is`와 `!is`에 사용할 수 있다. `Byte | Null ! ReadError` 값에 대한 `result is ReadError`는 거짓이며, 읽기 결점은 이후 `handle`에서 처리할 수 있다.
+
 - `Byte | Null`과 `Integer32 | Null` 성공값을 각각의 `ReadError` 가능 타입으로 넓힐 수 있다. 바인딩, 함수 인수와 반환에서 바이트·정수 값과 `null`을 보존한다.
 
 - `Readable.readByte()`의 `Byte | Null ! ReadError` 결과를 변수와 함수 매개변수·반환 타입에 선언할 수 있다. `(Byte | Null) ! ReadError`도 같은 타입이다.
