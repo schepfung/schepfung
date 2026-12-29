@@ -1071,6 +1071,35 @@ let expectNullIODefects = function(source: &GrowBuffer<Integer32>, parser: &*Par
     return if tokens[first].kind == TOKEN_READ_ERROR TYPE_NULL_READ_RESULT else TYPE_WRITE_RESULT;
 };
 
+let expectScopeOrNumberDefects = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
+        tokens: &GrowBuffer<Token>, kind: Integer32): Integer32 {
+    hold scopeError: *Boolean = false;
+    hold readError: *Boolean = false;
+    while true {
+        if kind == TOKEN_INTEGER32 && accept(parser, &tokens, TOKEN_READ_ERROR) > 0 {
+            if readError { reject(&source, tokens[(*parser).tokenIndex - 1].byteOffset, ERROR_TYPE); };
+            readError = true;
+        } else {
+            let errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
+            expect(&source, parser, &tokens, b'<');
+            expect(&source, parser, &tokens, TYPE_CLOSE_ERROR);
+            expect(&source, parser, &tokens, b'>');
+            if scopeError || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit") {
+                reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
+            };
+            scopeError = true;
+        };
+        if kind == TOKEN_NULL_TYPE || current(parser, &tokens) !== b',' { break; };
+        let following = tokens[(*parser).tokenIndex + 1];
+        if following.kind !== TOKEN_READ_ERROR
+                && !matchesBytes(&source, following.byteOffset, following.byteLength, b"ScopeExit") { break; };
+        advance(parser);
+    };
+    if kind == TOKEN_NULL_TYPE { return TYPE_SCOPE_RESULT; };
+    if scopeError && readError { return TYPE_NUMBER_BOTH; };
+    return if scopeError TYPE_NUMBER_SCOPE else TYPE_NUMBER_READ;
+};
+
 let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         tokens: &GrowBuffer<Token>, bufferFlag: Boolean): Integer32 {
     if accept(parser, &tokens, b'(') > 0 {
@@ -1147,31 +1176,7 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         if kind == TOKEN_NULL_TYPE && isNullIODefect(current(parser, &tokens)) {
             return expectNullIODefects(&source, parser, &tokens);
         };
-        hold scopeError: *Boolean = false;
-        hold readError: *Boolean = false;
-        while true {
-            if kind == TOKEN_INTEGER32 && accept(parser, &tokens, TOKEN_READ_ERROR) > 0 {
-                if readError { reject(&source, tokens[(*parser).tokenIndex - 1].byteOffset, ERROR_TYPE); };
-                readError = true;
-            } else {
-                let errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
-                expect(&source, parser, &tokens, b'<');
-                expect(&source, parser, &tokens, TYPE_CLOSE_ERROR);
-                expect(&source, parser, &tokens, b'>');
-                if scopeError || !matchesBytes(&source, tokens[errorName].byteOffset, tokens[errorName].byteLength, b"ScopeExit") {
-                    reject(&source, tokens[errorName].byteOffset, ERROR_TYPE);
-                };
-                scopeError = true;
-            };
-            if kind == TOKEN_NULL_TYPE || current(parser, &tokens) !== b',' { break; };
-            let following = tokens[(*parser).tokenIndex + 1];
-            if following.kind !== TOKEN_READ_ERROR
-                    && !matchesBytes(&source, following.byteOffset, following.byteLength, b"ScopeExit") { break; };
-            advance(parser);
-        };
-        if kind == TOKEN_NULL_TYPE { return TYPE_SCOPE_RESULT; };
-        if scopeError && readError { return TYPE_NUMBER_BOTH; };
-        return if scopeError TYPE_NUMBER_SCOPE else TYPE_NUMBER_READ;
+        return expectScopeOrNumberDefects(&source, parser, &tokens, kind);
     };
     if bufferFlag && kind == TOKEN_GROW_BUFFER_TYPE {
         advance(parser);
@@ -1230,6 +1235,8 @@ let expectTestType = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
         } else if nullable && (kind == TOKEN_INTEGER32 || kind == TOKEN_BYTE) {
             expect(&source, parser, &tokens, TOKEN_READ_ERROR);
             code = if kind == TOKEN_INTEGER32 TYPE_READ_RESULT else TYPE_FILE_READ_RESULT;
+        } else if kind == TOKEN_NULL_TYPE || kind == TOKEN_INTEGER32 {
+            code = expectScopeOrNumberDefects(&source, parser, &tokens, kind);
         } else {
             reject(&source, tokens[name].byteOffset, ERROR_TYPE);
         };

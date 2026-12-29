@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-57-scope-result-type)에서
+  [타입 검사 우변 확정](#타입-식과-모호한-else-확정)을 부트스트랩의
+  `Null`·`Integer32` 정리 결점 계약과 `Integer32 ! ReadError`에 적용했다.
+  타입 검사를 거친 뒤에도 결점은 기존 핸들러에서 처리할 수 있다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-56-file-error-types)에서
   [파일 열기와 닫기 결점](io.md#열기와-닫기-결점의-원인-타입)의
   `OpenError`와 `CloseError`를 타입 이름으로 사용할 수 있게 했다.

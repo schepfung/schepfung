@@ -2588,6 +2588,8 @@ let forward = function(): Null ! ScopeExit<CloseError> {{
     return closeFiles();
 }};
 let result = forward();
+assert result is Null ! ScopeExit<CloseError> handle quit 90;
+assert result !is Null handle quit 91;
 result handle (failure: ScopeExit<CloseError>) {{
     printLine(failure.errors.length);
     printLine(failure.errors[0].code);
@@ -2678,10 +2680,14 @@ let forward = function(): Integer32 ! ReadError, ScopeExit<CloseError> {{
     return getNumber();
 }};
 let a = forward();
+assert a is Integer32 ! ScopeExit<CloseError>, ReadError handle quit 91;
+assert a is (Integer32 ! ReadError, ScopeExit<CloseError>) handle quit 92;
+assert a !is Integer32 ! ScopeExit<CloseError> handle quit 93;
 let b: Integer32 ! ReadError = a handle (error: ScopeExit<CloseError>) {{
     printLine(error.errors.length);
     yield 7;
 }};
+assert b is Integer32 ! ReadError handle quit 94;
 let c: Integer32 = b handle (_: ReadError) {{
     printLine(102);
     yield 9;
