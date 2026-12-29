@@ -77,6 +77,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 | 줄 읽기 결점 오류 번호 구현 | [Core 1 예약 회차](codex-turns.md#turn-line-read-error-code) | [줄 입력 규칙](io.md#줄-입력) |
 | 바이트 읽기 결점 오류 번호 구현 | [Core 1 예약 회차](codex-turns.md#turn-byte-read-error-code) | [입출력 규칙](io.md#확정) |
 | 쓰기 결점 오류 번호 구현 | [Core 1 예약 회차](codex-turns.md#turn-write-error-code) | [입출력 규칙](io.md#확정) |
+| 스코프 정리 결점의 타입 값 | [Core 1 예약 회차](codex-turns.md#turn-scope-exit-type-value) | [타입 검사](types.md#타입-단언과-명시적-축소) |
 | 스코프 정리 결점 객체의 타입 분기 | [Core 1 예약 회차](codex-turns.md#turn-scope-exit-type-match) | [타입 분기 규칙](syntax.md#gettype으로-타입-분기) |
 | 스코프 정리 결점 객체의 타입 검사 | [Core 1 예약 회차](codex-turns.md#turn-scope-exit-type-test) | [타입 검사](types.md#타입-단언과-명시적-축소) |
 | 스코프 정리 결점 객체의 함수 계약 | [Core 1 예약 회차](codex-turns.md#turn-scope-exit-contracts) | [자동 닫기 결점](io.md#자동-닫기-결점) |

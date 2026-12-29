@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `ScopeExit<CloseError>`를 런타임과 `compile`에서 타입 값으로 저장하고 비교할 수 있다.
+
 - `match getType(…)`에서 `ScopeExit<CloseError>` 객체를 분기하고 분기 안에서 `errors` 목록을 읽을 수 있다.
 
 - `ScopeExit<CloseError>`를 `is`와 `!is`의 타입으로 사용할 수 있다. 정리 결점이 포함될 수 있는 결과와 핸들러에서 받은 결점 객체의 타입을 구분한다.

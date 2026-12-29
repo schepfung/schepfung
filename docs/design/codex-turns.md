@@ -23244,3 +23244,15 @@ Core 1 실행·검증 절차와 [진행률](../core/1.0.md#구현-진행률)을 
 분기 안의 정리 실패 목록 접근을 검증했다.
 
 </details>
+
+<a id="turn-scope-exit-type-value"></a>
+
+<details>
+<summary>Core 1 예약 회차와 스코프 정리 결점의 타입 값</summary>
+
+**요청 근거** · 6분 간격의 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `ScopeExit<CloseError>`를 타입 값으로 저장하고
+런타임과 `compile`에서 비교할 수 있게 했다.
+
+</details>

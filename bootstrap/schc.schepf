@@ -152,6 +152,7 @@ let NODE_FILE_FLAG = compile 1033;
 let NODE_NAMED_ARGUMENT = compile 1034;
 let NODE_TYPE_TEST = compile 1035;
 let NODE_FILE_REASON = compile 1036;
+let NODE_TYPE_LITERAL = compile 1037;
 let NODE_INDEX = compile 1005;
 let NODE_BLOCK = compile 1010;
 let NODE_MUTABLE_BINDING = compile 1011;
@@ -1412,6 +1413,9 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             if accept(parser, &tokens, b'(') > 0 {
                 left = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
                 expect(&source, parser, &tokens, b')');
+            } else if startsScopeExitType(&source, &tokens, (*parser).tokenIndex) {
+                expectScopeExitType(&source, parser, &tokens);
+                left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_TYPE_LITERAL, token, TYPE_SCOPE_ERROR, 0, 0);
             } else {
                 let nameFlag = (kind == TOKEN_IDENTIFIER) || (TOKEN_PRINT <= kind && kind <= TOKEN_WRITE_BYTE)
                     || kind == TOKEN_PRINT_LINE || kind == TOKEN_INPUT_LINE || (kind == TOKEN_WRITE_ERROR_BYTE) || (kind == TOKEN_COPY_BYTES) || (TOKEN_GROW_BUFFER <= kind && kind <= TOKEN_APPEND_BYTES);
@@ -4775,6 +4779,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         if result.flow == 0 { return evaluated(TOKEN_NULL, 0); };
         return result;
     };
+    if kind == NODE_TYPE_LITERAL { return evaluated(TYPE_TYPE_VALUE, first); };
     if kind == NODE_FILE_REASON { return evaluated(first, fileReasonMember(&source, tokens[token], first)); };
     if kind == NODE_QUALIFIED_CALL {
         if fileOpeningAccess(&source, &tokens, token, second) >= 0
@@ -5822,6 +5827,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             if count !== mem[recordNode + NODE_SECOND] { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             return emitted(recordNode, value);
+        };
+        if category == NODE_TYPE_LITERAL {
+            return emitted(TYPE_TYPE_VALUE, emitConstant(&mem, &output, codegen, first));
         };
         if category == NODE_FILE_REASON {
             return emitted(first, emitConstant(&mem, &output, codegen, fileReasonMember(&source, tokens[token], first)));

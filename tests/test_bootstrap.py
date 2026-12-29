@@ -2777,6 +2777,9 @@ assert result !is ScopeExit<CloseError> handle quit 88;
 result handle (failure: ScopeExit<CloseError>) {{
     let saved: ScopeExit<CloseError> = forwardCleanup(failure);
     assert saved is ScopeExit<CloseError> && saved is (ScopeExit<CloseError>) handle quit 89;
+    let cleanupType = ScopeExit<CloseError>;
+    assert saved is cleanupType && getType(saved) === cleanupType handle quit 89;
+    assert (compile (ScopeExit<CloseError> === ScopeExit<CloseError>)) handle quit 89;
     let count = match getType(saved) {{
         ScopeExit<CloseError> then saved.errors.length,
     }};
