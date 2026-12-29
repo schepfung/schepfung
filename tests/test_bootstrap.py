@@ -343,13 +343,15 @@ class BootstrapTests(unittest.TestCase):
             source = directory / "write-error-type.schepf"
             program = directory / "write-error-type"
             source.write_text("""
+                let forward = function(error: WriteError): WriteError { return error; };
                 let result: Null ! WriteError = print("ok");
                 assert result is Null ! WriteError handle quit 6;
                 assert result !is WriteError handle quit 7;
                 assert (compile (WriteError !is ReadError)) handle quit 8;
                 result handle (error: WriteError) {
-                    assert error is WriteError handle quit 9;
-                    let code: Integer32 | Null = match getType(error) { WriteError then error.code, };
+                    let saved: WriteError = forward(error);
+                    assert saved is WriteError handle quit 9;
+                    let code: Integer32 | Null = match getType(saved) { WriteError then saved.code, };
                     printLine(code, stream: io::stderr()) handle quit 11;
                     quit 10;
                 };
@@ -495,11 +497,13 @@ class BootstrapTests(unittest.TestCase):
             source = directory / "line-read-code.schepf"
             program = directory / "line-read-code"
             source.write_text("""
+                let forward = function(error: ReadError): ReadError { return error; };
                 let read = function(): String ! ReadError, InvalidUTF8Error {
                     return inputLine();
                 };
                 let line = read() handle (error: ReadError) {
-                    let code: Integer32 | Null = match getType(error) { ReadError then error.code, };
+                    let saved: ReadError = forward(error);
+                    let code: Integer32 | Null = match getType(saved) { ReadError then saved.code, };
                     printLine(code, stream: io::stderr()) handle quit 2;
                     yield "read failure";
                 } handle (_: InvalidUTF8Error) "invalid UTF-8";

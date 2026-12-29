@@ -1192,7 +1192,8 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         return NAMED_TYPE_BASE + advance(parser);
     };
     if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || kind == TOKEN_BYTE
-            || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || isTextType(kind))) {
+            || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON || isNullIODefect(kind)
+            || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || isTextType(kind))) {
         advance(parser);
         if kind == TOKEN_BUFFER_TYPE && accept(parser, &tokens, b'<') > 0 {
             let name = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
