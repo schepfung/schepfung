@@ -487,6 +487,32 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((copied.returncode, copied.stdout), (1, b""))
             self.assertIn(b"error:", copied.stderr)
 
+    def test_core1_line_read_error_exposes_host_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "line-read-code.schepf"
+            program = directory / "line-read-code"
+            source.write_text("""
+                let read = function(): String ! ReadError, InvalidUTF8Error {
+                    return inputLine();
+                };
+                let line = read() handle (error: ReadError) {
+                    let code: Integer32 | Null = error.code;
+                    printLine(code, stream: io::stderr()) handle quit 2;
+                    yield "read failure";
+                } handle (_: InvalidUTF8Error) "invalid UTF-8";
+                print(line) handle quit 3;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"ok\n"), b"ok\n")
+            self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"invalid UTF-8")
+            with (directory / "write-only").open("wb") as stream:
+                failed = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
+            self.assertEqual((failed.returncode, failed.stdout, failed.stderr),
+                             (0, b"read failure", f"{errno.EBADF}\n".encode()))
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

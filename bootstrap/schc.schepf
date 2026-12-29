@@ -6015,7 +6015,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                         let parameter = mem[second + NODE_TOKEN];
                         if parameter > 0 && !matchesBytes(&source, tokens[parameter].byteOffset,
                                 tokens[parameter].byteLength, b"_") {
-                            reject(&source, tokens[parameter].byteOffset, ERROR_TYPE);
+                            if !readType { reject(&source, tokens[parameter].byteOffset, ERROR_TYPE); };
+                            let hostCode = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, 2);
+                            let slot = emitSlot(&mem, &output, codegen, second);
+                            emitStore(&mem, &output, codegen, hostCode, slot);
+                            bind(&source, &mem, codegen, &tokens, &bindings, parameter, TOKEN_READ_ERROR, slot, false);
                         };
                         let enclosingYield = (*codegen).yieldScope;
                         (*codegen).yieldScope = node;
