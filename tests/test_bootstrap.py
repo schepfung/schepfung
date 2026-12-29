@@ -307,6 +307,34 @@ class BootstrapTests(unittest.TestCase):
                 result = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout, result.stderr), (10, b"", b""))
 
+    def test_core1_invalid_utf8_type_check_preserves_defect(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "invalid-utf8-type.schepf"
+            program = directory / "invalid-utf8-type"
+            source.write_text("""
+                let read = function(): String ! ReadError, InvalidUTF8Error {
+                    return inputLine();
+                };
+                let result = read();
+                assert result is String ! InvalidUTF8Error, ReadError handle quit 6;
+                assert result !is InvalidUTF8Error handle quit 7;
+                assert (InvalidUTF8Error !is ReadError) handle quit 8;
+                assert (compile (InvalidUTF8Error is InvalidUTF8Error)) handle quit 9;
+                let line = result handle (_: InvalidUTF8Error) quit 10
+                    handle (_: ReadError) quit 11;
+                print(line) handle quit 12;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"ok\n"), b"ok\n")
+            invalid = subprocess.run([program], input=b"\xff\n", capture_output=True, timeout=30)
+            self.assertEqual((invalid.returncode, invalid.stdout, invalid.stderr), (10, b"", b""))
+            with (directory / "write-only").open("wb") as stream:
+                failed = subprocess.run([program], stdin=stream, capture_output=True, timeout=30)
+            self.assertEqual((failed.returncode, failed.stdout, failed.stderr), (11, b"", b""))
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

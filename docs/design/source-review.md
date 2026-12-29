@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-core1-54-invalid-utf8-type)에서
+  [줄 입력](io.md#줄-입력)의 `InvalidUTF8Error`를 타입 이름으로 사용할
+  수 있게 했다. 입력 결과의 타입을 검사한 뒤에도 읽기 결점과 디코딩
+  결점을 각각 처리할 수 있다.
+
 - [예약 구현 회차](codex-turns.md#turn-core1-53-read-error-type)에서
   [결점이 있는 결과의 타입 검사](#결점-검사와-검토-묶음-마무리) 규칙을
   `ReadError` 타입 이름에 적용했다. 결과의 선언 타입과 결점 객체의

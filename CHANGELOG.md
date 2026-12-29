@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `InvalidUTF8Error` 타입 이름을 `is`와 `!is`에 사용할 수 있다. 줄 입력 결과의 타입 검사를 거친 뒤에도 UTF-8 디코딩과 읽기 결점은 각각 `handle`로 처리할 수 있다.
+
 - `ReadError` 타입 이름을 `is`와 `!is`에 사용할 수 있다. `Byte | Null ! ReadError` 값에 대한 `result is ReadError`는 거짓이며, 읽기 결점은 이후 `handle`에서 처리할 수 있다.
 
 - `Byte | Null`과 `Integer32 | Null` 성공값을 각각의 `ReadError` 가능 타입으로 넓힐 수 있다. 바인딩, 함수 인수와 반환에서 바이트·정수 값과 `null`을 보존한다.

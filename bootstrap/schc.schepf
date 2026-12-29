@@ -117,6 +117,7 @@ let TOKEN_TO = compile 369;
 let TOKEN_SHL = compile 370;
 let TOKEN_SHR = compile 371;
 let TOKEN_USHR = compile 372;
+let TOKEN_INVALID_UTF8_ERROR = compile 373;
 
 let STANDARD_INPUT = compile 0;
 let STANDARD_OUTPUT = compile 1;
@@ -585,6 +586,7 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"scope") { return TOKEN_SCOPE; };
     if matchesBytes(&source, start, size, b"Null") { return TOKEN_NULL_TYPE; };
     if matchesBytes(&source, start, size, b"ReadError") { return TOKEN_READ_ERROR; };
+    if matchesBytes(&source, start, size, b"InvalidUTF8Error") { return TOKEN_INVALID_UTF8_ERROR; };
     if matchesBytes(&source, start, size, b"null") { return TOKEN_NULL; };
     if matchesBytes(&source, start, size, b"compile") { return TOKEN_COMPILE; };
     if matchesBytes(&source, start, size, b"then") { return TOKEN_THEN; };
@@ -665,7 +667,8 @@ let textLiteralType = function(kind: Integer32): Integer32 {
 let builtinTypeName = function(kind: Integer32): Integer32 {
     if kind == TOKEN_NULL_TYPE { return TOKEN_NULL; };
     if kind == TOKEN_INTEGER32 || kind == TOKEN_BYTE || kind == TOKEN_BOOLEAN
-            || kind == TOKEN_STRING || kind == TOKEN_BYTES || kind == TOKEN_READ_ERROR { return kind; };
+            || kind == TOKEN_STRING || kind == TOKEN_BYTES || kind == TOKEN_READ_ERROR
+            || kind == TOKEN_INVALID_UTF8_ERROR { return kind; };
     return 0;
 };
 
@@ -1008,9 +1011,9 @@ let lineCanDecodeFail = function(code: Integer32): Boolean {
     return code !== TYPE_LINE_READ_RESULT && code !== TYPE_NULLABLE_LINE_READ_RESULT;
 };
 
-let lineDefect = function(source: &GrowBuffer<Integer32>, name: Token): Integer32 {
+let lineDefect = function(name: Token): Integer32 {
     if name.kind == TOKEN_READ_ERROR { return TYPE_LINE_READ_RESULT; };
-    if name.kind == TOKEN_IDENTIFIER && matchesBytes(&source, name.byteOffset, name.byteLength, b"InvalidUTF8Error") {
+    if name.kind == TOKEN_INVALID_UTF8_ERROR {
         return TYPE_LINE_UTF8_RESULT;
     };
     return 0;
@@ -1018,11 +1021,11 @@ let lineDefect = function(source: &GrowBuffer<Integer32>, name: Token): Integer3
 
 let expectLineDefects = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         tokens: &GrowBuffer<Token>, nullable: Boolean): Integer32 {
-    let first = lineDefect(&source, tokens[(*parser).tokenIndex]);
+    let first = lineDefect(tokens[(*parser).tokenIndex]);
     if first == 0 { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
     advance(parser);
     if current(parser, &tokens) == b',' {
-        let second = lineDefect(&source, tokens[(*parser).tokenIndex + 1]);
+        let second = lineDefect(tokens[(*parser).tokenIndex + 1]);
         if second > 0 {
             advance(parser);
             if second == first { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
@@ -1498,7 +1501,8 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 if !shorthand && accept(parser, &tokens, b'(') > 0 {
                     parameter = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     expect(&source, parser, &tokens, b':');
-                    errorName = accept(parser, &tokens, TOKEN_READ_ERROR);
+                    let defect = current(parser, &tokens);
+                    if defect == TOKEN_READ_ERROR || defect == TOKEN_INVALID_UTF8_ERROR { errorName = advance(parser); };
                     if errorName == 0 { errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); };
                     if accept(parser, &tokens, b'<') > 0 {
                         causeName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -5739,7 +5743,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if value.typeCode == TYPE_NO_FLOW { return value; };
                 if isLineResult(value.typeCode) {
                     let noType = errorName == 0;
-                    let defect = if noType 0 else lineDefect(&source, tokens[errorName]);
+                    let defect = if noType 0 else lineDefect(tokens[errorName]);
                     let readType = defect == TYPE_LINE_READ_RESULT;
                     let utf8Type = defect == TYPE_LINE_UTF8_RESULT;
                     if causeName > 0 || !(noType || readType || utf8Type) {
