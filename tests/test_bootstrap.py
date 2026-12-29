@@ -2732,11 +2732,13 @@ scope {{
             first.write_bytes(b"A")
             second.write_bytes(b"B")
             source = f"""
+let identity = function(reason: OpenErrorReason): OpenErrorReason {{ return reason; }};
 let closeFiles = function(): Null ! ScopeExit<CloseError> {{
     return scope {{
         let first = File::open("{first}") handle (error: OpenError) {{
             assert error is OpenError && error !is CloseError handle quit 92;
-            assert error.reason === OpenErrorReason::Missing handle quit 95;
+            let reason: OpenErrorReason = identity(error.reason);
+            assert reason is OpenErrorReason && reason === OpenErrorReason::Missing handle quit 95;
             printLine(error.code);
             quit 1;
         }};
@@ -2756,7 +2758,8 @@ result handle (failure: ScopeExit<CloseError>) {{
     let last = failure.errors[1];
     assert last is CloseError && last !is OpenError handle quit 93;
     assert (compile (CloseError !is OpenError)) handle quit 94;
-    assert last.reason === CloseErrorReason::Other handle quit 96;
+    let reason: CloseErrorReason = last.reason;
+    assert reason is CloseErrorReason && reason === CloseErrorReason::Other handle quit 96;
     printLine(last.code);
 }};
 assert (compile (OpenErrorReason::Other !=== OpenErrorReason::PermissionDenied)) handle quit 97;

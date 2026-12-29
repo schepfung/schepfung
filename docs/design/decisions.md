@@ -77,6 +77,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 | 줄 읽기 결점 오류 번호 구현 | [Core 1 예약 회차](codex-turns.md#turn-line-read-error-code) | [줄 입력 규칙](io.md#줄-입력) |
 | 바이트 읽기 결점 오류 번호 구현 | [Core 1 예약 회차](codex-turns.md#turn-byte-read-error-code) | [입출력 규칙](io.md#확정) |
 | 쓰기 결점 오류 번호 구현 | [Core 1 예약 회차](codex-turns.md#turn-write-error-code) | [입출력 규칙](io.md#확정) |
+| 열기·닫기 결점 원인 타입 이름 | [Core 1 예약 회차](codex-turns.md#turn-file-reason-types) | [입출력 규칙](io.md#열기와-닫기-결점의-원인-타입) |
 | 파일 열기·닫기 결점의 원인 구현 | [Core 1 예약 회차](codex-turns.md#turn-file-error-reasons) | [입출력 규칙](io.md#열기와-닫기-결점의-원인-타입) |
 | 파일 열기 결과의 타입 검사 | [런타임 타입 검사](codex-turns.md#turn-open-result-type-test) | [검토 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자) |
 | 파일 열기 결과의 출력 스트림 진단 | [오류 위치 수정](codex-turns.md#turn-open-result-stream-diagnostic) · [줄·바이트 입출력 진단](codex-turns.md#turn-stream-use-diagnostics) | [파일 입출력 규칙](io.md#확정) |

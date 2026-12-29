@@ -592,6 +592,8 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"WriteError") { return TYPE_WRITE_ERROR; };
     if matchesBytes(&source, start, size, b"OpenError") { return TYPE_OPEN_ERROR; };
     if matchesBytes(&source, start, size, b"CloseError") { return TYPE_CLOSE_ERROR; };
+    if matchesBytes(&source, start, size, b"OpenErrorReason") { return TYPE_OPEN_REASON; };
+    if matchesBytes(&source, start, size, b"CloseErrorReason") { return TYPE_CLOSE_REASON; };
     if matchesBytes(&source, start, size, b"InvalidUTF8Error") { return TOKEN_INVALID_UTF8_ERROR; };
     if matchesBytes(&source, start, size, b"null") { return TOKEN_NULL; };
     if matchesBytes(&source, start, size, b"compile") { return TOKEN_COMPILE; };
@@ -675,7 +677,8 @@ let builtinTypeName = function(kind: Integer32): Integer32 {
     if kind == TOKEN_INTEGER32 || kind == TOKEN_BYTE || kind == TOKEN_BOOLEAN
             || kind == TOKEN_STRING || kind == TOKEN_BYTES || kind == TOKEN_READ_ERROR
             || kind == TOKEN_INVALID_UTF8_ERROR || kind == TYPE_WRITE_ERROR
-            || kind == TYPE_OPEN_ERROR || kind == TYPE_CLOSE_ERROR { return kind; };
+            || kind == TYPE_OPEN_ERROR || kind == TYPE_CLOSE_ERROR
+            || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON { return kind; };
     return 0;
 };
 
@@ -1188,7 +1191,8 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
     if bufferFlag && kind == TOKEN_IDENTIFIER {
         return NAMED_TYPE_BASE + advance(parser);
     };
-    if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || kind == TOKEN_BYTE || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || isTextType(kind))) {
+    if kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || kind == TOKEN_BYTE
+            || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON || (bufferFlag && (kind == TOKEN_BUFFER_TYPE || isTextType(kind))) {
         advance(parser);
         if kind == TOKEN_BUFFER_TYPE && accept(parser, &tokens, b'<') > 0 {
             let name = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
@@ -1388,7 +1392,8 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 hold qualifierMember: *Integer32 = 0;
                 hold flagName: *Integer32 = 0;
                 hold reasonType: *Integer32 = 0;
-                if kind == TOKEN_IDENTIFIER && accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
+                if (kind == TOKEN_IDENTIFIER || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON)
+                        && accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
                     qualifierMember = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     if accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
                         if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"File")
@@ -1396,10 +1401,8 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                             reject(&source, tokens[qualifierMember].byteOffset, ERROR_UNKNOWN_NAME);
                         };
                         flagName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
-                    } else if matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"OpenErrorReason") {
-                        reasonType = TYPE_OPEN_REASON;
-                    } else if matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"CloseErrorReason") {
-                        reasonType = TYPE_CLOSE_REASON;
+                    } else if kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON {
+                        reasonType = kind;
                     } else if current(parser, &tokens) !== b'(' {
                         rejectExpected(&source, tokens[(*parser).tokenIndex].byteOffset, b'(');
                     };
