@@ -7080,7 +7080,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitTypedStore(&mem, &output, codegen, code, stored, pointer);
                 return emitted(code, stored);
             };
-            let assigned = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, value, code, tokens[mem[second + NODE_TOKEN]].byteOffset);
+            let offset = tokens[mem[second + NODE_TOKEN]].byteOffset;
+            let assigned = if isNumberResult(code)
+                then emitNumberResult(&source, &mem, &output, &tokens, codegen, value, code, offset)
+                else emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, value, code, offset);
             requireType(&source, &mem, &tokens, assigned, code, tokens[mem[second + NODE_TOKEN]].byteOffset);
             emitTypedStore(&mem, &output, codegen, code, assigned.registerId, pointer);
             return assigned;
@@ -7487,6 +7490,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold value: *Integer32 = raw.registerId;
             if isLineResult(expectedType) || isNullable(expectedType) {
                 value = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, raw, expectedType, tokens[token].byteOffset).registerId;
+                inferred = expectedType;
+            } else if isNumberResult(expectedType) {
+                value = emitNumberResult(&source, &mem, &output, &tokens, codegen, raw, expectedType, tokens[mem[second + NODE_TOKEN]].byteOffset).registerId;
                 inferred = expectedType;
             } else if isNullIOResult(expectedType) {
                 value = emitNullIOResult(&source, &mem, &output, codegen, raw, expectedType, tokens[mem[second + NODE_TOKEN]].byteOffset).registerId;

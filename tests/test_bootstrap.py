@@ -2891,7 +2891,12 @@ let getNumber = function(): Integer32 ! ScopeExit<CloseError>, ReadError {{
 let forward = function(): Integer32 ! ReadError, ScopeExit<CloseError> {{
     return getNumber();
 }};
-let a = forward();
+let initial: Integer32 ! ReadError = 6;
+assert (initial handle quit 90) === 6 handle quit 90;
+hold a: *Integer32 ! ReadError, ScopeExit<CloseError> = initial;
+a = 8;
+assert (a handle quit 90) === 8 handle quit 90;
+a = forward();
 assert a is Integer32 ! ScopeExit<CloseError>, ReadError handle quit 91;
 assert a is (Integer32 ! ReadError, ScopeExit<CloseError>) handle quit 92;
 assert a !is Integer32 ! ScopeExit<CloseError> handle quit 93;
