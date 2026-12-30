@@ -682,6 +682,42 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_compile_nonempty_list_operations_have_pure_result_types(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-list-length.schepf"
+            program = directory / "compile-list-length"
+            source.write_text("""
+                let number: Integer32 = compile [10, 20][-1];
+                let word: String = compile ["하나", "둘"][3];
+                let data: Bytes = compile [b"xyz"][0];
+                let stored: Integer32 = compile scope {
+                    hold values = [1];
+                    let result: Integer32 = values[0] = 19;
+                    yield result + values[0];
+                };
+                let recovered = compile scope {
+                    hold values: *List<Integer32> = [1];
+                    values = [];
+                    yield (values[0] = 99) !! 7;
+                };
+                let forwarded: Integer32 ! EmptyListError = compile [42][0];
+                printLine(number);
+                printLine(word);
+                printLine(data.length);
+                printLine(stored);
+                printLine(recovered);
+                printLine(forwarded !! quit 1);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "20\n둘\n3\n38\n7\n42\n".encode())
+            invalid = b"let x: Integer32 = compile scope { let v: List<Integer32> = []; yield v[0]; };"
+            result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"got Integer32 ! EmptyListError", result.stderr)
+
     def test_core1_nonempty_list_literals_keep_length_facts_through_copies(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

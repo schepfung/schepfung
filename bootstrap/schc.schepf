@@ -4986,7 +4986,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                     };
                     heap[result + 1 + evalListPosition(index.data, length)] = stored.data;
                     heap[binding + EVAL_BINDING_VALUE] = result;
-                    return evalIndexResult(&source, &tokens, &heap, stored, TYPE_INTEGER_LIST_INDEX, token);
+                    return stored;
                 };
                 if !isBuffer(bufferValue.typeCode) || index.typeCode !== TOKEN_INTEGER32 {
                     reject(&source, offset, ERROR_TYPE);
@@ -5289,8 +5289,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 return evalIndexResult(&source, &tokens, &heap, evaluated(TOKEN_EMPTY_LIST_ERROR, 4), result, token);
             };
             let position = evalListPosition(index.data, length);
-            let item = evaluated(element, heap[value.data + 1 + position]);
-            return evalIndexResult(&source, &tokens, &heap, item, result, token);
+            return evaluated(element, heap[value.data + 1 + position]);
         };
         if value.typeCode == TOKEN_STRING {
             hold cursor: *Integer32 = evaluatedStringStart(&source, &tokens, value.data);
