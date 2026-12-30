@@ -268,39 +268,89 @@ static void free_input_strings(void)
     }
 }
 
-const int32_t *sch_string_next_scalar(const int32_t **cursor)
+static int32_t *allocate_string_cells(size_t size)
 {
-    const int32_t *start = *cursor;
-    int32_t head = start[0];
-    size_t width = head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4;
-    *cursor = start + width;
-
-    struct sch_input_string *scalar = malloc(sizeof *scalar + (width + 1) * sizeof(int32_t));
-    if (scalar == NULL || (!input_cleanup_registered && atexit(free_input_strings) != 0)) {
-        free(scalar);
+    if (size > (SIZE_MAX - sizeof(struct sch_input_string)) / sizeof(int32_t) - 1) {
+        sch_file_free_failures(sch_file_scope_release(NULL));
+        exit(1);
+    }
+    struct sch_input_string *string = malloc(sizeof *string + (size + 1) * sizeof(int32_t));
+    if (string == NULL || (!input_cleanup_registered && atexit(free_input_strings) != 0)) {
+        free(string);
         sch_file_free_failures(sch_file_scope_release(NULL));
         exit(1);
     }
     input_cleanup_registered = 1;
-    scalar->next = input_strings;
-    input_strings = scalar;
-    scalar->cells[0] = 1;
-    memcpy(scalar->cells + 1, start, width * sizeof(int32_t));
-    return scalar->cells;
+    string->next = input_strings;
+    input_strings = string;
+    return string->cells;
+}
+
+static size_t scalar_width(int32_t head)
+{
+    return head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4;
+}
+
+const int32_t *sch_string_next_scalar(const int32_t **cursor)
+{
+    const int32_t *start = *cursor;
+    size_t width = scalar_width(start[0]);
+    *cursor = start + width;
+
+    int32_t *cells = allocate_string_cells(width);
+    cells[0] = 1;
+    memcpy(cells + 1, start, width * sizeof(int32_t));
+    return cells;
+}
+
+static const int32_t *scalar_position(const int32_t *text, int32_t index)
+{
+    if (index < 0)
+        index += text[0];
+    if (index < 0 || index >= text[0])
+        return NULL;
+    const int32_t *cursor = text + 1;
+    for (int32_t i = 0; i < index; ++i)
+        cursor += scalar_width(cursor[0]);
+    return cursor;
 }
 
 void sch_string_scalar_at(const int32_t *text, int32_t index, struct sch_line_result *result)
 {
-    if (index < 0 || index >= text[0]) {
+    const int32_t *cursor = scalar_position(text, index);
+    if (cursor == NULL) {
         *result = (struct sch_line_result){NULL, SCH_LINE_INDEX_ERROR, index, 0};
         return;
     }
-    const int32_t *cursor = text + 1;
-    for (int32_t i = 0; i < index; ++i) {
-        int32_t head = cursor[0];
-        cursor += head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4;
-    }
     *result = (struct sch_line_result){sch_string_next_scalar(&cursor), SCH_LINE_VALUE, 0, 0};
+}
+
+void sch_string_replace_scalar(const int32_t **target, int32_t index, const int32_t *replacement,
+                               struct sch_line_result *result)
+{
+    const int32_t *text = *target;
+    const int32_t *cursor = scalar_position(text, index);
+    if (cursor == NULL) {
+        *result = (struct sch_line_result){NULL, SCH_LINE_INDEX_ERROR, index, 0};
+        return;
+    }
+    int64_t length = (int64_t)text[0] - 1 + replacement[0];
+    size_t old_size = core_string_byte_count(text);
+    size_t width = scalar_width(cursor[0]);
+    size_t prefix = (size_t)(cursor - (text + 1));
+    size_t suffix = old_size - prefix - width;
+    size_t replacement_size = core_string_byte_count(replacement);
+    if (length > INT32_MAX || replacement_size > SIZE_MAX - (old_size - width)) {
+        sch_file_free_failures(sch_file_scope_release(NULL));
+        exit(1);
+    }
+    int32_t *cells = allocate_string_cells(prefix + replacement_size + suffix);
+    cells[0] = (int32_t)length;
+    memcpy(cells + 1, text + 1, prefix * sizeof(int32_t));
+    memcpy(cells + 1 + prefix, replacement + 1, replacement_size * sizeof(int32_t));
+    memcpy(cells + 1 + prefix + replacement_size, cursor + width, suffix * sizeof(int32_t));
+    *target = cells;
+    *result = (struct sch_line_result){replacement, SCH_LINE_VALUE, 0, 0};
 }
 
 static size_t utf8_width(const uint8_t *bytes, size_t available)

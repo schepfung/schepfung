@@ -765,14 +765,15 @@ class BootstrapTests(unittest.TestCase):
                     yield "end";
                 };
                 printLine(missing) handle quit 4;
-                printLine(text[-1] !! "negative") handle quit 4;
+                printLine(text[-1] !! "wrong") handle quit 4;
+                printLine(text[-7] !! "negative") handle quit 4;
                 printLine(""[0] !! "empty") handle quit 4;
                 let line = inputLine() !! quit 6;
                 printLine(line[1] !! "short") handle quit 4;
             """)
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input="x한\n".encode()),
-                             "‍\ń\nend\nnegative\nempty\n한\n".encode())
+                             "‍\ń\nend\ń\nnegative\nempty\n한\n".encode())
             for invalid in (
                 b'let s: String = "x"[0];',
                 b'let s: String ! ReadError = "x"[0];',
@@ -780,6 +781,36 @@ class BootstrapTests(unittest.TestCase):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"got String ! IndexError", result.stderr)
+
+    def test_core1_string_index_assignment_is_atomic_and_returns_the_stored_value(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "string-update.schepf"
+            program = directory / "string-update"
+            source.write_text("""
+                hold text: *String = "가👩끝";
+                let old = text;
+                let written = (text[1] = "새🙂") !! quit 2;
+                printLine(written) handle quit 1;
+                printLine(text) handle quit 1;
+                let removed = (text[-1] = "") !! quit 2;
+                assert removed.length === 0 handle quit 3;
+                printLine(text) handle quit 1;
+                let recovered = (text[-4] = "bad") handle (_: IndexError) "preserved";
+                printLine(recovered) handle quit 1;
+                printLine(text) handle quit 1;
+                printLine(old) handle quit 1;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program),
+                             "새🙂\n가새🙂끝\n가새🙂\npreserved\n가새🙂\n가👩끝\n".encode())
+            invalid = subprocess.run(
+                [compiler], input=b'let text = "x"; text[0] = "y";',
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
 
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:

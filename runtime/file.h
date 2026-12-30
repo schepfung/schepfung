@@ -62,6 +62,8 @@ struct sch_line_result {
 
 const int32_t *sch_string_next_scalar(const int32_t **cursor);
 void sch_string_scalar_at(const int32_t *text, int32_t index, struct sch_line_result *result);
+void sch_string_replace_scalar(const int32_t **target, int32_t index, const int32_t *replacement,
+                               struct sch_line_result *result);
 void sch_file_input_core_line(int descriptor, struct sch_line_result *result);
 struct sch_file_owner *sch_file_scope_release(struct sch_file_owner *mark);
 void sch_file_free_failures(struct sch_file_owner *failures);

@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-string-index-assignment)에서
+  [문자열 요소 인덱스](collections-and-generics.md#문자열-요소-인덱스)의
+  음수 인덱스, 교체, 삭제 및 실패 시 원본 보존 규칙을 런타임 가변
+  바인딩에 적용했다. 성공한 대입식은 오른쪽 문자열을 반환한다.
+
 - [예약 구현 회차](codex-turns.md#turn-string-indexing)에서
   [문자열 요소 인덱스](collections-and-generics.md#문자열-요소-인덱스)를
   런타임의 `Integer32` 인덱스에 적용했다. 범위 밖 조회의
