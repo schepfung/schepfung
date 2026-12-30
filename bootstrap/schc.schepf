@@ -137,6 +137,8 @@ let TYPE_PROCESS_STRING_RESULT = compile 389;
 let TYPE_PROCESS_BYTE_INDEX = compile 390;
 let TYPE_PROCESS_STRING_INDEX = compile 391;
 let TOKEN_EMPTY_LIST_ERROR = compile 392;
+let TYPE_INTEGER_LIST = compile 393;
+let TYPE_INTEGER_LIST_INDEX = compile 394;
 
 let STANDARD_INPUT = compile 0;
 let STANDARD_OUTPUT = compile 1;
@@ -316,7 +318,7 @@ let Binding = record {
     initializedBinding: Integer32;
     constantNode: Integer32;
     narrowedValue: Boolean;
-    nonemptyProcessList: Boolean;
+    nonemptyList: Boolean;
 };
 
 let EmptyNode = record { reserved: Integer32; };
@@ -1032,8 +1034,22 @@ let expectGrowItem = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
     return item;
 };
 
-let isProcessIndexResult = function(code: Integer32): Boolean {
-    return code == TYPE_PROCESS_BYTE_INDEX || code == TYPE_PROCESS_STRING_INDEX;
+let listElementType = function(code: Integer32): Integer32 {
+    if code == TYPE_PROCESS_BYTES { return TOKEN_BYTES; };
+    if code == TYPE_PROCESS_STRINGS { return TOKEN_STRING; };
+    if code == TYPE_INTEGER_LIST { return TOKEN_INTEGER32; };
+    return 0;
+};
+
+let listTypeOf = function(element: Integer32): Integer32 {
+    if element == TOKEN_BYTES { return TYPE_PROCESS_BYTES; };
+    if element == TOKEN_STRING { return TYPE_PROCESS_STRINGS; };
+    if element == TOKEN_INTEGER32 { return TYPE_INTEGER_LIST; };
+    return 0;
+};
+
+let isListIndexResult = function(code: Integer32): Boolean {
+    return code == TYPE_PROCESS_BYTE_INDEX || code == TYPE_PROCESS_STRING_INDEX || code == TYPE_INTEGER_LIST_INDEX;
 };
 
 let stringCanIndexFail = function(code: Integer32): Boolean {
@@ -1233,13 +1249,13 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         advance(parser);
         expect(&source, parser, &tokens, b'<');
         let item = current(parser, &tokens);
-        if item !== TOKEN_BYTES && item !== TOKEN_STRING {
+        if listTypeOf(item) == 0 {
             reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE);
         };
         advance(parser);
         expect(&source, parser, &tokens, b'>');
         if accept(parser, &tokens, b'!') == 0 {
-            return if item == TOKEN_BYTES then TYPE_PROCESS_BYTES else TYPE_PROCESS_STRINGS;
+            return listTypeOf(item);
         };
         if item !== TOKEN_STRING { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
         expect(&source, parser, &tokens, TOKEN_INVALID_UTF8_ERROR);
@@ -1279,6 +1295,9 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         };
         if kind == TOKEN_NULL_TYPE && isNullIODefect(current(parser, &tokens)) {
             return expectNullIODefects(&source, parser, &tokens);
+        };
+        if kind == TOKEN_INTEGER32 && accept(parser, &tokens, TOKEN_EMPTY_LIST_ERROR) > 0 {
+            return TYPE_INTEGER_LIST_INDEX;
         };
         return expectScopeOrNumberDefects(&source, parser, &tokens, kind);
     };
@@ -1998,8 +2017,8 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     } else {
                         mutable = accept(parser, &tokens, b'*') > 0;
                         fieldType = expectType(&source, parser, &tokens, false);
-                        if fieldType == TYPE_READ_RESULT || fieldType == TYPE_FILE_READ_RESULT || isLineResult(fieldType) || isProcessIndexResult(fieldType) || isTextType(fieldType) || isNullable(fieldType)
-                                || fieldType == TYPE_PROCESS_BYTES || fieldType == TYPE_PROCESS_STRINGS || fieldType == TYPE_PROCESS_STRING_RESULT { reject(&source, tokens[member].byteOffset, ERROR_TYPE); };
+                        if fieldType == TYPE_READ_RESULT || fieldType == TYPE_FILE_READ_RESULT || isLineResult(fieldType) || isListIndexResult(fieldType) || isTextType(fieldType) || isNullable(fieldType)
+                                || listElementType(fieldType) > 0 || fieldType == TYPE_PROCESS_STRING_RESULT { reject(&source, tokens[member].byteOffset, ERROR_TYPE); };
                     };
                 };
                 expect(&source, parser, &tokens, b'=');
@@ -2075,8 +2094,8 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 let field = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                 expect(&source, parser, &tokens, b':');
                 let code = expectType(&source, parser, &tokens, false);
-                if code == TYPE_READ_RESULT || code == TYPE_FILE_READ_RESULT || isLineResult(code) || isProcessIndexResult(code) || isTextType(code) || isNullable(code)
-                        || code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS || code == TYPE_PROCESS_STRING_RESULT {
+                if code == TYPE_READ_RESULT || code == TYPE_FILE_READ_RESULT || isLineResult(code) || isListIndexResult(code) || isTextType(code) || isNullable(code)
+                        || listElementType(code) > 0 || code == TYPE_PROCESS_STRING_RESULT {
                     reject(&source, tokens[field].byteOffset, ERROR_TYPE);
                 };
                 expect(&source, parser, &tokens, b';');
@@ -2506,7 +2525,7 @@ let bind = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     let slot = (*codegen).bindingEnd;
     if slot >= BINDING_TABLE_CAPACITY { reject(&source, tokens[token].byteOffset, ERROR_RESOURCE_LIMIT); };
     bindings[slot] = Binding {
-        token: token, typeCode: typeCode, registerId: pointer, mutableFlag: mutableFlag, initializedBinding: 0, constantNode: 0, narrowedValue: false, nonemptyProcessList: false,
+        token: token, typeCode: typeCode, registerId: pointer, mutableFlag: mutableFlag, initializedBinding: 0, constantNode: 0, narrowedValue: false, nonemptyList: false,
     };
     (*codegen).bindingEnd = slot + 1;
     return slot;
@@ -2748,6 +2767,8 @@ let diagnosticType = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     if code == TOKEN_BYTES { return diagnosticText(b"Bytes"); };
     if code == TYPE_PROCESS_BYTES { return diagnosticText(b"List<Bytes>"); };
     if code == TYPE_PROCESS_STRINGS { return diagnosticText(b"List<String>"); };
+    if code == TYPE_INTEGER_LIST { return diagnosticText(b"List<Integer32>"); };
+    if code == TYPE_INTEGER_LIST_INDEX { return diagnosticText(b"Integer32 ! EmptyListError"); };
     if code == TYPE_PROCESS_STRING_RESULT { return diagnosticText(b"List<String> ! InvalidUTF8Error"); };
 
     if code == TOKEN_NULL { return diagnosticText(b"Null"); };
@@ -2980,8 +3001,8 @@ let isNullIOResult = function(code: Integer32): Boolean {
 let emitValueType = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, code: Integer32): Integer32 {
-    if code == TYPE_RANGE || code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS { return appendBytes(&output, b"ptr "); };
-    if isLineResult(code) || isProcessIndexResult(code) || code == TYPE_PROCESS_STRING_RESULT || code == TOKEN_INVALID_UTF8_ERROR { return appendBytes(&output, b"{ ptr, i32, i32, i64 } "); };
+    if code == TYPE_RANGE || listElementType(code) > 0 { return appendBytes(&output, b"ptr "); };
+    if isLineResult(code) || isListIndexResult(code) || code == TYPE_PROCESS_STRING_RESULT || code == TOKEN_INVALID_UTF8_ERROR { return appendBytes(&output, b"{ ptr, i32, i32, i64 } "); };
     if isNumberResult(code) { return appendBytes(&output, b"{ i32, ptr, i32, i32 } "); };
     if isNullIOResult(code) { return appendBytes(&output, b"[3 x i32] "); };
     if isStreamBorrow(code) { return appendBytes(&output, b"i32 "); };
@@ -3845,25 +3866,28 @@ let emitNullableOrLineResult = function(source: &GrowBuffer<Integer32>, mem: &Bu
     if isNullable(expected) {
         return emitNullableScalar(&source, &mem, &output, &tokens, codegen, value, expected, offset);
     };
-    if !isLineResult(expected) && !isProcessIndexResult(expected) && expected !== TYPE_PROCESS_STRING_RESULT { return value; };
+    if !isLineResult(expected) && !isListIndexResult(expected) && expected !== TYPE_PROCESS_STRING_RESULT { return value; };
     if isNullableLineResult(expected) && value.typeCode == TOKEN_NULL {
         let packed = startInstruction(&mem, &output, codegen);
         appendBytes(&output, b"freeze { ptr, i32, i32, i64 } zeroinitializer\n");
         return emitted(expected, packed);
     };
     let optionalString = value.typeCode == TYPE_NULLABLE_STRING;
-    let base = if expected == TYPE_PROCESS_BYTE_INDEX then TOKEN_BYTES
+    let base = if expected == TYPE_INTEGER_LIST_INDEX then TOKEN_INTEGER32
+        else if expected == TYPE_PROCESS_BYTE_INDEX then TOKEN_BYTES
         else if expected == TYPE_PROCESS_STRING_RESULT then TYPE_PROCESS_STRINGS else TOKEN_STRING;
     if value.typeCode == base || (optionalString && isNullableLineResult(expected)) {
         let text = if base == TOKEN_STRING then emitStringPointer(&mem, &output, codegen, value) else value.registerId;
         let packed = startInstruction(&mem, &output, codegen);
-        appendBytes(&output, b"insertvalue { ptr, i32, i32, i64 } zeroinitializer, ptr ");
+        appendBytes(&output, b"insertvalue { ptr, i32, i32, i64 } zeroinitializer, ");
+        if base == TOKEN_INTEGER32 { appendBytes(&output, b"i32 "); } else { appendBytes(&output, b"ptr "); };
         emitRegister(&output, text);
-        appendBytes(&output, b", 0\n");
+        if base == TOKEN_INTEGER32 { appendBytes(&output, b", 2\n"); }
+        else { appendBytes(&output, b", 0\n"); };
         return emitted(expected, packed);
     };
     if value.typeCode == expected { return value; };
-    if isLineResult(value.typeCode) && !isProcessIndexResult(expected) && expected !== TYPE_PROCESS_STRING_RESULT
+    if isLineResult(value.typeCode) && !isListIndexResult(expected) && expected !== TYPE_PROCESS_STRING_RESULT
             && (!isNullableLineResult(value.typeCode) || isNullableLineResult(expected))
             && (!lineCanReadFail(value.typeCode) || lineCanReadFail(expected))
             && (!lineCanDecodeFail(value.typeCode) || lineCanDecodeFail(expected))
@@ -4416,6 +4440,7 @@ let defectContractSuccessType = function(code: Integer32): Integer32 {
     if isNullableLineResult(code) { return TYPE_NULLABLE_STRING; };
     if code == TYPE_PROCESS_STRING_RESULT { return TYPE_PROCESS_STRINGS; };
     if code == TYPE_PROCESS_BYTE_INDEX { return TOKEN_BYTES; };
+    if code == TYPE_INTEGER_LIST_INDEX { return TOKEN_INTEGER32; };
     if code == TYPE_PROCESS_STRING_INDEX { return TOKEN_STRING; };
     if isLineResult(code) { return TOKEN_STRING; };
     if isNumberResult(code) { return TOKEN_INTEGER32; };
@@ -4683,7 +4708,7 @@ let convertCallValue = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         output: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>, codegen: &*CodegenState,
         value: EmittedValue, expected: Integer32, token: Integer32): Integer32 {
     hold converted: *Integer32 = value.registerId;
-    if isLineResult(expected) || isProcessIndexResult(expected) || expected == TYPE_PROCESS_STRING_RESULT || isNullable(expected) {
+    if isLineResult(expected) || isListIndexResult(expected) || expected == TYPE_PROCESS_STRING_RESULT || isNullable(expected) {
         converted = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, value, expected, tokens[token].byteOffset).registerId;
     } else if isNullIOResult(expected) {
         converted = emitNullIOResult(&source, &mem, &output, codegen, value, expected, tokens[token].byteOffset).registerId;
@@ -6057,13 +6082,13 @@ let narrowProcessLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
     let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
     if slot == 0 { return 0; };
     let original = bindings[slot];
-    if original.mutableFlag || original.nonemptyProcessList
-            || (original.typeCode !== TYPE_PROCESS_BYTES && original.typeCode !== TYPE_PROCESS_STRINGS) {
+    if original.mutableFlag || original.nonemptyList
+            || (listElementType(original.typeCode) == 0) {
         return 0;
     };
     let narrowed = bind(&source, &mem, codegen, &tokens, &bindings, name, original.typeCode, original.registerId, false);
     hold direct: *Binding = bindings[narrowed];
-    direct.nonemptyProcessList = true;
+    direct.nonemptyList = true;
     bindings[narrowed] = direct;
     return narrowed;
 };
@@ -6637,8 +6662,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if bindings[binding].registerId < 0 { reject(&source, tokens[token].byteOffset, ERROR_UNINITIALIZED); };
             if bindings[binding].narrowedValue || isBuffer(code) || isBorrow(code) || (!bindings[binding].mutableFlag
                     && (isTextType(code) || code == TYPE_RANGE || code == TOKEN_NULL || isNullable(code) || isAggregate(code) || code == TYPE_READ_RESULT || code == TYPE_FILE_READ_RESULT
-                    || isNumberResult(code) || isNullIOResult(code) || isLineResult(code) || code == TYPE_SCOPE_RESULT || code == TYPE_SCOPE_ERROR || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR || code == TYPE_CLOSE_ERRORS || code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS
-                    || code == TYPE_PROCESS_STRING_RESULT || isProcessIndexResult(code) || code == TOKEN_INVALID_UTF8_ERROR)) {
+                    || isNumberResult(code) || isNullIOResult(code) || isLineResult(code) || code == TYPE_SCOPE_RESULT || code == TYPE_SCOPE_ERROR || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR || code == TYPE_CLOSE_ERRORS || listElementType(code) > 0
+                    || code == TYPE_PROCESS_STRING_RESULT || isListIndexResult(code) || code == TOKEN_INVALID_UTF8_ERROR)) {
                 return emitted(code, bindings[binding].registerId);
             };
             return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
@@ -6786,7 +6811,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 };
                 rejectUnknownName(&source, name);
             };
-            if recordNode == TYPE_PROCESS_BYTES || recordNode == TYPE_PROCESS_STRINGS {
+            if listElementType(recordNode) > 0 {
                 if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"length") {
                     reject(&source, tokens[token].byteOffset, ERROR_TYPE);
                 };
@@ -6821,12 +6846,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             return emitted(mem[field + NODE_FIRST], result);
         };
         if category == NODE_LIST_LITERAL {
-            hold elementType: *Integer32 = 0;
-            if expected == TYPE_PROCESS_BYTES { elementType = TOKEN_BYTES; };
-            if expected == TYPE_PROCESS_STRINGS || expected == TYPE_PROCESS_STRING_RESULT { elementType = TOKEN_STRING; };
+            hold elementType: *Integer32 = listElementType(expected);
+            if expected == TYPE_PROCESS_STRING_RESULT { elementType = TOKEN_STRING; };
             if first == 0 && elementType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             let list = startInstruction(&mem, &output, codegen);
-            appendBytes(&output, b"call ptr @sch_text_list_create(i32 ");
+            appendBytes(&output, b"call ptr @sch_list_create(i32 ");
             emitNumber(&output, second);
             appendBytes(&output, b")\n");
             hold item: *Integer32 = first;
@@ -6837,26 +6861,28 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if value.typeCode == TYPE_NO_FLOW { return value; };
                 let offset = tokens[mem[item + NODE_TOKEN]].byteOffset;
                 if elementType == 0 {
-                    if !isTextType(value.typeCode) { reject(&source, offset, ERROR_TYPE); };
+                    if listTypeOf(value.typeCode) == 0 { reject(&source, offset, ERROR_TYPE); };
                     elementType = value.typeCode;
                 };
                 requireType(&source, &mem, &tokens, value, elementType, offset);
-                appendBytes(&output, b"  call void @sch_text_list_initialize(ptr ");
+                if elementType == TOKEN_INTEGER32 { appendBytes(&output, b"  call void @sch_integer_list_initialize(ptr "); }
+                else { appendBytes(&output, b"  call void @sch_text_list_initialize(ptr "); };
                 emitRegister(&output, list);
                 appendBytes(&output, b", i32 ");
                 emitNumber(&output, index);
-                appendBytes(&output, b", ptr ");
+                if elementType == TOKEN_INTEGER32 { appendBytes(&output, b", i32 "); }
+                else { appendBytes(&output, b", ptr "); };
                 emitRegister(&output, value.registerId);
                 appendBytes(&output, b")\n");
                 item = mem[item + NODE_NEXT];
                 index = index + 1;
             };
-            return emitted(if elementType == TOKEN_BYTES then TYPE_PROCESS_BYTES else TYPE_PROCESS_STRINGS, list);
+            return emitted(listTypeOf(elementType), list);
         };
         if category == NODE_SLICE {
             let text = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if text.typeCode == TYPE_NO_FLOW { return text; };
-            let processList = text.typeCode == TYPE_PROCESS_BYTES || text.typeCode == TYPE_PROCESS_STRINGS;
+            let processList = listElementType(text.typeCode) > 0;
             if !processList {
                 requireType(&source, &mem, &tokens, text, TOKEN_STRING, tokens[token].byteOffset);
             };
@@ -6895,30 +6921,32 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let bufferId = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if bufferId.typeCode == TYPE_NO_FLOW { return bufferId; };
             let code = bufferId.typeCode;
-            let processList = code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS;
+            let processList = listElementType(code) > 0;
             if !processList && !isBuffer(code) && !isTextType(code) && code !== TYPE_CLOSE_ERRORS { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             let element = itemType(code);
             let index = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
             if index.typeCode == TYPE_NO_FLOW { return index; };
             requireType(&source, &mem, &tokens, index, TOKEN_INTEGER32, tokens[mem[second + NODE_TOKEN]].byteOffset);
             if processList {
-                let resultType = if code == TYPE_PROCESS_STRINGS then TYPE_PROCESS_STRING_INDEX else TYPE_PROCESS_BYTE_INDEX;
+                let resultType = if code == TYPE_INTEGER_LIST then TYPE_INTEGER_LIST_INDEX
+                    else if code == TYPE_PROCESS_STRINGS then TYPE_PROCESS_STRING_INDEX else TYPE_PROCESS_BYTE_INDEX;
                 let result = emitMutableSlot(&mem, &output, codegen, &flows, node, resultType);
                 appendBytes(&output, b"  call void @sch_process_index(ptr ");
                 emitRegister(&output, bufferId.registerId);
                 appendBytes(&output, b", i32 ");
                 emitRegister(&output, index.registerId);
                 appendBytes(&output, b", i32 ");
-                emitNumber(&output, if code == TYPE_PROCESS_STRINGS then 1 else 0);
+                emitNumber(&output, if code == TYPE_INTEGER_LIST then 2 else if code == TYPE_PROCESS_STRINGS then 1 else 0);
                 appendBytes(&output, b", ptr ");
                 emitRegister(&output, result);
                 appendBytes(&output, b")\n");
                 let indexed = emitLoad(&mem, &output, codegen, resultType, result);
                 if mem[first] == NODE_ATOM && tokens[mem[first + NODE_TOKEN]].kind == TOKEN_IDENTIFIER {
                     let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[first + NODE_TOKEN]);
-                    if slot > 0 && bindings[slot].nonemptyProcessList {
-                        let elementType = if code == TYPE_PROCESS_STRINGS then TOKEN_STRING else TOKEN_BYTES;
-                        return emitted(elementType, extractCell(&mem, &output, codegen, resultType, indexed, 0));
+                    if slot > 0 && bindings[slot].nonemptyList {
+                        let elementType = listElementType(code);
+                        let cell = if elementType == TOKEN_INTEGER32 then 2 else 0;
+                        return emitted(elementType, extractCell(&mem, &output, codegen, resultType, indexed, cell));
                     };
                 };
                 return emitted(resultType, indexed);
@@ -6977,7 +7005,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     first, EMIT_VALUE, depth + 1, if directScope TYPE_SCOPE_RESULT else 0);
                 if value.typeCode == TYPE_NO_FLOW { return value; };
                 let processArguments = value.typeCode == TYPE_PROCESS_STRING_RESULT;
-                let processIndex = isProcessIndexResult(value.typeCode);
+                let processIndex = isListIndexResult(value.typeCode);
                 if isLineResult(value.typeCode) || processArguments || processIndex {
                     let noType = errorName == 0;
                     let defect = if noType 0 else lineDefect(tokens[errorName]);
@@ -6996,6 +7024,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     let handlesEmpty = (noType || emptyType) && processIndex;
                     if !handlesRead && !handlesUTF8 && !handlesIndex && !handlesEmpty { return value; };
                     let successBase = if processArguments then TYPE_PROCESS_STRINGS
+                        else if value.typeCode == TYPE_INTEGER_LIST_INDEX then TOKEN_INTEGER32
                         else if value.typeCode == TYPE_PROCESS_BYTE_INDEX then TOKEN_BYTES else TOKEN_STRING;
                     hold resultType: *Integer32 = successBase;
                     if canReadFail && !handlesRead { resultType = TYPE_LINE_READ_RESULT; };
@@ -7024,7 +7053,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     emitLabel(&mem, &output, codegen, successLabel);
                     hold success: *Integer32 = value.registerId;
                     if resultType == successBase {
-                        success = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, 0);
+                        let cell = if successBase == TOKEN_INTEGER32 then 2 else 0;
+                        success = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, cell);
                     };
                     hold successType: *Integer32 = resultType;
                     if resultType == TOKEN_STRING && isNullableLineResult(value.typeCode) {
@@ -8445,7 +8475,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 return emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                     second, mode, depth + 1, expected);
             };
-            if isNullIOResult(leftType) || isNumberResult(leftType) || isLineResult(leftType) || isProcessIndexResult(leftType) || leftType == TYPE_PROCESS_STRING_RESULT || hasScopeError(leftType)
+            if isNullIOResult(leftType) || isNumberResult(leftType) || isLineResult(leftType) || isListIndexResult(leftType) || leftType == TYPE_PROCESS_STRING_RESULT || hasScopeError(leftType)
                     || leftType == TYPE_READ_RESULT || leftType == TYPE_FILE_READ_RESULT
                     || leftType == TYPE_WRITE_RESULT || isOpenResult(leftType) || isOptionalFile(leftType)
                     || isOwnedFile(leftType) {
@@ -8873,7 +8903,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 let destination = allocateRange(&mem, &output, codegen);
                 value = copyRangeState(&mem, &output, codegen, value, destination);
             };
-            if isLineResult(expectedType) || isProcessIndexResult(expectedType) || expectedType == TYPE_PROCESS_STRING_RESULT || isNullable(expectedType) {
+            if isLineResult(expectedType) || isListIndexResult(expectedType) || expectedType == TYPE_PROCESS_STRING_RESULT || isNullable(expectedType) {
                 value = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, raw, expectedType, tokens[token].byteOffset).registerId;
                 inferred = expectedType;
             } else if isNumberResult(expectedType) {
@@ -8899,7 +8929,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitTypedStore(&mem, &output, codegen, inferred, value, pointer);
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, pointer, true);
             } else if standardBinding || isOwnedFile(inferred) || isOptionalFile(inferred) || inferred == TYPE_FILE_READ_RESULT || inferred == TYPE_SCOPE_RESULT
-                    || inferred == TYPE_RANGE || isNumberResult(inferred) || isNullIOResult(inferred) || isLineResult(inferred) || inferred == TYPE_SCOPE_ERROR || inferred == TYPE_CLOSE_ERRORS || inferred == TYPE_PROCESS_BYTES || inferred == TYPE_PROCESS_STRINGS || inferred == TYPE_PROCESS_STRING_RESULT || isProcessIndexResult(inferred) || inferred == TOKEN_INVALID_UTF8_ERROR || inferred == TYPE_OPEN_ERROR || inferred == TYPE_CLOSE_ERROR || isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) || inferred == TYPE_READ_RESULT {
+                    || inferred == TYPE_RANGE || isNumberResult(inferred) || isNullIOResult(inferred) || isLineResult(inferred) || inferred == TYPE_SCOPE_ERROR || inferred == TYPE_CLOSE_ERRORS || listElementType(inferred) > 0 || inferred == TYPE_PROCESS_STRING_RESULT || isListIndexResult(inferred) || inferred == TOKEN_INVALID_UTF8_ERROR || inferred == TYPE_OPEN_ERROR || inferred == TYPE_CLOSE_ERROR || isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) || inferred == TYPE_READ_RESULT {
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, value, false);
             } else {
                 let pointer = emitSlot(&mem, &output, codegen, node);
@@ -9002,7 +9032,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if hasScopeError(result.typeCode) && !hasScopeError(expected) {
                 reject(&source, tokens[mem[first + NODE_TOKEN]].byteOffset, ERROR_UNDECLARED_SCOPE_EXIT);
             };
-            if isLineResult(expected) || isProcessIndexResult(expected) || expected == TYPE_PROCESS_STRING_RESULT || isNullable(expected) {
+            if isLineResult(expected) || isListIndexResult(expected) || expected == TYPE_PROCESS_STRING_RESULT || isNullable(expected) {
                 registerId = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, result, expected, tokens[token].byteOffset).registerId;
             } else if isNullIOResult(expected) {
                 registerId = emitNullIOResult(&source, &mem, &output, codegen, result, expected, tokens[token].byteOffset).registerId;
@@ -9150,14 +9180,16 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let closeErrors = iterable.typeCode == TYPE_CLOSE_ERRORS;
             let processBytes = iterable.typeCode == TYPE_PROCESS_BYTES;
             let processStrings = iterable.typeCode == TYPE_PROCESS_STRINGS;
-            if !rangeSource && !bytesSource && !stringSource && !closeErrors && !processBytes && !processStrings && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
+            let integers = iterable.typeCode == TYPE_INTEGER_LIST;
+            if !rangeSource && !bytesSource && !stringSource && !closeErrors && !processBytes && !processStrings && !integers && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
                 reject(&source, tokens[mem[iterableNode + NODE_TOKEN]].byteOffset, ERROR_TYPE);
             };
             let loopMark = if (*codegen).growUsedFlag then emitGrowMark(&mem, &output, codegen) else 0;
             let itemCode = if bytesSource then TOKEN_BYTE
                 else if stringSource || processStrings then TOKEN_STRING
                 else if closeErrors then TYPE_CLOSE_ERROR
-                else if processBytes then TOKEN_BYTES else itemType(iterable.typeCode);
+                else if processBytes then TOKEN_BYTES
+                else if integers then TOKEN_INTEGER32 else itemType(iterable.typeCode);
             if rangeSource && mem[iterableNode] == NODE_ATOM {
                 let name = mem[iterableNode + NODE_TOKEN];
                 let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
@@ -9179,7 +9211,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitTypedStore(&mem, &output, codegen, TOKEN_STRING, cursor, cursorSlot);
             };
             if !rangeSource && !closeErrors {
-                length = if bytesSource || stringSource || processBytes || processStrings then emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, iterable.registerId)
+                length = if bytesSource || stringSource || processBytes || processStrings || integers then emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, iterable.registerId)
                     else emitGrowLength(&mem, &output, codegen, iterable.registerId);
                 indexSlot = emitSlot(&mem, &output, codegen, node);
                 let zeroIndex = emitConstant(&mem, &output, codegen, 0);
@@ -9265,6 +9297,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     elementValue = startInstruction(&mem, &output, codegen);
                     appendBytes(&output, b"call ptr @sch_string_next_scalar(ptr ");
                     emitRegister(&output, cursorSlot);
+                    appendBytes(&output, b")\n");
+                } else if integers && elementToken > 0 {
+                    elementValue = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"call i32 @sch_integer_list_at(ptr ");
+                    emitRegister(&output, iterable.registerId);
+                    appendBytes(&output, b", i32 ");
+                    emitRegister(&output, currentIndex);
                     appendBytes(&output, b")\n");
                 } else if processStrings && elementToken > 0 {
                     elementValue = startInstruction(&mem, &output, codegen);
@@ -9487,12 +9526,12 @@ let emitFunction = function(mem: &Buffer,
             appendBytes(&output, b"freeze i32 %a");
             emitNumber(&output, index);
             emitByte(&output, b'\n');
-        } else if isTextType(code) || isBuffer(code) || isBorrow(code) || code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS {
+        } else if isTextType(code) || isBuffer(code) || isBorrow(code) || listElementType(code) > 0 {
             address = startInstruction(&mem, &output, codegen);
             appendBytes(&output, b"getelementptr i32, ptr %a");
             emitNumber(&output, index);
             appendBytes(&output, b", i32 0\n");
-        } else if isAggregate(code) || isNumberResult(code) || isLineResult(code) || isProcessIndexResult(code) || code == TYPE_PROCESS_STRING_RESULT || isNullable(code) || isReadResult(code)
+        } else if isAggregate(code) || isNumberResult(code) || isLineResult(code) || isListIndexResult(code) || code == TYPE_PROCESS_STRING_RESULT || isNullable(code) || isReadResult(code)
                 || isNullIOResult(code)
                 || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR || code == TYPE_SCOPE_ERROR {
             address = startInstruction(&mem, &output, codegen);
@@ -10178,7 +10217,7 @@ let emitProgram = function(mem: &Buffer,
     if driverUsed {
         appendBytes(&output, b"declare void @__schc_init(i32, ptr)\ndeclare i32 @__schc_arg_count()\ndeclare i32 @__schc_arg_byte(i32, i32)\ndeclare i32 @__schc_prepare(i32, i32, i32)\ndeclare i32 @__schc_finish()\n");
     };
-    appendBytes(&output, b"declare ptr @sch_text_list_create(i32)\ndeclare void @sch_text_list_initialize(ptr, i32, ptr)\ndeclare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(ptr, i32)\ndeclare ptr @sch_process_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
+    appendBytes(&output, b"declare ptr @sch_list_create(i32)\ndeclare void @sch_text_list_initialize(ptr, i32, ptr)\ndeclare void @sch_integer_list_initialize(ptr, i32, i32)\ndeclare i32 @sch_integer_list_at(ptr, i32)\ndeclare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(ptr, i32)\ndeclare ptr @sch_process_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
     if driverUsed || processUsed {
         appendBytes(&output, b"define i32 @main(i32 %argc, ptr %argv) {\n");
     } else {

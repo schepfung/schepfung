@@ -289,6 +289,7 @@ static int32_t *allocate_string_cells(size_t size)
 
 union sch_list_cell {
     int32_t index;
+    int32_t integer;
     const int32_t *value;
 };
 
@@ -332,7 +333,7 @@ static struct sch_argument_slice *allocate_list(size_t count, bool has_values)
     return list;
 }
 
-struct sch_argument_view *sch_text_list_create(int32_t count)
+struct sch_argument_view *sch_list_create(int32_t count)
 {
     return &allocate_list((size_t)count, true)->view;
 }
@@ -342,6 +343,17 @@ void sch_text_list_initialize(struct sch_argument_view *view, int32_t index, con
     // The view is the first member of its owning allocation.
     struct sch_argument_slice *list = (struct sch_argument_slice *)view;
     list->items[index].value = value;
+}
+
+void sch_integer_list_initialize(struct sch_argument_view *view, int32_t index, int32_t value)
+{
+    struct sch_argument_slice *list = (struct sch_argument_slice *)view;
+    list->items[index].integer = value;
+}
+
+int32_t sch_integer_list_at(const struct sch_argument_view *view, int32_t index)
+{
+    return view->items[index].integer;
 }
 
 static int32_t argument_index(const struct sch_argument_view *view, int32_t index)
@@ -485,7 +497,7 @@ const struct sch_argument_view *sch_process_slice(const struct sch_argument_view
         if (index < 0)
             index += view->length;
         if (view->has_values)
-            slice->items[i].value = view->items[index].value;
+            slice->items[i] = view->items[index];
         else
             slice->items[i].index = argument_index(view, (int32_t)index);
         position += step;
@@ -664,7 +676,7 @@ const int32_t *sch_process_string_argument_at(const struct sch_argument_view *vi
     return process_strings[argument_index(view, index) - 1];
 }
 
-void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t strings,
+void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t element_kind,
                        struct sch_line_result *result)
 {
     if (view->length == 0) {
@@ -674,7 +686,11 @@ void sch_process_index(const struct sch_argument_view *view, int32_t index, int3
     index %= view->length;
     if (index < 0)
         index += view->length;
-    const int32_t *value = strings ? sch_process_string_argument_at(view, index)
+    if (element_kind == 2) {
+        *result = (struct sch_line_result){NULL, SCH_LINE_VALUE, sch_integer_list_at(view, index), 0};
+        return;
+    }
+    const int32_t *value = element_kind == 1 ? sch_process_string_argument_at(view, index)
                                    : sch_process_argument_at(view, index);
     *result = (struct sch_line_result){value, SCH_LINE_VALUE, 0, 0};
 }

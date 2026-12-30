@@ -23548,3 +23548,15 @@ LLVM 생성을 수정했다. 기본 예제는 실행되지만 같은 반복자�
 문맥이 있는 빈 리터럴을 기존 목록 연산에 연결했다.
 
 </details>
+
+<a id="turn-integer-list-operations"></a>
+
+<details>
+<summary>Core 1 예약 회차와 Integer32 목록 연산</summary>
+
+**요청 근거** · 오전 10시까지의 20분 간격 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `List<Integer32>`의 런타임 생성·순회·슬라이싱과
+`EmptyListError`를 포함하는 환형 조회 계약을 구현했다.
+
+</details>

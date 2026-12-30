@@ -682,6 +682,32 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_integer_lists_support_literals_iteration_and_index_contracts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "integer-list.schepf"
+            program = directory / "integer-list"
+            source.write_text("""
+                let pick = function(items: List<Integer32>, index: Integer32): Integer32 ! EmptyListError {
+                    return items[index];
+                };
+                let values: List<Integer32> = [10, -20, 30,];
+                for value: Integer32 in values[::-1] { printLine(value); };
+                printLine(pick(values, -4) !! quit 1);
+                printLine(pick([], 0) !! 42);
+                if values.length > 0 { printLine(values[4]); };
+                let promoted = function(): Integer32 ! EmptyListError { return -7; };
+                printLine(promoted() !! quit 2);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"30\n-20\n10\n30\n42\n-20\n-7\n")
+            result = subprocess.run([compiler], input=b'let values: List<Integer32> = ["text"];',
+                                    capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"expected Integer32, got String", result.stderr)
+
     def test_core1_text_list_literals_use_context_and_share_list_operations(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
