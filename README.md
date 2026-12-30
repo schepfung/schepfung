@@ -44,6 +44,8 @@ build/schc --emit-llvm -o copy.ll build/copy-line.schepf
 64비트 POSIX 환경에서 Clang이 있으면 [run.sh](scripts/run.sh)로 소스를 컴파일하고 바로 실행할 수 있다.
 `build/schc`가 있으면 재사용하고, 없으면 저장소의 LLVM IR에서 컴파일러를 임시로 빌드한다.
 스크립트는 POSIX 파일 런타임을 링크하고, 프로그램 실행이 끝나면 임시 실행 파일을 정리한다.
+소스 경로 표기는 프로그램의 `process::argv()` 첫 항목으로 전달한다. 경로 뒤의 인수는 모두
+프로그램에 전달한다. `./scripts/run.sh --help`로 실행기 사용법을 확인할 수 있다.
 
 ```sh
 printf 'Hello, Schepfung!\n' | ./scripts/run.sh build/copy-line.schepf

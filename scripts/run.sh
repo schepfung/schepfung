@@ -1,9 +1,18 @@
 #!/bin/sh
 set -eu
 
+usage() {
+    printf 'Usage: %s [--help] SOURCE.schepf [PROGRAM_ARGUMENTS...]\n' "$0"
+}
+
 if [ "$#" -lt 1 ]; then
-    printf 'Usage: %s SOURCE.schepf [PROGRAM_ARGUMENTS...]\n' "$0" >&2
+    usage >&2
     exit 2
+fi
+
+if [ "$1" = "--help" ]; then
+    usage
+    exit 0
 fi
 
 source_file=$1
@@ -28,4 +37,5 @@ fi
 
 "$compiler" < "$source_file" > "$out/program.ll"
 clang -Wno-override-module "$out/program.ll" "$root/runtime/file.c" -o "$out/a.out"
-"$out/a.out" "$@"
+clang "$root/runtime/program_launcher.c" -o "$out/launch"
+"$out/launch" "$out/a.out" "$source_file" "$@"

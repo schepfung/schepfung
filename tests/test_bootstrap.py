@@ -682,6 +682,33 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_runner_preserves_source_spelling_and_program_arguments(self):
+        runner = ROOT / "scripts" / "run.sh"
+        help_output = self.run_checked(runner, "--help")
+        self.assertIn(b"Usage:", help_output)
+
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            source = directory / "with space.schepf"
+            source.write_text("""
+                for raw in process::argv() {
+                    for value in raw { printLine(value); };
+                    printLine(-1);
+                };
+                let args = process::args() !! quit 9;
+                printLine(args.length);
+                quit 5;
+            """)
+            source_spelling = "./with space.schepf"
+            args = ["--help", "--", "-x", "", "한"]
+            result = subprocess.run([runner, source_spelling, *args], cwd=directory,
+                                    capture_output=True, timeout=60)
+            expected = b"".join(
+                b"".join(f"{value}\n".encode() for value in argument.encode()) + b"-1\n"
+                for argument in [source_spelling, *args]
+            ) + b"5\n"
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (5, expected, b""))
+
     def test_core1_process_string_arguments_decode_atomically(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
