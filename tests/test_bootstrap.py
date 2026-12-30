@@ -682,6 +682,41 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_empty_list_contract_crosses_function_boundaries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "index-contract.schepf"
+            program = directory / "index-contract"
+            source.write_text("""
+                let readRaw = function(index: Integer32): Bytes ! EmptyListError {
+                    return process::argsBytes()[index];
+                };
+                let forward = function(arg: Bytes ! EmptyListError): Bytes ! EmptyListError {
+                    return arg;
+                };
+                let readText = function(): String ! EmptyListError {
+                    let args = process::args() !! quit 9;
+                    return args[0];
+                };
+                let raw: Bytes ! EmptyListError = forward(readRaw(-1));
+                let clean = raw handle (_: EmptyListError) { yield b"fallback"; };
+                printLine(clean.length);
+                hold text: *String ! EmptyListError = readText();
+                printLine(text !! "fallback");
+                text = "ready";
+                printLine(text !! "wrong");
+                printLine((forward(b"ok") !! quit 8).length);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"8\nfallback\nready\n2\n")
+            self.assertEqual(self.run_checked(program, "hello"), b"5\nhello\nready\n2\n")
+            invalid = b'let f = function(): String ! EmptyListError { return "a"[0]; };'
+            result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"expected String ! EmptyListError, got String ! IndexError", result.stderr)
+
     def test_core1_process_argument_lists_wrap_and_report_empty(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

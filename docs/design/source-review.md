@@ -6100,3 +6100,11 @@ core-1_4로 커밋한 뒤 후속 구현을 요청했다. 이미 승인된 출력
 [예약 회차](codex-turns.md#turn-process-argument-indexing)에서 프로세스 인수 목록 세 종류에 적용했다.
 인덱스 입력은 현재 `Integer32`다. 임의 정밀도 인덱스, 양의 길이가 보장된 경로에서의
 결점 제외, 명시적 결점 가능 목록 원소 계약은 남아 있다.
+
+## 빈 목록 결점의 명시적 계약 구현
+
+[빈 목록 결점 규칙](collections-and-generics.md#음수-요소-인덱스)을
+[예약 회차](codex-turns.md#turn-empty-list-contract)에서 명시적 함수 계약과 바인딩에 연결했다.
+`Bytes ! EmptyListError`와 `String ! EmptyListError` 사이의 성공 타입은 구별하며,
+다른 결점이 가능한 값도 해당 계약에 암시적으로 들어갈 수 없다.
+양의 길이 보장에 따른 결점 제외는 남아 있다.
