@@ -60,6 +60,11 @@ struct sch_line_result {
     uint64_t offset;
 };
 
+struct sch_argument_view;
+void sch_process_init(int32_t argc, char **argv);
+const struct sch_argument_view *sch_process_arguments(int32_t skip_name);
+const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int32_t index);
+
 const int32_t *sch_string_next_scalar(const int32_t **cursor);
 const int32_t *sch_string_scalar_from_bytes(uint32_t packed, int32_t width);
 const int32_t *sch_string_slice(const int32_t *text, int32_t start, int32_t end,

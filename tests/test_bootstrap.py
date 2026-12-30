@@ -682,6 +682,40 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_process_raw_argument_views_preserve_os_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "process-arguments.schepf"
+            program = directory / "process-arguments"
+            source.write_text("""
+                let all = process::argv();
+                let args = process::argsBytes();
+                printLine(all.length);
+                printLine(args.length);
+                for arg: Bytes in all {
+                    for byte in arg { printLine(byte); };
+                    printLine(-1);
+                };
+                for arg in args { printLine(arg.length); };
+                for arg in process::argsBytes() { printLine(arg.length); };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            for arguments, expected in (
+                ([b"app"], b"1\n0\n97\n112\n112\n-1\n"),
+                ([b"app", b"--", b"-x", b"", bytes([255]), b"--"],
+                 b"6\n5\n97\n112\n112\n-1\n45\n45\n-1\n45\n120\n-1\n-1\n"
+                 b"255\n-1\n45\n45\n-1\n2\n2\n0\n1\n2\n2\n2\n0\n1\n2\n"),
+            ):
+                result = subprocess.run(arguments, executable=program, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b""))
+            for invalid in (b"let args = compile process::argv();",
+                            b"let args = process::argsBytes(1);"):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_bytes_loops_produce_bytes_and_restart_from_the_source(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

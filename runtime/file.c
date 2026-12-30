@@ -287,6 +287,60 @@ static int32_t *allocate_string_cells(size_t size)
     return string->cells;
 }
 
+struct sch_argument_view {
+    int32_t length;
+    int32_t offset;
+};
+
+static struct sch_argument_view process_views[2];
+static char **process_argv;
+static const int32_t **process_bytes;
+
+static void free_process_bytes(void)
+{
+    free(process_bytes);
+}
+
+void sch_process_init(int32_t argc, char **argv)
+{
+    process_argv = argv;
+    process_views[0] = (struct sch_argument_view){argc, 0};
+    process_views[1] = argc > 0 ? (struct sch_argument_view){argc - 1, 1}
+                                : (struct sch_argument_view){0, 0};
+}
+
+const struct sch_argument_view *sch_process_arguments(int32_t skip_name)
+{
+    return &process_views[skip_name];
+}
+
+const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int32_t index)
+{
+    if (process_bytes == NULL) {
+        process_bytes = calloc((size_t)process_views[0].length, sizeof(*process_bytes));
+        if (process_bytes == NULL || atexit(free_process_bytes) != 0) {
+            free(process_bytes);
+            sch_file_free_failures(sch_file_scope_release(NULL));
+            exit(1);
+        }
+    }
+    index += view->offset;
+    if (process_bytes[index] == NULL) {
+        const unsigned char *argument = (const unsigned char *)process_argv[index];
+        size_t length = strlen(process_argv[index]);
+        if (length > INT32_MAX) {
+            sch_file_free_failures(sch_file_scope_release(NULL));
+            exit(1);
+        }
+        int32_t *bytes = allocate_string_cells(length);
+        bytes[0] = (int32_t)length;
+        for (size_t i = 0; i < length; ++i)
+            bytes[i + 1] = argument[i];
+        process_bytes[index] = bytes;
+    }
+    return process_bytes[index];
+}
+
 static size_t scalar_width(int32_t head)
 {
     return head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4;
