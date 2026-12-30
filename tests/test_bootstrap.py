@@ -682,6 +682,40 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_argument_length_accepts_static_comparison_bounds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "argument-bounds.schepf"
+            program = directory / "argument-bounds"
+            source.write_text("""
+                let minimum = compile 1 + 1;
+                let args = process::args() !! quit 8;
+                if args.length === 0x2 {
+                    printLine(args[0]);
+                };
+                if 0b10 <= args.length {
+                    printLine(args[-1]);
+                };
+                assert args.length !< minimum handle quit 0;
+                printLine(args[0]);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"")
+            self.assertEqual(self.run_checked(program, "one", "two"), b"one\ntwo\none\n")
+            self.assertEqual(self.run_checked(program, "one", "two", "three"), b"three\none\n")
+
+            for invalid in (
+                b"let args = process::argsBytes(); if args.length > -1 { let x: Bytes = args[0]; };",
+                b"let args = process::argsBytes(); if args.length !== 0x2 { let x: Bytes = args[0]; };",
+                b"let args = process::argsBytes(); hold n = compile 1; n = 0; "
+                b"if args.length >= n { let x: Bytes = args[0]; };",
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"got Bytes ! EmptyListError", result.stderr)
+
     def test_core1_positive_argument_length_excludes_empty_list_error(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

@@ -94,6 +94,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 | 파일 열기 결과의 출력 스트림 진단 | [오류 위치 수정](codex-turns.md#turn-open-result-stream-diagnostic) · [줄·바이트 입출력 진단](codex-turns.md#turn-stream-use-diagnostics) | [파일 입출력 규칙](io.md#확정) |
 | 컴파일러 타입 불일치 진단 | [기대 타입과 실제 타입 표시](codex-turns.md#turn-type-mismatch-diagnostics) · [정수 리터럴 접미사 진단](codex-turns.md#turn-literal-type-diagnostics) | [변경 이력](../../CHANGELOG.md#core-10-설계--미출시) |
 | Core 1 바이트열 타입 분기 | [런타임과 컴파일 시점의 Bytes 분기](codex-turns.md#turn-bytes-type-match) | [검토 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자) |
+| 인수 목록 길이와 정수 상수 비교 | [예약 회차](codex-turns.md#turn-argument-length-constants) | [확정 규칙과 구현 범위](source-review.md#인수-목록-길이와-정수-상수-비교) |
 | 프로세스 인수 목록의 양의 길이 추론 | [예약 회차](codex-turns.md#turn-nonempty-process-arguments) | [확정 규칙과 구현 범위](source-review.md#프로세스-인수-목록의-양의-길이-추론) |
 | 빈 목록 결점의 명시적 계약 구현 | [예약 회차](codex-turns.md#turn-empty-list-contract) | [확정 규칙과 구현 범위](source-review.md#빈-목록-결점의-명시적-계약-구현) |
 | 프로세스 인수 목록 인덱싱 구현 | [예약 회차](codex-turns.md#turn-process-argument-indexing) | [확정 규칙과 구현 범위](source-review.md#프로세스-인수-목록-인덱싱-구현) |

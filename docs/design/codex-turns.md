@@ -23500,3 +23500,15 @@ LLVM 생성을 수정했다. 기본 예제는 실행되지만 같은 반복자�
 인덱싱 결과의 `EmptyListError`를 제외했다.
 
 </details>
+
+<a id="turn-argument-length-constants"></a>
+
+<details>
+<summary>Core 1 예약 회차와 인수 목록 길이의 정수 상수 비교</summary>
+
+**요청 근거** · 오전 10시까지의 20분 간격 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 불변 프로세스 인수 목록의 양의 길이 추론에서
+정수 리터럴과 `compile` 정수 상수 비교를 지원했다.
+
+</details>

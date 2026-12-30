@@ -5985,26 +5985,28 @@ let narrowComparedBinding = function(mem: &Buffer, source: &GrowBuffer<Integer32
 
 let narrowProcessLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
-        field: Integer32, other: Integer32, kind: Integer32, truth: Boolean, reversed: Boolean): Integer32 {
-    if mem[field] !== NODE_FIELD_ACCESS || mem[other] !== NODE_ATOM { return 0; };
+        flows: &GrowBuffer<FlowState>, field: Integer32, other: Integer32,
+        kind: Integer32, truth: Boolean, reversed: Boolean): Integer32 {
+    if mem[field] !== NODE_FIELD_ACCESS || precedence(kind) !== PRECEDENCE_COMPARISON
+            || kind == TOKEN_IS || kind == TOKEN_NOT_IS { return 0; };
     let member = tokens[mem[field + NODE_TOKEN]];
     if !matchesBytes(&source, member.byteOffset, member.byteLength, b"length") { return 0; };
     let object = mem[field + NODE_FIRST];
     if mem[object] !== NODE_ATOM { return 0; };
-    let literal = tokens[mem[other + NODE_TOKEN]];
-    if literal.kind !== TOKEN_INTEGER_LITERAL { return 0; };
-    let zero = matchesBytes(&source, literal.byteOffset, literal.byteLength, b"0");
-    let one = matchesBytes(&source, literal.byteOffset, literal.byteLength, b"1");
-    let greater = if reversed then b'<' else b'>';
-    let greaterEqual = if reversed then TOKEN_LESS_EQUAL else TOKEN_GREATER_EQUAL;
-    let less = if reversed then b'>' else b'<';
-    let lessEqual = if reversed then TOKEN_GREATER_EQUAL else TOKEN_LESS_EQUAL;
-    let equality = kind == TOKEN_EQUAL || kind == TOKEN_STRICT_EQUAL;
-    let inequality = kind == TOKEN_NOT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL;
-    let positive = (zero && ((truth && (kind == greater || inequality))
-            || (!truth && (kind == lessEqual || equality))))
-        || (one && ((truth && kind == greaterEqual) || (!truth && kind == less)));
-    if !positive { return 0; };
+    let operand = tokens[mem[other + NODE_TOKEN]];
+    if mem[other] == NODE_ATOM && operand.kind == TOKEN_IDENTIFIER {
+        let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[other + NODE_TOKEN]);
+        if slot > 0 && bindings[slot].mutableFlag { return 0; };
+    };
+    let constant = knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, other);
+    if constant.typeCode !== TOKEN_INTEGER32 { return 0; };
+    let comparison = if kind == TOKEN_STRICT_EQUAL then TOKEN_EQUAL
+        else if kind == TOKEN_STRICT_NOT_EQUAL then TOKEN_NOT_EQUAL else kind;
+    let left = if reversed then constant.data else 0;
+    let right = if reversed then 0 else constant.data;
+    let zero = evalNumericBinary(&source, &mem, &tokens, comparison, TOKEN_INTEGER32, TOKEN_INTEGER32,
+        left, right, member.byteOffset);
+    if (zero.data !== 0) == truth { return 0; };
     let name = mem[object + NODE_TOKEN];
     if tokens[name].kind !== TOKEN_IDENTIFIER { return 0; };
     let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
@@ -6023,11 +6025,11 @@ let narrowProcessLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
 
 let narrowComparisonCondition = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         output: &GrowBuffer<Integer32>, codegen: &*CodegenState, syntax: &Buffer<SyntaxNode>,
-        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, condition: Integer32, truth: Boolean): Integer32 {
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>, condition: Integer32, truth: Boolean): Integer32 {
     let category = mem[condition];
     let kind = tokens[mem[condition + NODE_TOKEN]].kind;
     if category == NODE_PREFIX && kind == b'!' {
-        return narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
+        return narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
             mem[condition + NODE_FIRST], !truth);
     };
     if category !== NODE_BINARY { return 0; };
@@ -6036,13 +6038,13 @@ let narrowComparisonCondition = function(mem: &Buffer, source: &GrowBuffer<Integ
     if precedence(kind) == PRECEDENCE_AND || precedence(kind) == PRECEDENCE_OR {
         let positive = if kind == TOKEN_NAND || kind == TOKEN_NOR !truth else truth;
         if (positive && precedence(kind) == PRECEDENCE_AND) || (!positive && precedence(kind) == PRECEDENCE_OR) {
-            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, positive);
-            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, second, positive);
+            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, first, positive);
+            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, second, positive);
         };
         return 0;
     };
-    narrowProcessLength(&mem, &source, codegen, &tokens, &bindings, first, second, kind, truth, false);
-    narrowProcessLength(&mem, &source, codegen, &tokens, &bindings, second, first, kind, truth, true);
+    narrowProcessLength(&mem, &source, codegen, &tokens, &bindings, &flows, first, second, kind, truth, false);
+    narrowProcessLength(&mem, &source, codegen, &tokens, &bindings, &flows, second, first, kind, truth, true);
     let equality = kind == TOKEN_EQUAL || kind == TOKEN_STRICT_EQUAL;
     if !(equality || kind == TOKEN_NOT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL) { return 0; };
     if mem[first] !== NODE_ATOM || mem[second] !== NODE_ATOM { return 0; };
@@ -6189,7 +6191,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     hold label: *Integer32 = yes;
                     if branch == 1 { label = no; };
                     emitLabel(&mem, &output, codegen, label);
-                    narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, condition, branch == 0);
+                    narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, condition, branch == 0);
                     if (emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[block + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0).typeCode !== TYPE_NO_FLOW) {
                         if captured {
                             let nullValue = emitConstant(&mem, &output, codegen, 0);
@@ -6474,7 +6476,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if result.typeCode == 0 { return emitted(TYPE_NO_FLOW, 0); };
             if survivingIfBranch >= 0 {
                 // The discarded if joins only the edge that reached the continuation.
-                narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
+                narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
                     mem[control + NODE_FIRST], survivingIfBranch == 0);
             };
             if collectFileErrors {
@@ -8411,7 +8413,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if invert { shortcut = 1 - shortcut; };
             emitLabel(&mem, &output, codegen, rhs);
             let bindingBase = (*codegen).bindingEnd;
-            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
+            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
                 first, precedence(kind) == PRECEDENCE_AND);
             let right = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
             (*codegen).bindingEnd = bindingBase;
@@ -9026,7 +9028,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if known !== 1 {
                     emitLabel(&mem, &output, codegen, body);
                     let bodyBindings = (*codegen).bindingEnd;
-                    narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, first, true);
+                    narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, first, true);
                     let iteration = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                         mem[second + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0);
                     (*codegen).bindingEnd = bodyBindings;
