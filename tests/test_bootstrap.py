@@ -682,6 +682,31 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_argument_slices_compose_with_iteration_and_indexing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "argument-slices.schepf"
+            program = directory / "argument-slices"
+            source.write_text("""
+                let args = process::args() !! quit 8;
+                let backward = args[::-1];
+                printLine(backward.length);
+                for argument in backward { printLine(argument); };
+                for argument in args[3:2:2] { printLine(argument); };
+                for argument in args[1:3:-1] { printLine(argument); };
+                printLine(backward[-2:99][0] !! "empty");
+                printLine(args[::0].length);
+                let raw = process::argv()[1:][::-2];
+                for argument in raw { printLine(argument.length); };
+                printLine((raw[-1] handle (_: EmptyListError) { yield b""; }).length);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, "a", "bb", "한", ""),
+                             "4\n\n한\nbb\na\n\nbb\na\n\nbb\n0\n0\n2\n2\n".encode())
+            self.assertEqual(self.run_checked(program), b"0\nempty\n0\n0\n")
+
     def test_core1_argument_length_accepts_static_comparison_bounds(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

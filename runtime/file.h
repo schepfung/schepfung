@@ -64,10 +64,13 @@ struct sch_line_result {
 struct sch_argument_view;
 void sch_process_init(int32_t argc, char **argv);
 const struct sch_argument_view *sch_process_arguments(int32_t skip_name);
+const struct sch_argument_view *sch_process_slice(const struct sch_argument_view *view,
+                                                  int32_t start, int32_t end, int32_t step,
+                                                  int32_t has_start, int32_t has_end);
 void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t strings,
                        struct sch_line_result *result);
 void sch_process_string_arguments(struct sch_line_result *result);
-const int32_t *sch_process_string_argument_at(int32_t index);
+const int32_t *sch_process_string_argument_at(const struct sch_argument_view *view, int32_t index);
 const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int32_t index);
 
 const int32_t *sch_string_next_scalar(const int32_t **cursor);

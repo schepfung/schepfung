@@ -290,9 +290,32 @@ static int32_t *allocate_string_cells(size_t size)
 struct sch_argument_view {
     int32_t length;
     int32_t offset;
+    const int32_t *indices;
+};
+
+struct sch_argument_slice {
+    struct sch_argument_view view;
+    struct sch_argument_slice *next;
+    int32_t indices[];
 };
 
 static struct sch_argument_view process_views[2];
+static struct sch_argument_slice *process_slices;
+
+static void free_process_slices(void)
+{
+    while (process_slices != NULL) {
+        struct sch_argument_slice *slice = process_slices;
+        process_slices = slice->next;
+        free(slice);
+    }
+}
+
+static int32_t argument_index(const struct sch_argument_view *view, int32_t index)
+{
+    return view->indices == NULL ? index + view->offset : view->indices[index];
+}
+
 static char **process_argv;
 static const int32_t **process_bytes;
 
@@ -304,9 +327,9 @@ static void free_process_bytes(void)
 void sch_process_init(int32_t argc, char **argv)
 {
     process_argv = argv;
-    process_views[0] = (struct sch_argument_view){argc, 0};
-    process_views[1] = argc > 0 ? (struct sch_argument_view){argc - 1, 1}
-                                : (struct sch_argument_view){0, 0};
+    process_views[0] = (struct sch_argument_view){.length = argc};
+    process_views[1] = argc > 0 ? (struct sch_argument_view){.length = argc - 1, .offset = 1}
+                                : (struct sch_argument_view){0};
 }
 
 const struct sch_argument_view *sch_process_arguments(int32_t skip_name)
@@ -324,7 +347,7 @@ const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int
             exit(1);
         }
     }
-    index += view->offset;
+    index = argument_index(view, index);
     if (process_bytes[index] == NULL) {
         const unsigned char *argument = (const unsigned char *)process_argv[index];
         size_t length = strlen(process_argv[index]);
@@ -390,37 +413,80 @@ static int64_t slice_boundary(int64_t boundary, int64_t length)
     return boundary > length ? length : boundary;
 }
 
-const int32_t *sch_string_slice(const int32_t *text, int32_t start, int32_t end,
-                                int32_t step, int32_t has_start, int32_t has_end)
+struct sch_slice_plan {
+    int64_t first;
+    int64_t distance;
+    int64_t stride;
+    bool forward;
+};
+
+static struct sch_slice_plan slice_plan(int64_t length, int32_t start, int32_t end,
+                                        int32_t step, bool has_start, bool has_end)
 {
-    int64_t length = text[0];
     bool forward = step > 0;
     int64_t first = has_start ? slice_boundary(start, length) : (forward ? 0 : length);
     int64_t last = has_end ? slice_boundary(end, length) : (forward ? length : 0);
     int64_t distance = forward ? last - first : first - last;
     if (distance < 0)
         distance += length;
-    if (distance == 0 || step == 0) {
+    int64_t stride = forward ? (int64_t)step : -(int64_t)step;
+    return (struct sch_slice_plan){first, step == 0 ? 0 : distance, stride, forward};
+}
+
+const struct sch_argument_view *sch_process_slice(const struct sch_argument_view *view,
+                                                  int32_t start, int32_t end, int32_t step,
+                                                  int32_t has_start, int32_t has_end)
+{
+    static const struct sch_argument_view empty = {0};
+    struct sch_slice_plan plan = slice_plan(view->length, start, end, step, has_start, has_end);
+    if (plan.distance == 0)
+        return &empty;
+    size_t count = (size_t)(1 + (plan.distance - 1) / plan.stride);
+    struct sch_argument_slice *slice = malloc(sizeof *slice + count * sizeof(*slice->indices));
+    if (slice == NULL || (process_slices == NULL && atexit(free_process_slices) != 0)) {
+        free(slice);
+        sch_file_free_failures(sch_file_scope_release(NULL));
+        exit(1);
+    }
+    slice->view = (struct sch_argument_view){.length = (int32_t)count, .indices = slice->indices};
+    slice->next = process_slices;
+    process_slices = slice;
+
+    int64_t position = plan.forward ? plan.first : plan.first - 1;
+    for (size_t i = 0; i < count; ++i) {
+        int64_t index = position % view->length;
+        if (index < 0)
+            index += view->length;
+        slice->indices[i] = argument_index(view, (int32_t)index);
+        position += step;
+    }
+    return &slice->view;
+}
+
+const int32_t *sch_string_slice(const int32_t *text, int32_t start, int32_t end,
+                                int32_t step, int32_t has_start, int32_t has_end)
+{
+    struct sch_slice_plan plan = slice_plan(text[0], start, end, step, has_start, has_end);
+    if (plan.distance == 0) {
         int32_t *empty = allocate_string_cells(0);
         empty[0] = 0;
         return empty;
     }
 
     size_t size = core_string_byte_count(text);
-    int64_t stride = forward ? (int64_t)step : -(int64_t)step;
-    uint64_t max_bytes = (uint64_t)(1 + (distance - 1) / stride) * 4;
+    uint64_t max_bytes = (uint64_t)(1 + (plan.distance - 1) / plan.stride) * 4;
     int32_t *result = allocate_string_cells(max_bytes < size ? (size_t)max_bytes : size);
     result[0] = 0;
     int32_t *out = result + 1;
     const int32_t *begin = text + 1;
     const int32_t *limit = begin + size;
     const int32_t *cursor = begin;
-    for (int64_t i = 0; i < first; ++i)
+    for (int64_t i = 0; i < plan.first; ++i)
         cursor += scalar_width(*cursor);
 
     int64_t until_next = 0;
-    for (int64_t i = 0; i < distance; ++i) {
-        if (forward) {
+    for (int64_t i = 0; i < plan.distance; ++i) {
+        if (plan.forward) {
             if (cursor == limit)
                 cursor = begin;
         } else {
@@ -436,10 +502,10 @@ const int32_t *sch_string_slice(const int32_t *text, int32_t start, int32_t end,
             memcpy(out, cursor, width * sizeof(*out));
             out += width;
             ++result[0];
-            until_next = stride;
+            until_next = plan.stride;
         }
         --until_next;
-        if (forward)
+        if (plan.forward)
             cursor += width;
     }
     return result;
@@ -561,9 +627,9 @@ void sch_process_string_arguments(struct sch_line_result *result)
     *result = process_string_result;
 }
 
-const int32_t *sch_process_string_argument_at(int32_t index)
+const int32_t *sch_process_string_argument_at(const struct sch_argument_view *view, int32_t index)
 {
-    return process_strings[index];
+    return process_strings[argument_index(view, index) - 1];
 }
 
 void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t strings,
@@ -576,7 +642,7 @@ void sch_process_index(const struct sch_argument_view *view, int32_t index, int3
     index %= view->length;
     if (index < 0)
         index += view->length;
-    const int32_t *value = strings ? sch_process_string_argument_at(index)
+    const int32_t *value = strings ? sch_process_string_argument_at(view, index)
                                    : sch_process_argument_at(view, index);
     *result = (struct sch_line_result){value, SCH_LINE_VALUE, 0, 0};
 }

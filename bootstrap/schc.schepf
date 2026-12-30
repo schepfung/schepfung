@@ -171,7 +171,7 @@ let NODE_TYPE_TEST = compile 1035;
 let NODE_FILE_REASON = compile 1036;
 let NODE_TYPE_LITERAL = compile 1037;
 let NODE_FOR_SOURCE = compile 1038;
-let NODE_STRING_SLICE = compile 1039;
+let NODE_SLICE = compile 1039;
 let NODE_SLICE_BOUNDS = compile 1040;
 let NODE_INDEX = compile 1005;
 let NODE_BLOCK = compile 1010;
@@ -1615,7 +1615,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                             step = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
                         };
                         let bounds = addNode(&source, &mem, parser, &syntax, &tokens, NODE_SLICE_BOUNDS, bracket, index, end, step);
-                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_STRING_SLICE, bracket, left, bounds, 0);
+                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_SLICE, bracket, left, bounds, 0);
                     } else {
                         left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_INDEX, bracket, left, index, 0);
                     };
@@ -6775,10 +6775,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             emitByte(&output, b'\n');
             return emitted(mem[field + NODE_FIRST], result);
         };
-        if category == NODE_STRING_SLICE {
+        if category == NODE_SLICE {
             let text = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if text.typeCode == TYPE_NO_FLOW { return text; };
-            requireType(&source, &mem, &tokens, text, TOKEN_STRING, tokens[token].byteOffset);
+            let processList = text.typeCode == TYPE_PROCESS_BYTES || text.typeCode == TYPE_PROCESS_STRINGS;
+            if !processList {
+                requireType(&source, &mem, &tokens, text, TOKEN_STRING, tokens[token].byteOffset);
+            };
             hold start: *Integer32 = 0;
             hold end: *Integer32 = 0;
             hold step: *Integer32 = 0;
@@ -6796,7 +6799,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 offset = offset + 1;
             };
             let result = startInstruction(&mem, &output, codegen);
-            appendBytes(&output, b"call ptr @sch_string_slice(ptr ");
+            if processList { appendBytes(&output, b"call ptr @sch_process_slice(ptr "); }
+            else { appendBytes(&output, b"call ptr @sch_string_slice(ptr "); };
             emitRegister(&output, text.registerId);
             appendBytes(&output, b", i32 ");
             if start == 0 { appendBytes(&output, b"0"); } else { emitRegister(&output, start); };
@@ -6807,7 +6811,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if start == 0 { appendBytes(&output, b", i32 0"); } else { appendBytes(&output, b", i32 1"); };
             if end == 0 { appendBytes(&output, b", i32 0"); } else { appendBytes(&output, b", i32 1"); };
             appendBytes(&output, b")\n");
-            return emitted(TOKEN_STRING, result);
+            return emitted(text.typeCode, result);
         };
         if (category == NODE_INDEX) {
             let bufferId = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
@@ -9186,7 +9190,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     appendBytes(&output, b")\n");
                 } else if processStrings && elementToken > 0 {
                     elementValue = startInstruction(&mem, &output, codegen);
-                    appendBytes(&output, b"call ptr @sch_process_string_argument_at(i32 ");
+                    appendBytes(&output, b"call ptr @sch_process_string_argument_at(ptr ");
+                    emitRegister(&output, iterable.registerId);
+                    appendBytes(&output, b", i32 ");
                     emitRegister(&output, currentIndex);
                     appendBytes(&output, b")\n");
                 } else if processBytes && elementToken > 0 {
@@ -10095,7 +10101,7 @@ let emitProgram = function(mem: &Buffer,
         appendBytes(&output, b"declare void @__schc_init(i32, ptr)\ndeclare i32 @__schc_arg_count()\ndeclare i32 @__schc_arg_byte(i32, i32)\ndeclare i32 @__schc_prepare(i32, i32, i32)\ndeclare i32 @__schc_finish()\n");
     };
     if processUsed {
-        appendBytes(&output, b"declare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
+        appendBytes(&output, b"declare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(ptr, i32)\ndeclare ptr @sch_process_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
     };
     if driverUsed || processUsed {
         appendBytes(&output, b"define i32 @main(i32 %argc, ptr %argv) {\n");
