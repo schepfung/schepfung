@@ -682,6 +682,38 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_bytes_loops_produce_bytes_and_restart_from_the_source(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "bytes-for.schepf"
+            program = directory / "bytes-for"
+            source.write_text(r"""
+                let data = b"A\nZ";
+                let first = for item: Byte in data { break item; };
+                printLine(first);
+                for item in data { printLine(item); };
+                hold count = 0;
+                for data do count = count + 1;
+                for b"" do quit 9;
+                printLine(count);
+                let computed = compile scope {
+                    hold last: *Byte = 0;
+                    for item: Byte in b"XY" { last = item; };
+                    yield last;
+                };
+                printLine(computed);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"65\n65\n10\n90\n3\n89\n")
+            invalid = subprocess.run(
+                [compiler], input=b'for item: Integer32 in b"" {};',
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
+            self.assertIn(b"expected Integer32, got Byte", invalid.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -2957,7 +2989,9 @@ result handle (failure: ScopeExit<CloseError>) {{
         ScopeExit<CloseError> then saved.errors.length,
     }};
     printLine(count);
-    printLine(saved.errors[0].code);
+    for closeError: CloseError in saved.errors {{
+        printLine(closeError.code);
+    }};
     let last: CloseError = forwardClose(saved.errors[1]);
     assert last is CloseError && last !is OpenError handle quit 93;
     assert (compile (CloseError !is OpenError)) handle quit 94;
@@ -2967,7 +3001,7 @@ result handle (failure: ScopeExit<CloseError>) {{
         CloseErrorReason then reason === CloseErrorReason::Other,
     }};
     assert other handle quit 96;
-    printLine(last.code);
+    assert last.code > 0 handle quit 99;
 }};
 assert (compile (OpenErrorReason::Other !=== OpenErrorReason::PermissionDenied)) handle quit 97;
 let compileReason = compile match getType(let reason = CloseErrorReason::Other) {{

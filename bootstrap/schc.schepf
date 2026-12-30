@@ -3148,6 +3148,26 @@ let growItem = function(mem: &Buffer,
     return requireStorageRecord(&mem, &source, codegen, &tokens, token, limit);
 };
 
+let emitCloseErrorCount = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, list: Integer32): Integer32 {
+    let count = startInstruction(&mem, &output, codegen);
+    appendBytes(&output, b"call i32 @sch_file_failure_count(ptr ");
+    emitRegister(&output, list);
+    appendBytes(&output, b")\n");
+    return count;
+};
+
+let emitCloseErrorAt = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, list: Integer32, index: Integer32): Integer32 {
+    let error = startInstruction(&mem, &output, codegen);
+    appendBytes(&output, b"call i32 @sch_file_failure_code_at(ptr ");
+    emitRegister(&output, list);
+    appendBytes(&output, b", i32 ");
+    emitRegister(&output, index);
+    appendBytes(&output, b")\n");
+    return error;
+};
+
 let emitGrowLength = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>, codegen: &*CodegenState, pointer: Integer32): Integer32 {
     let id = startInstruction(&mem, &output, codegen);
@@ -5518,8 +5538,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             iterableNode, EVAL_VALUE, depth + 1, 0);
         if iterable.flow !== 0 { return iterable; };
         let rangeSource = iterable.typeCode == TYPE_RANGE;
-        if !rangeSource && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) { reject(&source, offset, ERROR_TYPE); };
-        let itemCode = itemType(iterable.typeCode);
+        let bytesSource = iterable.typeCode == TOKEN_BYTES;
+        if !rangeSource && !bytesSource && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) { reject(&source, offset, ERROR_TYPE); };
+        let itemCode = if bytesSource then TOKEN_BYTE else itemType(iterable.typeCode);
         if rangeSource && mem[iterableNode] == NODE_ATOM {
             let name = mem[iterableNode + NODE_TOKEN];
             let binding = evalFind(&source, &tokens, &heap, (*codegen).evalHead, name);
@@ -5532,7 +5553,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             rejectTypeMismatch(&source, &mem, &tokens, tokens[elementToken].byteOffset, elementType, itemCode);
         };
         let bufferId = iterable.data;
-        let length = if rangeSource then 0 else heap[bufferId];
+        let length = if rangeSource then 0
+            else if bytesSource then evalBytesPosition(&source, &tokens, bufferId, 0, token, true)
+            else heap[bufferId];
+        hold byteCursor: *Integer32 = if bytesSource then tokens[bufferId].byteOffset + 2 else 0;
         let slot = nodeIndex(node);
         let savedLink = setEvalOuterLoop(&flows, slot, enclosingLoop);
         (*codegen).evalLoopScope = node;
@@ -5556,7 +5580,12 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 };
             } else {
                 if index >= length { break; };
-                value = heap[heap[bufferId + EVAL_BUFFER_DATA] + index];
+                if bytesSource {
+                    value = literalByte(&source, byteCursor);
+                    byteCursor = byteCursor + literalWidth(&source, byteCursor);
+                } else {
+                    value = heap[heap[bufferId + EVAL_BUFFER_DATA] + index];
+                };
                 index = index + 1;
             };
             if elementToken > 0 {
@@ -6455,11 +6484,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if !matchesBytes(&source, tokens[token].byteOffset, tokens[token].byteLength, b"length") {
                     reject(&source, tokens[token].byteOffset, ERROR_TYPE);
                 };
-                let count = startInstruction(&mem, &output, codegen);
-                appendBytes(&output, b"call i32 @sch_file_failure_count(ptr ");
-                emitRegister(&output, value.registerId);
-                appendBytes(&output, b")\n");
-                return emitted(TOKEN_INTEGER32, count);
+                return emitted(TOKEN_INTEGER32, emitCloseErrorCount(&mem, &output, codegen, value.registerId));
             };
             if isGrow(recordNode) || isTextType(recordNode) {
                 let offset = tokens[token].byteOffset;
@@ -6493,13 +6518,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if index.typeCode == TYPE_NO_FLOW { return index; };
             requireType(&source, &mem, &tokens, index, TOKEN_INTEGER32, tokens[mem[second + NODE_TOKEN]].byteOffset);
             if code == TYPE_CLOSE_ERRORS {
-                let failure = startInstruction(&mem, &output, codegen);
-                appendBytes(&output, b"call i32 @sch_file_failure_code_at(ptr ");
-                emitRegister(&output, bufferId.registerId);
-                appendBytes(&output, b", i32 ");
-                emitRegister(&output, index.registerId);
-                appendBytes(&output, b")\n");
-                return emitted(TYPE_CLOSE_ERROR, failure);
+                return emitted(TYPE_CLOSE_ERROR, emitCloseErrorAt(&mem, &output, codegen, bufferId.registerId, index.registerId));
             };
             let address = emitBufferAddress(&mem, &output, codegen, bufferId.registerId, index.registerId, code);
             let value = startInstruction(&mem, &output, codegen);
@@ -8649,11 +8668,14 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 iterableNode, EMIT_VALUE, depth + 1, 0);
             if iterable.typeCode == TYPE_NO_FLOW { return iterable; };
             let rangeSource = iterable.typeCode == TYPE_RANGE;
-            if !rangeSource && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
-                rejectTypeMismatch(&source, &mem, &tokens, tokens[mem[mem[iterationSource + NODE_FIRST] + NODE_TOKEN]].byteOffset, GROW_BUFFER_BASE + TOKEN_INTEGER32, iterable.typeCode);
+            let bytesSource = iterable.typeCode == TOKEN_BYTES;
+            let closeErrors = iterable.typeCode == TYPE_CLOSE_ERRORS;
+            if !rangeSource && !bytesSource && !closeErrors && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
+                reject(&source, tokens[mem[iterableNode + NODE_TOKEN]].byteOffset, ERROR_TYPE);
             };
-            let loopMark = emitGrowMark(&mem, &output, codegen);
-            let itemCode = itemType(iterable.typeCode);
+            let loopMark = if (*codegen).growUsedFlag then emitGrowMark(&mem, &output, codegen) else 0;
+            let itemCode = if bytesSource then TOKEN_BYTE
+                else if closeErrors then TYPE_CLOSE_ERROR else itemType(iterable.typeCode);
             if rangeSource && mem[iterableNode] == NODE_ATOM {
                 let name = mem[iterableNode + NODE_TOKEN];
                 let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
@@ -8668,7 +8690,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold length: *Integer32 = 0;
             hold indexSlot: *Integer32 = 0;
             if !rangeSource {
-                length = emitGrowLength(&mem, &output, codegen, iterable.registerId);
+                length = if bytesSource then emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, iterable.registerId)
+                    else if closeErrors then emitCloseErrorCount(&mem, &output, codegen, iterable.registerId)
+                    else emitGrowLength(&mem, &output, codegen, iterable.registerId);
                 indexSlot = emitSlot(&mem, &output, codegen, node);
                 let zeroIndex = emitConstant(&mem, &output, codegen, 0);
                 emitStore(&mem, &output, codegen, zeroIndex, indexSlot);
@@ -8728,8 +8752,15 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if rangeSource {
                 elementValue = extractCell(&mem, &output, codegen, TYPE_READ_RESULT, rangeResult, 1);
             } else {
-                let elementAddress = emitBufferAddress(&mem, &output, codegen, iterable.registerId, currentIndex, GROW_BUFFER_BASE + itemCode);
-                elementValue = emitLoad(&mem, &output, codegen, itemCode, elementAddress);
+                if closeErrors {
+                    if elementToken > 0 {
+                        elementValue = emitCloseErrorAt(&mem, &output, codegen, iterable.registerId, currentIndex);
+                    };
+                } else if elementToken > 0 {
+                    let storageType = if bytesSource then TOKEN_BYTES else GROW_BUFFER_BASE + itemCode;
+                    let elementAddress = emitBufferAddress(&mem, &output, codegen, iterable.registerId, currentIndex, storageType);
+                    elementValue = emitLoad(&mem, &output, codegen, itemCode, elementAddress);
+                };
                 let nextIndex = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"add i32 ");
                 emitRegister(&output, currentIndex);
