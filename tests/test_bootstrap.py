@@ -850,6 +850,31 @@ class BootstrapTests(unittest.TestCase):
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "💻\n\n5\n".encode())
 
+    def test_core1_compile_string_indexing_and_recovery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-index.schepf"
+            program = directory / "compile-index"
+            source.write_text(r"""
+                let scalar = compile ("가👩‍💻"[-3] !! "wrong");
+                let recovered = compile scope {
+                    let access: String ! IndexError = "é"[-3];
+                    yield access handle (error: IndexError) {
+                        yield if error is IndexError then "out" else "wrong";
+                    };
+                };
+                let lateFailure = compile ""[0];
+                let lateSuccess = compile "é"[1];
+                printLine(scalar);
+                printLine(recovered);
+                printLine(lateFailure !! "empty");
+                printLine(lateSuccess !! "wrong");
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "👩\nout\nempty\ń\n".encode())
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

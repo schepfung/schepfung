@@ -3977,10 +3977,26 @@ let evalScalarMember = function(heap: &GrowBuffer<Integer32>, value: EvaluatedVa
     return evaluated(heap[value.data], heap[value.data + 1]);
 };
 
+let evalStringIndexResult = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        heap: &GrowBuffer<Integer32>, value: EvaluatedValue, resultType: Integer32, token: Integer32): EvaluatedValue {
+    let slot = evalSlot(&source, &tokens, &heap, 2, token);
+    heap[slot] = value.typeCode;
+    heap[slot + 1] = value.data;
+    return evaluated(resultType, slot);
+};
+
 let evalConvert = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         tokens: &GrowBuffer<Token>, heap: &GrowBuffer<Integer32>, value: EvaluatedValue,
         expected: Integer32, token: Integer32): EvaluatedValue {
     if expected == 0 || expected == value.typeCode { return value; };
+    if stringCanIndexFail(expected) {
+        if value.typeCode == TYPE_STRING_INDEX_RESULT {
+            return evaluated(expected, value.data);
+        };
+        if value.typeCode == TOKEN_STRING || (value.typeCode == TOKEN_NULL && isNullableLineResult(expected)) {
+            return evalStringIndexResult(&source, &tokens, &heap, value, expected, token);
+        };
+    };
     if isNullable(expected) {
         let base = expected - NULLABLE_TYPE_BASE;
         if (isNullableScalarBase(base) || base == TOKEN_STRING)
@@ -4958,6 +4974,19 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             second, EVAL_VALUE, depth + 1, 0);
         if index.flow !== 0 { return index; };
         if index.typeCode !== TOKEN_INTEGER32 { reject(&source, offset, ERROR_TYPE); };
+        if value.typeCode == TOKEN_STRING {
+            hold cursor: *Integer32 = evaluatedStringStart(&tokens, value.data);
+            let end = evaluatedStringEnd(&source, &tokens, value.data);
+            hold position: *Integer32 = index.data;
+            if position < 0 { position = position + stringLiteralLength(&source, cursor, end); };
+            while position > 0 && cursor < end {
+                cursor = nextStringScalar(&source, cursor);
+                position = position - 1;
+            };
+            let item = if position == 0 && cursor < end then evaluated(TOKEN_STRING, 0 - cursor)
+                else evaluated(TOKEN_INDEX_ERROR, index.data);
+            return evalStringIndexResult(&source, &tokens, &heap, item, TYPE_STRING_INDEX_RESULT, token);
+        };
         if value.typeCode == TOKEN_BYTES {
             return evaluated(TOKEN_INTEGER32, evalBytesPosition(&source, &tokens, value.data, index.data, token, false));
         };
@@ -5096,8 +5125,31 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         reject(&source, tokens[second].byteOffset, ERROR_UNKNOWN_NAME);
     };
     if kind == NODE_HANDLE_QUIT || kind == NODE_HANDLE_BLOCK {
-        return evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+        let result = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             first, mode, depth + 1, expected);
+        if result.flow !== 0 || !stringCanIndexFail(result.typeCode) { return result; };
+        let defect = mem[second + NODE_SECOND];
+        if defect > 0 && tokens[defect].kind !== TOKEN_INDEX_ERROR { return result; };
+        let payload = evaluated(heap[result.data], heap[result.data + 1]);
+        if payload.typeCode !== TOKEN_INDEX_ERROR { return payload; };
+        if kind == NODE_HANDLE_QUIT { reject(&source, offset, ERROR_RUNTIME_DEPENDENCY); };
+        let before = (*codegen).evalHead;
+        let outerYield = (*codegen).evalYieldType;
+        let parameter = mem[second + NODE_TOKEN];
+        if parameter > 0 {
+            (*codegen).evalHead = evalBind(&source, &tokens, &heap, before, parameter, payload, EVAL_IMMUTABLE);
+        };
+        (*codegen).evalYieldType = expected;
+        let body = mem[second + NODE_FIRST];
+        let handled = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+            mem[body + NODE_FIRST], EVAL_STATEMENTS, depth + 1, 0);
+        (*codegen).evalYieldType = outerYield;
+        (*codegen).evalHead = before;
+        if handled.flow == TOKEN_YIELD && handled.targetControl == 0 {
+            return evaluated(handled.typeCode, handled.data);
+        };
+        if handled.flow == 0 { return evaluated(TOKEN_NULL, 0); };
+        return handled;
     };
     if kind == TOKEN_QUIT || kind == NODE_KEEP {
         reject(&source, offset, ERROR_RUNTIME_DEPENDENCY);
@@ -5683,6 +5735,17 @@ let evaluateCompile = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
 
 let emitEvaluated = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &GrowBuffer<Integer32>,
         tokens: &GrowBuffer<Token>, codegen: &*CodegenState, heap: &GrowBuffer<Integer32>, value: EvaluatedValue, offset: Integer32): EmittedValue {
+    if stringCanIndexFail(value.typeCode) {
+        let payload = evaluated(heap[value.data], heap[value.data + 1]);
+        if payload.typeCode == TOKEN_INDEX_ERROR {
+            let tag = emitConstant(&mem, &output, codegen, 3);
+            let index = emitConstant(&mem, &output, codegen, payload.data);
+            let tagged = insertCell(&mem, &output, codegen, value.typeCode, 0, tag, 1);
+            return emitted(value.typeCode, insertCell(&mem, &output, codegen, value.typeCode, tagged, index, 2));
+        };
+        let emittedPayload = emitEvaluated(&source, &mem, &output, &tokens, codegen, &heap, payload, offset);
+        return emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, emittedPayload, value.typeCode, offset);
+    };
     if isNullable(value.typeCode) {
         let member = emitEvaluated(&source, &mem, &output, &tokens, codegen, &heap, evalScalarMember(&heap, value), offset);
         return emitNullableScalar(&source, &mem, &output, &tokens, codegen, member, value.typeCode, offset);

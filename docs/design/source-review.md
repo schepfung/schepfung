@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-compile-string-index)에서
+  [문자열 인덱스 규칙](collections-and-generics.md#문자열-요소-인덱스)을
+  컴파일 시점의 읽기에 적용했다. 범위 밖 조회의 결점은 컴파일 시점에
+  복구하거나 런타임까지 보존할 수 있다.
+
 - [예약 구현 회차](codex-turns.md#turn-compile-string-enumeration)에서
   [문자열 요소 단위](collections-and-generics.md#문자열-요소-인덱스)를
   컴파일 시점 순회에 적용했다. 선택된 원소는 길이 1인 문자열로
