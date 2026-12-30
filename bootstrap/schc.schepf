@@ -6414,6 +6414,25 @@ let emitScalarMatchTest = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
 };
 
 // Expressions, value control, and statement lists recurse into one another.
+let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
+        heap: &GrowBuffer<Integer32>, node: Integer32): Boolean {
+    if mem[node] == NODE_LIST_LITERAL { return mem[node + NODE_SECOND] > 0; };
+    let kind = mem[node];
+    if kind == NODE_ATOM {
+        let token = mem[node + NODE_TOKEN];
+        if tokens[token].kind !== TOKEN_IDENTIFIER { return false; };
+        let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, token);
+        if binding > 0 {
+            return !bindings[binding].mutableFlag && bindings[binding].nonemptyList;
+        };
+    } else if kind !== TOKEN_COMPILE {
+        return false;
+    };
+    let constant = knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, node);
+    return listElementType(constant.typeCode) > 0 && heap[constant.data] > 0;
+};
+
 let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>,
@@ -7180,13 +7199,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitRegister(&output, result);
                 appendBytes(&output, b")\n");
                 let indexed = emitLoad(&mem, &output, codegen, resultType, result);
-                if mem[first] == NODE_ATOM && tokens[mem[first + NODE_TOKEN]].kind == TOKEN_IDENTIFIER {
-                    let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[first + NODE_TOKEN]);
-                    if slot > 0 && bindings[slot].nonemptyList {
-                        let elementType = listElementType(code);
-                        let cell = if elementType == TOKEN_INTEGER32 then 2 else 0;
-                        return emitted(elementType, extractCell(&mem, &output, codegen, resultType, indexed, cell));
-                    };
+                if knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, first) {
+                    let elementType = listElementType(code);
+                    let cell = if elementType == TOKEN_INTEGER32 then 2 else 0;
+                    return emitted(elementType, extractCell(&mem, &output, codegen, resultType, indexed, cell));
                 };
                 return emitted(resultType, indexed);
             };
@@ -9166,6 +9182,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if inferred <= 0 || isBuffer(inferred) || (isBorrow(inferred) && !standardBinding) {
                 reject(&source, tokens[token].byteOffset, ERROR_TYPE);
             };
+            let nonempty = kind == TOKEN_LET && listElementType(inferred) > 0
+                && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
             if kind == NODE_MUTABLE_BINDING {
                 let pointer = emitMutableSlot(&mem, &output, codegen, &flows, node, inferred);
                 emitTypedStore(&mem, &output, codegen, inferred, value, pointer);
@@ -9178,10 +9196,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitStore(&mem, &output, codegen, value, pointer);
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, pointer, false);
             };
-            if kind == TOKEN_LET && mem[second] == TOKEN_COMPILE {
+            if kind == TOKEN_LET {
                 let slot = (*codegen).bindingEnd - 1;
                 hold binding: *Binding = bindings[slot];
-                binding.constantNode = second;
+                if mem[second] == TOKEN_COMPILE { binding.constantNode = second; };
+                binding.nonemptyList = nonempty;
                 bindings[slot] = binding;
             };
             if mode == EMIT_SINGLE { return emitted(inferred, value); };

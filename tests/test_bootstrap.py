@@ -682,6 +682,38 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_nonempty_list_literals_keep_length_facts_through_copies(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "literal-facts.schepf"
+            program = directory / "literal-facts"
+            source.write_text("""
+                let predefined = compile [8, 9];
+                let fromConstant = function(): Integer32 { return predefined[-1]; };
+                let direct: Integer32 = [10, 20][-1];
+                let original = ["가", "나"];
+                let alias = original;
+                let word: String = alias[2];
+                let compiled: List<Bytes> = compile [b"abc"];
+                let raw: Bytes = compiled[0];
+                printLine(fromConstant());
+                printLine(direct);
+                printLine(word);
+                printLine(raw.length);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "9\n20\n가\n3\n".encode())
+            for invalid in (
+                b"let items: List<Integer32> = []; let x: Integer32 = items[0];",
+                b"hold items = [1]; items = []; let x: Integer32 = items[0];",
+                b"let items = [1]; let items: List<Integer32> = []; let x: Integer32 = items[0];",
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"got Integer32 ! EmptyListError", result.stderr)
+
     def test_core1_compile_integer_list_assignment_preserves_value_copies(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
