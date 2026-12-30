@@ -4808,6 +4808,11 @@ let zeroBuffer = function(values: &GrowBuffer<Integer32>, count: Integer32): Int
     return 0;
 };
 
+let evalListPosition = function(index: Integer32, length: Integer32): Integer32 {
+    let position = index % length;
+    return if position < 0 then position + length else position;
+};
+
 let evalSliceBoundary = function(boundary: Integer32, length: Integer32): Integer32 {
     let position = if boundary < 0 then boundary + length else boundary;
     if position < 0 { return 0; };
@@ -4950,6 +4955,39 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 let index = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
                     position, EVAL_VALUE, depth + 1, 0);
                 if index.flow !== 0 { return index; };
+                if bufferValue.typeCode == TYPE_INTEGER_LIST {
+                    let name = mem[base + NODE_TOKEN];
+                    if mem[base] !== NODE_ATOM || tokens[name].kind !== TOKEN_IDENTIFIER {
+                        reject(&source, tokens[name].byteOffset, ERROR_TYPE);
+                    };
+                    let binding = evalFind(&source, &tokens, &heap, (*codegen).evalHead, name);
+                    if binding == 0 || heap[binding + EVAL_BINDING_STATE] !== EVAL_MUTABLE {
+                        reject(&source, tokens[name].byteOffset, ERROR_TYPE);
+                    };
+                    if index.typeCode !== TOKEN_INTEGER32 {
+                        rejectTypeMismatch(&source, &mem, &tokens, tokens[mem[position + NODE_TOKEN]].byteOffset,
+                            TOKEN_INTEGER32, index.typeCode);
+                    };
+                    let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+                        second, EVAL_VALUE, depth + 1, TOKEN_INTEGER32);
+                    if value.flow !== 0 { return value; };
+                    let stored = evalConvert(&mem, &source, &tokens, &heap, value, TOKEN_INTEGER32, mem[second + NODE_TOKEN]);
+                    let latest = heap[binding + EVAL_BINDING_VALUE];
+                    let length = heap[latest];
+                    if length == 0 {
+                        return evalIndexResult(&source, &tokens, &heap, evaluated(TOKEN_EMPTY_LIST_ERROR, 4),
+                            TYPE_INTEGER_LIST_INDEX, token);
+                    };
+                    let result = evalSlot(&source, &tokens, &heap, length + 1, token);
+                    hold i: *Integer32 = 0;
+                    while i <= length {
+                        heap[result + i] = heap[latest + i];
+                        i = i + 1;
+                    };
+                    heap[result + 1 + evalListPosition(index.data, length)] = stored.data;
+                    heap[binding + EVAL_BINDING_VALUE] = result;
+                    return evalIndexResult(&source, &tokens, &heap, stored, TYPE_INTEGER_LIST_INDEX, token);
+                };
                 if !isBuffer(bufferValue.typeCode) || index.typeCode !== TOKEN_INTEGER32 {
                     reject(&source, offset, ERROR_TYPE);
                 };
@@ -5250,8 +5288,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             if length == 0 {
                 return evalIndexResult(&source, &tokens, &heap, evaluated(TOKEN_EMPTY_LIST_ERROR, 4), result, token);
             };
-            hold position: *Integer32 = index.data % length;
-            if position < 0 { position = position + length; };
+            let position = evalListPosition(index.data, length);
             let item = evaluated(element, heap[value.data + 1 + position]);
             return evalIndexResult(&source, &tokens, &heap, item, result, token);
         };

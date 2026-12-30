@@ -682,6 +682,39 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_compile_integer_list_assignment_preserves_value_copies(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-list-update.schepf"
+            program = directory / "compile-list-update"
+            source.write_text("""
+                let result = compile scope {
+                    hold values: *List<Integer32> = [10, 20, 30];
+                    let copy = values;
+                    let reversed = values[::-1];
+                    hold order = 0;
+                    let stored = (values[scope { order = 1; yield -4; }] =
+                        scope { order = order * 10 + 2; yield 77; }) !! 0;
+                    hold empty: *List<Integer32> = [];
+                    let fallback = (empty[4] = scope { order = order * 10 + 3; yield 9; })
+                        handle (_: EmptyListError) { yield -1; };
+                    yield [stored, values[2] !! 0, copy[2] !! 0, reversed[0] !! 0,
+                           fallback, empty.length, order];
+                };
+                for value in result { printLine(value); };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"77\n77\n30\n30\n-1\n0\n123\n")
+            for invalid in (
+                b"let r = compile scope { let x = [1]; x[0] = 2; yield x; };",
+                b'let r = compile scope { hold x = [1]; x[0] = "wrong"; yield x; };',
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_compile_string_slices_preserve_decoded_scalars(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
