@@ -59,11 +59,13 @@ struct sch_line_result {
     uint64_t offset;
 };
 
+const int32_t *sch_string_next_scalar(const int32_t **cursor);
 void sch_file_input_core_line(int descriptor, struct sch_line_result *result);
 struct sch_file_owner *sch_file_scope_release(struct sch_file_owner *mark);
 void sch_file_free_failures(struct sch_file_owner *failures);
 void sch_file_retain_failures(struct sch_file_owner *failures);
 int sch_file_failure_count(const struct sch_file_owner *failures);
+const struct sch_file_owner *sch_file_failure_next(const struct sch_file_owner *failure);
 int sch_file_failure_code_at(const struct sch_file_owner *failures, int index);
 
 #endif

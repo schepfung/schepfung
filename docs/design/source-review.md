@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-string-enumeration)에서
+  [문자열 요소 단위](collections-and-generics.md#문자열-요소-인덱스)를
+  런타임 순회에 적용했다. 결합 문자와 ZWJ를 포함한 각 코드 포인트를
+  길이 1인 문자열로 반환하며 입력 순서를 유지한다.
+
 - [예약 구현 회차](codex-turns.md#turn-range-binding-rules)에서
   [반복자 수신자 규칙](collections-and-generics.md#반복자의-순회-종료)을
   부트스트랩 범위에 적용했다. 보관한 범위는 가변 바인딩에서 소비하고,

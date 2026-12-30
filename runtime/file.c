@@ -268,6 +268,27 @@ static void free_input_strings(void)
     }
 }
 
+const int32_t *sch_string_next_scalar(const int32_t **cursor)
+{
+    const int32_t *start = *cursor;
+    int32_t head = start[0];
+    size_t width = head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4;
+    *cursor = start + width;
+
+    struct sch_input_string *scalar = malloc(sizeof *scalar + (width + 1) * sizeof(int32_t));
+    if (scalar == NULL || (!input_cleanup_registered && atexit(free_input_strings) != 0)) {
+        free(scalar);
+        sch_file_free_failures(sch_file_scope_release(NULL));
+        exit(1);
+    }
+    input_cleanup_registered = 1;
+    scalar->next = input_strings;
+    input_strings = scalar;
+    scalar->cells[0] = 1;
+    memcpy(scalar->cells + 1, start, width * sizeof(int32_t));
+    return scalar->cells;
+}
+
 static size_t utf8_width(const uint8_t *bytes, size_t available)
 {
     uint8_t head = bytes[0];
@@ -418,6 +439,11 @@ int sch_file_failure_count(const struct sch_file_owner *failures)
         ++count;
     }
     return count;
+}
+
+const struct sch_file_owner *sch_file_failure_next(const struct sch_file_owner *failure)
+{
+    return failure->next;
 }
 
 int sch_file_failure_code_at(const struct sch_file_owner *failures, int index)

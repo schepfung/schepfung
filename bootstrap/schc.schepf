@@ -8669,12 +8669,14 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if iterable.typeCode == TYPE_NO_FLOW { return iterable; };
             let rangeSource = iterable.typeCode == TYPE_RANGE;
             let bytesSource = iterable.typeCode == TOKEN_BYTES;
+            let stringSource = iterable.typeCode == TOKEN_STRING;
             let closeErrors = iterable.typeCode == TYPE_CLOSE_ERRORS;
-            if !rangeSource && !bytesSource && !closeErrors && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
+            if !rangeSource && !bytesSource && !stringSource && !closeErrors && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
                 reject(&source, tokens[mem[iterableNode + NODE_TOKEN]].byteOffset, ERROR_TYPE);
             };
             let loopMark = if (*codegen).growUsedFlag then emitGrowMark(&mem, &output, codegen) else 0;
             let itemCode = if bytesSource then TOKEN_BYTE
+                else if stringSource then TOKEN_STRING
                 else if closeErrors then TYPE_CLOSE_ERROR else itemType(iterable.typeCode);
             if rangeSource && mem[iterableNode] == NODE_ATOM {
                 let name = mem[iterableNode + NODE_TOKEN];
@@ -8689,9 +8691,15 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             hold length: *Integer32 = 0;
             hold indexSlot: *Integer32 = 0;
-            if !rangeSource {
-                length = if bytesSource then emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, iterable.registerId)
-                    else if closeErrors then emitCloseErrorCount(&mem, &output, codegen, iterable.registerId)
+            hold cursorSlot: *Integer32 = 0;
+            if (stringSource && elementToken > 0) || closeErrors {
+                cursorSlot = emitMutableSlot(&mem, &output, codegen, &flows, node, TOKEN_STRING);
+                hold cursor: *Integer32 = iterable.registerId;
+                if stringSource { cursor = emitFieldAddress(&mem, &output, codegen, cursor, 1); };
+                emitTypedStore(&mem, &output, codegen, TOKEN_STRING, cursor, cursorSlot);
+            };
+            if !rangeSource && !closeErrors {
+                length = if bytesSource || stringSource then emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, iterable.registerId)
                     else emitGrowLength(&mem, &output, codegen, iterable.registerId);
                 indexSlot = emitSlot(&mem, &output, codegen, node);
                 let zeroIndex = emitConstant(&mem, &output, codegen, 0);
@@ -8715,12 +8723,23 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold currentIndex: *Integer32 = 0;
             hold rangeResult: *Integer32 = 0;
             hold hasNext32: *Integer32 = 0;
+            hold failureCursor: *Integer32 = 0;
             if rangeSource {
                 rangeResult = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"call [2 x i32] @sch.range.next(ptr ");
                 emitRegister(&output, iterable.registerId);
                 appendBytes(&output, b")\n");
                 hasNext32 = extractCell(&mem, &output, codegen, TYPE_READ_RESULT, rangeResult, 0);
+            } else if closeErrors {
+                failureCursor = emitLoad(&mem, &output, codegen, TOKEN_STRING, cursorSlot);
+                let present = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"icmp ne ptr ");
+                emitRegister(&output, failureCursor);
+                appendBytes(&output, b", null\n");
+                hasNext32 = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"zext i1 ");
+                emitRegister(&output, present);
+                appendBytes(&output, b" to i32\n");
             } else {
                 currentIndex = emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, indexSlot);
                 let hasNext = startInstruction(&mem, &output, codegen);
@@ -8751,11 +8770,22 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold elementValue: *Integer32 = 0;
             if rangeSource {
                 elementValue = extractCell(&mem, &output, codegen, TYPE_READ_RESULT, rangeResult, 1);
+            } else if closeErrors {
+                if elementToken > 0 {
+                    let zero = emitConstant(&mem, &output, codegen, 0);
+                    elementValue = emitCloseErrorAt(&mem, &output, codegen, failureCursor, zero);
+                };
+                let next = startInstruction(&mem, &output, codegen);
+                appendBytes(&output, b"call ptr @sch_file_failure_next(ptr ");
+                emitRegister(&output, failureCursor);
+                appendBytes(&output, b")\n");
+                emitTypedStore(&mem, &output, codegen, TOKEN_STRING, next, cursorSlot);
             } else {
-                if closeErrors {
-                    if elementToken > 0 {
-                        elementValue = emitCloseErrorAt(&mem, &output, codegen, iterable.registerId, currentIndex);
-                    };
+                if stringSource && elementToken > 0 {
+                    elementValue = startInstruction(&mem, &output, codegen);
+                    appendBytes(&output, b"call ptr @sch_string_next_scalar(ptr ");
+                    emitRegister(&output, cursorSlot);
+                    appendBytes(&output, b")\n");
                 } else if elementToken > 0 {
                     let storageType = if bytesSource then TOKEN_BYTES else GROW_BUFFER_BASE + itemCode;
                     let elementAddress = emitBufferAddress(&mem, &output, codegen, iterable.registerId, currentIndex, storageType);
@@ -9495,6 +9525,7 @@ let emitProgram = function(mem: &Buffer,
         cursor = cursor + NODE_SIZE;
     };
     emitRuntime(&output);
+    appendBytes(&output, b"declare ptr @sch_string_next_scalar(ptr)\ndeclare ptr @sch_file_failure_next(ptr)\n");
     appendBytes(&output, b"declare i32 @sch_file_open_error_reason(i32)\n");
     hold fileCursor: *Integer32 = AST_BASE;
     while fileCursor < nodeEnd {

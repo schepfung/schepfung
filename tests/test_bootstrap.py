@@ -714,6 +714,35 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
             self.assertIn(b"expected Integer32, got Byte", invalid.stderr)
 
+    def test_core1_strings_iterate_unicode_scalars_at_runtime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "string-for.schepf"
+            program = directory / "string-for"
+            source.write_text("""
+                let word = "é👩‍💻";
+                let first = for scalar: String in word { break scalar; };
+                printLine(first ?? "");
+                for scalar in word {
+                    assert scalar.length === 1 handle quit 1;
+                    print(scalar) handle quit 2;
+                    print("|") handle quit 2;
+                };
+                printLine();
+                hold count = 0;
+                for "" do quit 3;
+                for word do count = count + 1;
+                printLine(count);
+                let text = inputLine() handle quit 4;
+                for scalar in text { print(scalar) handle quit 5; };
+                printLine(first ?? "");
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            result = self.run_checked(program, input="é가\n".encode())
+            self.assertEqual(result, "é\né|👩|‍|💻|\n4\né가\né\n".encode())
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
