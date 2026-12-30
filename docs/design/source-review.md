@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-lazy-range-iteration)에서
+  [범위 반복자](collections-and-generics.md#범위-반복자)를 부트스트랩의
+  `Integer32` 경계에서 구현했다. `for`가 본문을 실행하기 전에 원소를
+  소비하므로 중단 뒤 같은 반복자를 사용하면 다음 위치부터 이어진다.
+
 - [예약 구현 회차](codex-turns.md#turn-file-error-reasons)에서
   [열기와 닫기 결점의 원인 타입](io.md#열기와-닫기-결점의-원인-타입)을
   부트스트랩에 적용했다. `reason`은 해당 열거 타입 값으로 제공하고

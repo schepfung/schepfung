@@ -616,6 +616,48 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((failed.returncode, failed.stdout, failed.stderr),
                              (0, b"read failure", f"{errno.EBADF}\n".encode()))
 
+    def test_core1_range_loops_resume_and_stop_at_integer_bounds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "ranges.schepf"
+            program = directory / "ranges"
+            source.write_text("""
+                hold values = rangeTo(2147483647);
+                let first = for i in values { break i; };
+                let second = for i in values { break i; };
+                printLine(first);
+                printLine(second);
+
+                for i in range(5, 0, step: -2) { printLine(i); };
+                for i in inclusiveRange(2147483646, 2147483647, step: 2) { printLine(i); };
+                for i in inclusiveRange(-2147483647, -2147483648, step: -2) { printLine(i); };
+                for rangeTo(4, step: 0) do quit 10;
+                for rangeTo(2) do;
+                let done = for inclusiveRangeTo(2) {};
+                printLine(done);
+                let jumped = for i in rangeTo(3) named outer {
+                    for j in rangeTo(3) {
+                        if j === 0 { continue; };
+                        if i === 0 { continue to outer; };
+                        break j to outer;
+                    };
+                };
+                printLine(jumped);
+
+                let computed = compile scope {
+                    hold digits = rangeTo(2147483647);
+                    for digits { break; };
+                    for digit in digits { yield digit; };
+                    yield 99;
+                };
+                printLine(computed);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, timeout=10),
+                             b"0\n1\n5\n3\n1\n2147483646\n-2147483647\nnull\n1\n1\n")
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
