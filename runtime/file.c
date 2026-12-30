@@ -411,6 +411,13 @@ const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int
     return process_bytes[index];
 }
 
+int32_t *sch_string_create(int32_t bytes, int32_t scalars)
+{
+    int32_t *cells = allocate_string_cells((size_t)bytes);
+    cells[0] = scalars;
+    return cells;
+}
+
 static size_t scalar_width(int32_t head)
 {
     return head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4;

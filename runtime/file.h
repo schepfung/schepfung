@@ -77,6 +77,7 @@ void sch_process_string_arguments(struct sch_line_result *result);
 const int32_t *sch_process_string_argument_at(const struct sch_argument_view *view, int32_t index);
 const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int32_t index);
 
+int32_t *sch_string_create(int32_t bytes, int32_t scalars);
 const int32_t *sch_string_next_scalar(const int32_t **cursor);
 const int32_t *sch_string_scalar_from_bytes(uint32_t packed, int32_t width);
 const int32_t *sch_string_slice(const int32_t *text, int32_t start, int32_t end,

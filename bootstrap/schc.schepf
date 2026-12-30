@@ -2397,9 +2397,11 @@ let scalarMatchLabel = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
     return MatchLabel { typeCode: base, data: value };
 };
 
-// A negative evaluated String refers to a single scalar's source offset.
-let evaluatedStringStart = function(tokens: &GrowBuffer<Token>, data: Integer32): Integer32 {
-    return if data < 0 then 0 - data else tokens[data].byteOffset + 1;
+// Negative String descriptors refer to source-backed scalars or quoted synthesized text.
+let evaluatedStringStart = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>, data: Integer32): Integer32 {
+    if data >= 0 { return tokens[data].byteOffset + 1; };
+    let position = 0 - data;
+    return if source[position] == b'"' then position + 1 else position;
 };
 
 let nextStringScalar = function(source: &GrowBuffer<Integer32>, start: Integer32): Integer32 {
@@ -2416,14 +2418,18 @@ let nextStringScalar = function(source: &GrowBuffer<Integer32>, start: Integer32
 
 let evaluatedStringEnd = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
         data: Integer32): Integer32 {
-    return if data < 0 then nextStringScalar(&source, 0 - data)
-        else tokens[data].byteOffset + tokens[data].byteLength - 1;
+    if data >= 0 { return tokens[data].byteOffset + tokens[data].byteLength - 1; };
+    let position = 0 - data;
+    if source[position] !== b'"' { return nextStringScalar(&source, position); };
+    hold cursor: *Integer32 = position + 1;
+    while source[cursor] !== b'"' { cursor = cursor + literalWidth(&source, cursor); };
+    return cursor;
 };
 
 let sameStringLiteral = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
         left: Integer32, right: Integer32): Boolean {
-    hold first: *Integer32 = evaluatedStringStart(&tokens, left);
-    hold second: *Integer32 = evaluatedStringStart(&tokens, right);
+    hold first: *Integer32 = evaluatedStringStart(&source, &tokens, left);
+    hold second: *Integer32 = evaluatedStringStart(&source, &tokens, right);
     let firstEnd = evaluatedStringEnd(&source, &tokens, left);
     let secondEnd = evaluatedStringEnd(&source, &tokens, right);
     while first < firstEnd && second < secondEnd {
@@ -5127,8 +5133,26 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let list = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             first, EVAL_VALUE, depth + 1, expectedList);
         if list.flow !== 0 { return list; };
-        if listElementType(list.typeCode) == 0 { reject(&source, offset, ERROR_TYPE); };
-        let length = heap[list.data];
+        let textSlice = list.typeCode == TOKEN_STRING;
+        if !textSlice && listElementType(list.typeCode) == 0 { reject(&source, offset, ERROR_TYPE); };
+        hold length: *Integer32 = 0;
+        hold items: *Integer32 = 0;
+        if textSlice {
+            hold cursor: *Integer32 = evaluatedStringStart(&source, &tokens, list.data);
+            let limit = evaluatedStringEnd(&source, &tokens, list.data);
+            length = stringLiteralLength(&source, cursor, limit);
+            items = evalSlot(&source, &tokens, &heap, length + 1, token);
+            hold scalar: *Integer32 = 0;
+            while scalar < length {
+                heap[items + scalar] = cursor;
+                cursor = nextStringScalar(&source, cursor);
+                scalar = scalar + 1;
+            };
+            heap[items + length] = limit;
+        } else {
+            length = heap[list.data];
+            items = list.data + 1;
+        };
         hold start: *Integer32 = 0;
         hold end: *Integer32 = 0;
         hold step: *Integer32 = 1;
@@ -5158,16 +5182,40 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let stride = if step < 0 - length || step > length then length
             else if forward then step else 0 - step;
         let count = if distance == 0 || step == 0 then 0 else 1 + (distance - 1) / stride;
-        let address = evalSlot(&source, &tokens, &heap, count + 1, token);
-        heap[address] = count;
+        hold address: *Integer32 = 0;
+        if textSlice {
+            address = source.length;
+            if address > MAX_SOURCE_LENGTH - 2 { reject(&source, offset, ERROR_RESOURCE_LIMIT); };
+            append(&source, b'"');
+        } else {
+            address = evalSlot(&source, &tokens, &heap, count + 1, token);
+            heap[address] = count;
+        };
         hold position: *Integer32 = if forward then start else start - 1;
         hold index: *Integer32 = 0;
         while index < count {
             if position < 0 { position = position + length; };
             if position >= length { position = position - length; };
-            heap[address + 1 + index] = heap[list.data + 1 + position];
+            if textSlice {
+                hold cursor: *Integer32 = heap[items + position];
+                let limit = heap[items + position + 1];
+                if source.length > MAX_SOURCE_LENGTH - (limit - cursor) - 1 {
+                    reject(&source, offset, ERROR_RESOURCE_LIMIT);
+                };
+                while cursor < limit {
+                    let byte = source[cursor];
+                    append(&source, byte);
+                    cursor = cursor + 1;
+                };
+            } else {
+                heap[address + 1 + index] = heap[items + position];
+            };
             position = if forward then position + stride else position - stride;
             index = index + 1;
+        };
+        if textSlice {
+            append(&source, b'"');
+            return evaluated(TOKEN_STRING, 0 - address);
         };
         return evaluated(list.typeCode, address);
     };
@@ -5180,7 +5228,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 if !matchesBytes(&source, offset, tokens[token].byteLength, b"length") { reject(&source, offset, ERROR_TYPE); };
                 if isGrow(value.typeCode) || listElementType(value.typeCode) > 0 { return evaluated(TOKEN_INTEGER32, heap[value.data]); };
                 if value.typeCode == TOKEN_STRING {
-                    let start = evaluatedStringStart(&tokens, value.data);
+                    let start = evaluatedStringStart(&source, &tokens, value.data);
                     let end = evaluatedStringEnd(&source, &tokens, value.data);
                     return evaluated(TOKEN_INTEGER32, stringLiteralLength(&source, start, end));
                 };
@@ -5208,7 +5256,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             return evalIndexResult(&source, &tokens, &heap, item, result, token);
         };
         if value.typeCode == TOKEN_STRING {
-            hold cursor: *Integer32 = evaluatedStringStart(&tokens, value.data);
+            hold cursor: *Integer32 = evaluatedStringStart(&source, &tokens, value.data);
             let end = evaluatedStringEnd(&source, &tokens, value.data);
             hold position: *Integer32 = index.data;
             if position < 0 { position = position + stringLiteralLength(&source, cursor, end); };
@@ -5887,7 +5935,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             else if bytesSource then evalBytesPosition(&source, &tokens, bufferId, 0, token, true)
             else heap[bufferId];
         hold byteCursor: *Integer32 = if bytesSource then tokens[bufferId].byteOffset + 2
-            else if stringSource then evaluatedStringStart(&tokens, bufferId) else 0;
+            else if stringSource then evaluatedStringStart(&source, &tokens, bufferId) else 0;
         let stringEnd = if stringSource then evaluatedStringEnd(&source, &tokens, bufferId) else 0;
         let slot = nodeIndex(node);
         let savedLink = setEvalOuterLoop(&flows, slot, enclosingLoop);
@@ -6023,6 +6071,32 @@ let emitEvaluated = function(source: &GrowBuffer<Integer32>, mem: &Buffer, outpu
     if isNullable(value.typeCode) {
         let member = emitEvaluated(&source, &mem, &output, &tokens, codegen, &heap, evalScalarMember(&heap, value), offset);
         return emitNullableScalar(&source, &mem, &output, &tokens, codegen, member, value.typeCode, offset);
+    };
+    if value.typeCode == TOKEN_STRING && value.data < 0 && source[0 - value.data] == b'"' {
+        let start = evaluatedStringStart(&source, &tokens, value.data);
+        let end = evaluatedStringEnd(&source, &tokens, value.data);
+        hold cursor: *Integer32 = start;
+        hold bytes: *Integer32 = 0;
+        while cursor < end {
+            bytes = bytes + 1;
+            cursor = cursor + literalWidth(&source, cursor);
+        };
+        let text = startInstruction(&mem, &output, codegen);
+        appendBytes(&output, b"call ptr @sch_string_create(i32 ");
+        emitNumber(&output, bytes);
+        appendBytes(&output, b", i32 ");
+        emitNumber(&output, stringLiteralLength(&source, start, end));
+        appendBytes(&output, b")\n");
+        cursor = start;
+        hold index: *Integer32 = 1;
+        while cursor < end {
+            let byte = emitConstant(&mem, &output, codegen, stringLiteralByte(&source, cursor));
+            let location = emitFieldAddress(&mem, &output, codegen, text, index);
+            emitStore(&mem, &output, codegen, byte, location);
+            cursor = cursor + literalWidth(&source, cursor);
+            index = index + 1;
+        };
+        return emitted(TOKEN_STRING, text);
     };
     if value.typeCode == TOKEN_STRING && value.data < 0 {
         hold cursor: *Integer32 = 0 - value.data;
@@ -10186,7 +10260,7 @@ let emitProgram = function(mem: &Buffer,
         cursor = cursor + NODE_SIZE;
     };
     emitRuntime(&output);
-    appendBytes(&output, b"declare ptr @sch_string_next_scalar(ptr)\ndeclare ptr @sch_string_scalar_from_bytes(i32, i32)\ndeclare void @sch_string_scalar_at(ptr, i32, ptr)\ndeclare ptr @sch_string_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_string_replace_scalar(ptr, i32, ptr, ptr)\ndeclare ptr @sch_file_failure_next(ptr)\n");
+    appendBytes(&output, b"declare ptr @sch_string_create(i32, i32)\ndeclare ptr @sch_string_next_scalar(ptr)\ndeclare ptr @sch_string_scalar_from_bytes(i32, i32)\ndeclare void @sch_string_scalar_at(ptr, i32, ptr)\ndeclare ptr @sch_string_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_string_replace_scalar(ptr, i32, ptr, ptr)\ndeclare ptr @sch_file_failure_next(ptr)\n");
     appendBytes(&output, b"declare i32 @sch_file_open_error_reason(i32)\n");
     hold fileCursor: *Integer32 = AST_BASE;
     while fileCursor < nodeEnd {

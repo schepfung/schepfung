@@ -6176,3 +6176,12 @@ core-1_4로 커밋한 뒤 후속 구현을 요청했다. 이미 승인된 출력
 `List<Integer32>`, `List<String>`, `List<Bytes>`에 적용했다.
 `Integer32` 경계의 생략·제한, 역순·환형 순회, 스텝 0을 지원한다.
 컴파일 시점의 문자열 자체 슬라이싱과 부호 있는 0 경계는 남아 있다.
+
+## 컴파일 시점 문자열 슬라이스
+
+[문자열 코드 포인트 규칙](collections-and-generics.md#문자열-요소-인덱스)과
+[슬라이스 경계](collections-and-generics.md#슬라이스의-경계)를
+[예약 회차](codex-turns.md#turn-compile-string-slices)에서 컴파일 시점의
+문자열에 적용했다. 슬라이스 결과는 기존 문자열의 비교·순회·인덱싱과
+런타임 출력에 사용할 수 있다. 경계와 스텝은 `Integer32`이며
+임의 정밀도와 부호 있는 0 경계는 남아 있다.

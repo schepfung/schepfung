@@ -682,6 +682,39 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_compile_string_slices_preserve_decoded_scalars(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-string-slice.schepf"
+            program = directory / "compile-string-slice"
+            source.write_text(r"""
+                let reversed = compile "가👩‍💻é"[::-1];
+                let wrapped = compile "가나다라"[3:2:2];
+                let escaped = compile "a\"\\\n"[::-1];
+                let short = compile "가나다"[::-2147483648];
+                let empty = compile "abc"[::0];
+                let proof = compile scope {
+                    let sliced = "가👩‍💻é"[1:-1:2];
+                    assert sliced === "👩💻" handle { yield 91; };
+                    let first = sliced[0] !! "bad";
+                    let selected = for item in sliced { break item; };
+                    yield first === selected && sliced.length === 2;
+                };
+                printLine(reversed);
+                printLine(wrapped);
+                printLine(escaped.length);
+                printLine(escaped);
+                printLine(short);
+                printLine(empty.length);
+                printLine(proof);
+                printLine((reversed[0] !! quit 1));
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            expected = "́e💻‍👩가\n라나\n4\n\n" + chr(92) + '"a\n다\n0\ntrue\ń\n'
+            self.assertEqual(self.run_checked(program), expected.encode())
+
     def test_core1_compile_list_slices_match_runtime_boundaries(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
