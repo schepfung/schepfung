@@ -1048,6 +1048,12 @@ let listTypeOf = function(element: Integer32): Integer32 {
     return 0;
 };
 
+let listIndexType = function(element: Integer32): Integer32 {
+    if element == TOKEN_BYTES { return TYPE_PROCESS_BYTE_INDEX; };
+    if element == TOKEN_STRING { return TYPE_PROCESS_STRING_INDEX; };
+    return TYPE_INTEGER_LIST_INDEX;
+};
+
 let isListIndexResult = function(code: Integer32): Boolean {
     return code == TYPE_PROCESS_BYTE_INDEX || code == TYPE_PROCESS_STRING_INDEX || code == TYPE_INTEGER_LIST_INDEX;
 };
@@ -4107,7 +4113,7 @@ let evalScalarMember = function(heap: &GrowBuffer<Integer32>, value: EvaluatedVa
     return evaluated(heap[value.data], heap[value.data + 1]);
 };
 
-let evalStringIndexResult = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+let evalIndexResult = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
         heap: &GrowBuffer<Integer32>, value: EvaluatedValue, resultType: Integer32, token: Integer32): EvaluatedValue {
     let slot = evalSlot(&source, &tokens, &heap, 2, token);
     heap[slot] = value.typeCode;
@@ -4124,8 +4130,11 @@ let evalConvert = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             return evaluated(expected, value.data);
         };
         if value.typeCode == TOKEN_STRING || (value.typeCode == TOKEN_NULL && isNullableLineResult(expected)) {
-            return evalStringIndexResult(&source, &tokens, &heap, value, expected, token);
+            return evalIndexResult(&source, &tokens, &heap, value, expected, token);
         };
+    };
+    if isListIndexResult(expected) && listTypeOf(value.typeCode) > 0 && listIndexType(value.typeCode) == expected {
+        return evalIndexResult(&source, &tokens, &heap, value, expected, token);
     };
     if isNullable(expected) {
         let base = expected - NULLABLE_TYPE_BASE;
@@ -5084,14 +5093,37 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         if count !== width { reject(&source, offset, ERROR_TYPE); };
         return evaluated(code, address);
     };
+    if kind == NODE_LIST_LITERAL {
+        hold element: *Integer32 = listElementType(expected);
+        if first == 0 && element == 0 { reject(&source, offset, ERROR_TYPE); };
+        let address = evalSlot(&source, &tokens, &heap, second + 1, token);
+        heap[address] = second;
+        hold item: *Integer32 = first;
+        hold index: *Integer32 = 0;
+        while item > 0 {
+            let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+                item, EVAL_VALUE, depth + 1, element);
+            if value.flow !== 0 { return value; };
+            let itemToken = mem[item + NODE_TOKEN];
+            if element == 0 {
+                if listTypeOf(value.typeCode) == 0 { reject(&source, tokens[itemToken].byteOffset, ERROR_TYPE); };
+                element = value.typeCode;
+            };
+            let converted = evalConvert(&mem, &source, &tokens, &heap, value, element, itemToken);
+            heap[address + 1 + index] = converted.data;
+            index = index + 1;
+            item = mem[item + NODE_NEXT];
+        };
+        return evaluated(listTypeOf(element), address);
+    };
     if kind == NODE_FIELD_ACCESS || kind == NODE_INDEX {
         let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             first, EVAL_VALUE, depth + 1, 0);
         if value.flow !== 0 { return value; };
         if kind == NODE_FIELD_ACCESS {
-            if isGrow(value.typeCode) || isTextType(value.typeCode) {
+            if isGrow(value.typeCode) || isTextType(value.typeCode) || listElementType(value.typeCode) > 0 {
                 if !matchesBytes(&source, offset, tokens[token].byteLength, b"length") { reject(&source, offset, ERROR_TYPE); };
-                if isGrow(value.typeCode) { return evaluated(TOKEN_INTEGER32, heap[value.data]); };
+                if isGrow(value.typeCode) || listElementType(value.typeCode) > 0 { return evaluated(TOKEN_INTEGER32, heap[value.data]); };
                 if value.typeCode == TOKEN_STRING {
                     let start = evaluatedStringStart(&tokens, value.data);
                     let end = evaluatedStringEnd(&source, &tokens, value.data);
@@ -5108,6 +5140,18 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             second, EVAL_VALUE, depth + 1, 0);
         if index.flow !== 0 { return index; };
         if index.typeCode !== TOKEN_INTEGER32 { reject(&source, offset, ERROR_TYPE); };
+        let element = listElementType(value.typeCode);
+        if element > 0 {
+            let length = heap[value.data];
+            let result = listIndexType(element);
+            if length == 0 {
+                return evalIndexResult(&source, &tokens, &heap, evaluated(TOKEN_EMPTY_LIST_ERROR, 4), result, token);
+            };
+            hold position: *Integer32 = index.data % length;
+            if position < 0 { position = position + length; };
+            let item = evaluated(element, heap[value.data + 1 + position]);
+            return evalIndexResult(&source, &tokens, &heap, item, result, token);
+        };
         if value.typeCode == TOKEN_STRING {
             hold cursor: *Integer32 = evaluatedStringStart(&tokens, value.data);
             let end = evaluatedStringEnd(&source, &tokens, value.data);
@@ -5119,7 +5163,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             };
             let item = if position == 0 && cursor < end then evaluated(TOKEN_STRING, 0 - cursor)
                 else evaluated(TOKEN_INDEX_ERROR, index.data);
-            return evalStringIndexResult(&source, &tokens, &heap, item, TYPE_STRING_INDEX_RESULT, token);
+            return evalIndexResult(&source, &tokens, &heap, item, TYPE_STRING_INDEX_RESULT, token);
         };
         if value.typeCode == TOKEN_BYTES {
             return evaluated(TOKEN_INTEGER32, evalBytesPosition(&source, &tokens, value.data, index.data, token, false));
@@ -5262,11 +5306,12 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
     if kind == NODE_HANDLE_QUIT || kind == NODE_HANDLE_BLOCK {
         let result = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             first, mode, depth + 1, expected);
-        if result.flow !== 0 || !stringCanIndexFail(result.typeCode) { return result; };
+        if result.flow !== 0 || (!stringCanIndexFail(result.typeCode) && !isListIndexResult(result.typeCode)) { return result; };
         let defect = mem[second + NODE_SECOND];
-        if defect > 0 && tokens[defect].kind !== TOKEN_INDEX_ERROR { return result; };
+        let errorType = if isListIndexResult(result.typeCode) then TOKEN_EMPTY_LIST_ERROR else TOKEN_INDEX_ERROR;
+        if defect > 0 && tokens[defect].kind !== errorType { return result; };
         let payload = evaluated(heap[result.data], heap[result.data + 1]);
-        if payload.typeCode !== TOKEN_INDEX_ERROR { return payload; };
+        if payload.typeCode !== errorType { return payload; };
         if kind == NODE_HANDLE_QUIT { reject(&source, offset, ERROR_RUNTIME_DEPENDENCY); };
         let before = (*codegen).evalHead;
         let outerYield = (*codegen).evalYieldType;
@@ -5767,8 +5812,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let rangeSource = iterable.typeCode == TYPE_RANGE;
         let bytesSource = iterable.typeCode == TOKEN_BYTES;
         let stringSource = iterable.typeCode == TOKEN_STRING;
-        if !rangeSource && !bytesSource && !stringSource && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) { reject(&source, offset, ERROR_TYPE); };
-        let itemCode = if bytesSource then TOKEN_BYTE else if stringSource then TOKEN_STRING else itemType(iterable.typeCode);
+        let listElement = listElementType(iterable.typeCode);
+        if !rangeSource && !bytesSource && !stringSource && listElement == 0 && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) { reject(&source, offset, ERROR_TYPE); };
+        let itemCode = if bytesSource then TOKEN_BYTE else if stringSource then TOKEN_STRING
+            else if listElement > 0 then listElement else itemType(iterable.typeCode);
         if rangeSource && mem[iterableNode] == NODE_ATOM {
             let name = mem[iterableNode + NODE_TOKEN];
             let binding = evalFind(&source, &tokens, &heap, (*codegen).evalHead, name);
@@ -5817,6 +5864,8 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 if bytesSource {
                     value = literalByte(&source, byteCursor);
                     byteCursor = byteCursor + literalWidth(&source, byteCursor);
+                } else if listElement > 0 {
+                    value = heap[bufferId + 1 + index];
                 } else {
                     value = heap[heap[bufferId + EVAL_BUFFER_DATA] + index];
                 };
@@ -5868,12 +5917,47 @@ let evaluateCompile = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
     return converted;
 };
 
+let emitListAllocation = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, count: Integer32): Integer32 {
+    let list = startInstruction(&mem, &output, codegen);
+    appendBytes(&output, b"call ptr @sch_list_create(i32 ");
+    emitNumber(&output, count);
+    appendBytes(&output, b")\n");
+    return list;
+};
+
+let emitListItem = function(output: &GrowBuffer<Integer32>, list: Integer32, index: Integer32,
+        value: EmittedValue): Integer32 {
+    let integer = value.typeCode == TOKEN_INTEGER32;
+    if integer { appendBytes(&output, b"  call void @sch_integer_list_initialize(ptr "); }
+    else { appendBytes(&output, b"  call void @sch_text_list_initialize(ptr "); };
+    emitRegister(&output, list);
+    appendBytes(&output, b", i32 ");
+    emitNumber(&output, index);
+    if integer { appendBytes(&output, b", i32 "); } else { appendBytes(&output, b", ptr "); };
+    emitRegister(&output, value.registerId);
+    return appendBytes(&output, b")\n");
+};
+
 let emitEvaluated = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &GrowBuffer<Integer32>,
         tokens: &GrowBuffer<Token>, codegen: &*CodegenState, heap: &GrowBuffer<Integer32>, value: EvaluatedValue, offset: Integer32): EmittedValue {
-    if stringCanIndexFail(value.typeCode) {
+    let element = listElementType(value.typeCode);
+    if element > 0 {
+        let count = heap[value.data];
+        let list = emitListAllocation(&mem, &output, codegen, count);
+        hold index: *Integer32 = 0;
+        while index < count {
+            let item = emitEvaluated(&source, &mem, &output, &tokens, codegen, &heap,
+                evaluated(element, heap[value.data + 1 + index]), offset);
+            emitListItem(&output, list, index, item);
+            index = index + 1;
+        };
+        return emitted(value.typeCode, list);
+    };
+    if stringCanIndexFail(value.typeCode) || isListIndexResult(value.typeCode) {
         let payload = evaluated(heap[value.data], heap[value.data + 1]);
-        if payload.typeCode == TOKEN_INDEX_ERROR {
-            let tag = emitConstant(&mem, &output, codegen, 3);
+        if payload.typeCode == TOKEN_INDEX_ERROR || payload.typeCode == TOKEN_EMPTY_LIST_ERROR {
+            let tag = emitConstant(&mem, &output, codegen, if payload.typeCode == TOKEN_INDEX_ERROR then 3 else 4);
             let index = emitConstant(&mem, &output, codegen, payload.data);
             let tagged = insertCell(&mem, &output, codegen, value.typeCode, 0, tag, 1);
             return emitted(value.typeCode, insertCell(&mem, &output, codegen, value.typeCode, tagged, index, 2));
@@ -6849,10 +6933,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold elementType: *Integer32 = listElementType(expected);
             if expected == TYPE_PROCESS_STRING_RESULT { elementType = TOKEN_STRING; };
             if first == 0 && elementType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
-            let list = startInstruction(&mem, &output, codegen);
-            appendBytes(&output, b"call ptr @sch_list_create(i32 ");
-            emitNumber(&output, second);
-            appendBytes(&output, b")\n");
+            let list = emitListAllocation(&mem, &output, codegen, second);
             hold item: *Integer32 = first;
             hold index: *Integer32 = 0;
             while item > 0 {
@@ -6865,15 +6946,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     elementType = value.typeCode;
                 };
                 requireType(&source, &mem, &tokens, value, elementType, offset);
-                if elementType == TOKEN_INTEGER32 { appendBytes(&output, b"  call void @sch_integer_list_initialize(ptr "); }
-                else { appendBytes(&output, b"  call void @sch_text_list_initialize(ptr "); };
-                emitRegister(&output, list);
-                appendBytes(&output, b", i32 ");
-                emitNumber(&output, index);
-                if elementType == TOKEN_INTEGER32 { appendBytes(&output, b", i32 "); }
-                else { appendBytes(&output, b", ptr "); };
-                emitRegister(&output, value.registerId);
-                appendBytes(&output, b")\n");
+                emitListItem(&output, list, index, value);
                 item = mem[item + NODE_NEXT];
                 index = index + 1;
             };
@@ -6928,8 +7001,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if index.typeCode == TYPE_NO_FLOW { return index; };
             requireType(&source, &mem, &tokens, index, TOKEN_INTEGER32, tokens[mem[second + NODE_TOKEN]].byteOffset);
             if processList {
-                let resultType = if code == TYPE_INTEGER_LIST then TYPE_INTEGER_LIST_INDEX
-                    else if code == TYPE_PROCESS_STRINGS then TYPE_PROCESS_STRING_INDEX else TYPE_PROCESS_BYTE_INDEX;
+                let resultType = listIndexType(listElementType(code));
                 let result = emitMutableSlot(&mem, &output, codegen, &flows, node, resultType);
                 appendBytes(&output, b"  call void @sch_process_index(ptr ");
                 emitRegister(&output, bufferId.registerId);

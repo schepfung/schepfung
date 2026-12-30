@@ -682,6 +682,43 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_compile_lists_iterate_index_and_preserve_defects(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-list.schepf"
+            program = directory / "compile-list"
+            source.write_text("""
+                let sum = compile scope {
+                    let numbers = [10, 20, 30];
+                    hold total: *Integer32 = numbers[-4] !! 0;
+                    for item: Integer32 in numbers { total = total + item; };
+                    yield total + numbers.length;
+                };
+                let text: List<String> = compile ["한", "é"];
+                let raw: List<Bytes> = compile [b"ab", b"c"];
+                let missing = compile scope {
+                    let empty: List<Integer32> = [];
+                    yield empty[0] handle (_: EmptyListError) { yield 42; };
+                };
+                let stored = compile scope {
+                    let empty: List<Integer32> = [];
+                    yield empty[0];
+                };
+                printLine(sum);
+                for word in text { printLine(word); };
+                printLine((raw[0] !! quit 1).length);
+                printLine(missing);
+                printLine(stored !! 9);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "93\n한\né\n2\n42\n9\n".encode())
+            for invalid in (b"let x = compile [];", b'let x: List<Integer32> = compile ["text"];'):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_integer_lists_support_literals_iteration_and_index_contracts(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
