@@ -6220,3 +6220,12 @@ core-1_4로 커밋한 뒤 후속 구현을 요청했다. 이미 승인된 출력
 동종 목록 조회와 가변 정수 목록 대입에 적용했다. 연산 시점의 길이가
 양수이면 원소 타입을 사용하고, 길이 0이면 `EmptyListError`를 보존한다.
 런타임 가변 목록의 길이 추론은 남아 있다.
+
+## Byte와 Boolean 목록 연산
+
+[목록 리터럴의 원소 타입](collections-and-generics.md#목록-리터럴의-원소-타입)과
+[환형 인덱싱](collections-and-generics.md#음수-요소-인덱스)을
+[예약 회차](codex-turns.md#turn-byte-boolean-list-operations)에서
+`List<Byte>`와 `List<Boolean>`에 적용했다. 정수 목록과 저장 표현을 공유하며
+리터럴의 문맥 타입과 조회·대입의 성공 타입은 구별한다.
+혼합 원소의 합집합 추론과 중첩 목록은 남아 있다.

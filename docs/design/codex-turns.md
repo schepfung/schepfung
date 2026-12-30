@@ -23644,3 +23644,15 @@ LLVM 생성을 수정했다. 기본 예제는 실행되지만 같은 반복자�
 조회와 가변 정수 목록 대입에서 빈 목록 결점을 제외했다.
 
 </details>
+
+<a id="turn-byte-boolean-list-operations"></a>
+
+<details>
+<summary>Core 1 예약 회차와 Byte·Boolean 목록 연산</summary>
+
+**요청 근거** · 오전 10시까지의 20분 간격 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `Byte`와 `Boolean` 목록에 리터럴, 슬라이스,
+순회와 읽기·쓰기 계약을 연결했다.
+
+</details>

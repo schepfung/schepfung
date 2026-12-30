@@ -682,6 +682,43 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_byte_and_boolean_lists_preserve_scalar_types(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "scalar-lists.schepf"
+            program = directory / "scalar-lists"
+            source.write_text("""
+                let select = function(items: List<Byte>, index: Integer32): Byte ! EmptyListError {
+                    return items[index];
+                };
+                hold octets: *List<Byte> = [0, 255];
+                let copy = octets;
+                printLine((octets[-3] = 128) !! quit 1);
+                printLine(select(copy, -1) !! quit 2);
+                printLine(select([], 4) !! 9u8);
+                for value: Byte in octets[::-1] { printLine(value); };
+                let flags: List<Boolean> = compile scope {
+                    hold values = [true, false];
+                    let stored: Boolean = values[-1] = true;
+                    yield [values[1], stored, false][::-1];
+                };
+                for flag: Boolean in flags { printLine(flag); };
+                let absent: List<Boolean> = [];
+                let fallback: Boolean ! EmptyListError = absent[0];
+                printLine(fallback !! false);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"128\n255\n9\n128\n0\nfalse\ntrue\ntrue\nfalse\n")
+            for invalid, diagnostic in (
+                (b"let octets: List<Byte> = [256];", b"outside the Byte range"),
+                (b"let flags: List<Boolean> = [1];", b"expected Boolean, got Integer32"),
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(diagnostic, result.stderr)
+
     def test_core1_compile_nonempty_list_operations_have_pure_result_types(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
