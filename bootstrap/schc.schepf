@@ -1633,59 +1633,59 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_ATOM, token, 0, 0, 0);
                 };
             };
-            while current(parser, &tokens) == b'[' || current(parser, &tokens) == b'.' {
-                if accept(parser, &tokens, b'.') > 0 {
-                    hold field: *Integer32 = accept(parser, &tokens, TOKEN_READ_BYTE);
-                    if field == 0 { field = accept(parser, &tokens, TOKEN_WRITE_BYTE); };
-                    if field == 0 { field = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); };
-                    if accept(parser, &tokens, b'(') > 0 {
-                        hold head: *Integer32 = 0;
-                        hold tail: *Integer32 = 0;
-                        if current(parser, &tokens) !== b')' {
-                            while true {
-                                hold name: *Integer32 = 0;
-                                if field > 0 && tokens[field].kind == TOKEN_IDENTIFIER && current(parser, &tokens) == TOKEN_IDENTIFIER
-                                        && tokens[(*parser).tokenIndex + 1].kind == b':' {
-                                    name = advance(parser);
-                                    advance(parser);
-                                };
-                                hold argument: *Integer32 = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
-                                if name > 0 {
-                                    argument = addNode(&source, &mem, parser, &syntax, &tokens, NODE_NAMED_ARGUMENT, name, argument, 0, 0);
-                                };
-                                head = appendNode(&mem, head, tail, argument);
-                                tail = argument;
-                                if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
+        };
+        while current(parser, &tokens) == b'[' || current(parser, &tokens) == b'.' {
+            if accept(parser, &tokens, b'.') > 0 {
+                hold field: *Integer32 = accept(parser, &tokens, TOKEN_READ_BYTE);
+                if field == 0 { field = accept(parser, &tokens, TOKEN_WRITE_BYTE); };
+                if field == 0 { field = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); };
+                if accept(parser, &tokens, b'(') > 0 {
+                    hold head: *Integer32 = 0;
+                    hold tail: *Integer32 = 0;
+                    if current(parser, &tokens) !== b')' {
+                        while true {
+                            hold name: *Integer32 = 0;
+                            if field > 0 && tokens[field].kind == TOKEN_IDENTIFIER && current(parser, &tokens) == TOKEN_IDENTIFIER
+                                    && tokens[(*parser).tokenIndex + 1].kind == b':' {
+                                name = advance(parser);
+                                advance(parser);
                             };
+                            hold argument: *Integer32 = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                            if name > 0 {
+                                argument = addNode(&source, &mem, parser, &syntax, &tokens, NODE_NAMED_ARGUMENT, name, argument, 0, 0);
+                            };
+                            head = appendNode(&mem, head, tail, argument);
+                            tail = argument;
+                            if accept(parser, &tokens, b',') == 0 || current(parser, &tokens) == b')' { break; };
                         };
-                        expect(&source, parser, &tokens, b')');
-                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_METHOD_CALL, field, head, left, 0);
-                    } else {
-                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FIELD_ACCESS, field, left, 0, 0);
                     };
+                    expect(&source, parser, &tokens, b')');
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_METHOD_CALL, field, head, left, 0);
                 } else {
-                    let bracket = advance(parser);
-                    hold index: *Integer32 = 0;
-                    if current(parser, &tokens) !== b':' && current(parser, &tokens) !== TOKEN_QUALIFIER {
-                        index = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
-                    };
-                    let doubleColon = accept(parser, &tokens, TOKEN_QUALIFIER) > 0;
-                    if doubleColon || accept(parser, &tokens, b':') > 0 {
-                        hold end: *Integer32 = 0;
-                        hold step: *Integer32 = 0;
-                        if !doubleColon && current(parser, &tokens) !== b':' && current(parser, &tokens) !== b']' {
-                            end = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
-                        };
-                        if (doubleColon || accept(parser, &tokens, b':') > 0) && current(parser, &tokens) !== b']' {
-                            step = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
-                        };
-                        let bounds = addNode(&source, &mem, parser, &syntax, &tokens, NODE_SLICE_BOUNDS, bracket, index, end, step);
-                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_SLICE, bracket, left, bounds, 0);
-                    } else {
-                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_INDEX, bracket, left, index, 0);
-                    };
-                    expect(&source, parser, &tokens, b']');
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FIELD_ACCESS, field, left, 0, 0);
                 };
+            } else {
+                let bracket = advance(parser);
+                hold index: *Integer32 = 0;
+                if current(parser, &tokens) !== b':' && current(parser, &tokens) !== TOKEN_QUALIFIER {
+                    index = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                };
+                let doubleColon = accept(parser, &tokens, TOKEN_QUALIFIER) > 0;
+                if doubleColon || accept(parser, &tokens, b':') > 0 {
+                    hold end: *Integer32 = 0;
+                    hold step: *Integer32 = 0;
+                    if !doubleColon && current(parser, &tokens) !== b':' && current(parser, &tokens) !== b']' {
+                        end = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                    };
+                    if (doubleColon || accept(parser, &tokens, b':') > 0) && current(parser, &tokens) !== b']' {
+                        step = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                    };
+                    let bounds = addNode(&source, &mem, parser, &syntax, &tokens, NODE_SLICE_BOUNDS, bracket, index, end, step);
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_SLICE, bracket, left, bounds, 0);
+                } else {
+                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_INDEX, bracket, left, index, 0);
+                };
+                expect(&source, parser, &tokens, b']');
             };
         };
         while precedence(current(parser, &tokens)) >= minimum {
@@ -4802,6 +4802,12 @@ let zeroBuffer = function(values: &GrowBuffer<Integer32>, count: Integer32): Int
     return 0;
 };
 
+let evalSliceBoundary = function(boundary: Integer32, length: Integer32): Integer32 {
+    let position = if boundary < 0 then boundary + length else boundary;
+    if position < 0 { return 0; };
+    return if position > length then length else position;
+};
+
 let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
         flows: &GrowBuffer<FlowState>, heap: &GrowBuffer<Integer32>, node: Integer32, mode: Integer32,
@@ -5115,6 +5121,55 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             item = mem[item + NODE_NEXT];
         };
         return evaluated(listTypeOf(element), address);
+    };
+    if kind == NODE_SLICE {
+        let expectedList = if listElementType(expected) > 0 then expected else 0;
+        let list = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+            first, EVAL_VALUE, depth + 1, expectedList);
+        if list.flow !== 0 { return list; };
+        if listElementType(list.typeCode) == 0 { reject(&source, offset, ERROR_TYPE); };
+        let length = heap[list.data];
+        hold start: *Integer32 = 0;
+        hold end: *Integer32 = 0;
+        hold step: *Integer32 = 1;
+        hold part: *Integer32 = NODE_FIRST;
+        while part <= NODE_THIRD {
+            let expression = mem[second + part];
+            if expression > 0 {
+                let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
+                    expression, EVAL_VALUE, depth + 1, TOKEN_INTEGER32);
+                if value.flow !== 0 { return value; };
+                let boundToken = mem[expression + NODE_TOKEN];
+                if value.typeCode !== TOKEN_INTEGER32 {
+                    rejectTypeMismatch(&source, &mem, &tokens, tokens[boundToken].byteOffset, TOKEN_INTEGER32, value.typeCode);
+                };
+                if part == NODE_FIRST { start = evalSliceBoundary(value.data, length); };
+                if part == NODE_SECOND { end = evalSliceBoundary(value.data, length); };
+                if part == NODE_THIRD { step = value.data; };
+            };
+            part = part + 1;
+        };
+        let forward = step > 0;
+        if mem[second + NODE_FIRST] == 0 && !forward { start = length; };
+        if mem[second + NODE_SECOND] == 0 && forward { end = length; };
+        hold distance: *Integer32 = if forward then end - start else start - end;
+        if distance < 0 { distance = distance + length; };
+        // A stride at least as large as the span selects at most one item.
+        let stride = if step < 0 - length || step > length then length
+            else if forward then step else 0 - step;
+        let count = if distance == 0 || step == 0 then 0 else 1 + (distance - 1) / stride;
+        let address = evalSlot(&source, &tokens, &heap, count + 1, token);
+        heap[address] = count;
+        hold position: *Integer32 = if forward then start else start - 1;
+        hold index: *Integer32 = 0;
+        while index < count {
+            if position < 0 { position = position + length; };
+            if position >= length { position = position - length; };
+            heap[address + 1 + index] = heap[list.data + 1 + position];
+            position = if forward then position + stride else position - stride;
+            index = index + 1;
+        };
+        return evaluated(list.typeCode, address);
     };
     if kind == NODE_FIELD_ACCESS || kind == NODE_INDEX {
         let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
@@ -6953,7 +7008,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             return emitted(listTypeOf(elementType), list);
         };
         if category == NODE_SLICE {
-            let text = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
+            let expectedList = if listElementType(expected) > 0 then expected else 0;
+            let text = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, expectedList);
             if text.typeCode == TYPE_NO_FLOW { return text; };
             let processList = listElementType(text.typeCode) > 0;
             if !processList {

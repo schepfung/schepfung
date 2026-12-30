@@ -682,6 +682,36 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_compile_list_slices_match_runtime_boundaries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-slices.schepf"
+            program = directory / "compile-slices"
+            source.write_text("""
+                let reversed = compile [10, 20, 30, 40][::-1];
+                let wrapped = compile ["a", "b", "c", "d"][3:2:2];
+                let subset = compile [b"ab", b"c", b"def"][-2:99][::-1];
+                let one = compile [10, 20, 30][::-2147483648];
+                let zero = compile [10, 20, 30][-99:99:0];
+                let typedEmpty: List<String> = compile [][::-1];
+                let runtimeEmpty: List<String> = [][::-1];
+                for number in reversed { printLine(number); };
+                for word in wrapped { printLine(word); };
+                for bytes in subset { printLine(bytes.length); };
+                for number in one { printLine(number); };
+                printLine(zero.length);
+                printLine(typedEmpty.length);
+                printLine(runtimeEmpty.length);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"40\n30\n20\n10\nd\nb\n3\n1\n30\n0\n0\n0\n")
+            invalid = b"let items = compile [1, 2][true:];"
+            result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"expected Integer32, got Boolean", result.stderr)
+
     def test_core1_compile_lists_iterate_index_and_preserve_defects(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
