@@ -45,11 +45,12 @@ int sch_file_print_core_integer(int descriptor, int32_t value, int newline);
 int sch_file_print_core_line(int descriptor, const int32_t *text);
 int sch_file_print_core_integer_line(int descriptor, int32_t value);
 
-/* inputLine has either a String or one of the two input defects. */
+/* Shared result layout for inputLine and code-point indexing. */
 enum sch_line_status {
     SCH_LINE_VALUE,
     SCH_LINE_READ_ERROR,
-    SCH_LINE_INVALID_UTF8
+    SCH_LINE_INVALID_UTF8,
+    SCH_LINE_INDEX_ERROR
 };
 
 struct sch_line_result {
@@ -60,6 +61,7 @@ struct sch_line_result {
 };
 
 const int32_t *sch_string_next_scalar(const int32_t **cursor);
+void sch_string_scalar_at(const int32_t *text, int32_t index, struct sch_line_result *result);
 void sch_file_input_core_line(int descriptor, struct sch_line_result *result);
 struct sch_file_owner *sch_file_scope_release(struct sch_file_owner *mark);
 void sch_file_free_failures(struct sch_file_owner *failures);

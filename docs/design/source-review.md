@@ -1835,6 +1835,11 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-string-indexing)에서
+  [문자열 요소 인덱스](collections-and-generics.md#문자열-요소-인덱스)를
+  런타임의 `Integer32` 인덱스에 적용했다. 범위 밖 조회의
+  `IndexError`는 함수 반환과 핸들러를 통해 전달한다.
+
 - [예약 구현 회차](codex-turns.md#turn-string-enumeration)에서
   [문자열 요소 단위](collections-and-generics.md#문자열-요소-인덱스)를
   런타임 순회에 적용했다. 결합 문자와 ZWJ를 포함한 각 코드 포인트를

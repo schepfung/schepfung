@@ -289,6 +289,20 @@ const int32_t *sch_string_next_scalar(const int32_t **cursor)
     return scalar->cells;
 }
 
+void sch_string_scalar_at(const int32_t *text, int32_t index, struct sch_line_result *result)
+{
+    if (index < 0 || index >= text[0]) {
+        *result = (struct sch_line_result){NULL, SCH_LINE_INDEX_ERROR, index, 0};
+        return;
+    }
+    const int32_t *cursor = text + 1;
+    for (int32_t i = 0; i < index; ++i) {
+        int32_t head = cursor[0];
+        cursor += head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4;
+    }
+    *result = (struct sch_line_result){sch_string_next_scalar(&cursor), SCH_LINE_VALUE, 0, 0};
+}
+
 static size_t utf8_width(const uint8_t *bytes, size_t available)
 {
     uint8_t head = bytes[0];

@@ -743,6 +743,44 @@ class BootstrapTests(unittest.TestCase):
             result = self.run_checked(program, input="é가\n".encode())
             self.assertEqual(result, "é\né|👩|‍|💻|\n4\né가\né\n".encode())
 
+    def test_core1_string_indexing_preserves_scalars_and_exposes_index_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "string-index.schepf"
+            program = directory / "string-index"
+            source.write_text("""
+                let pick = function(text: String, index: Integer32): String ! IndexError {
+                    return text[index];
+                };
+                let text = "가👩‍💻é";
+                let joined: String ! IndexError = pick(text, 2);
+                assert joined !is IndexError handle quit 2;
+                assert joined is (String ! IndexError) handle quit 2;
+                printLine(joined !! quit 3) handle quit 4;
+                printLine(pick(text, 5) !! quit 3) handle quit 4;
+                let missing = pick(text, text.length) handle (error: IndexError) {
+                    assert error is IndexError handle quit 5;
+                    yield "end";
+                };
+                printLine(missing) handle quit 4;
+                printLine(text[-1] !! "negative") handle quit 4;
+                printLine(""[0] !! "empty") handle quit 4;
+                let line = inputLine() !! quit 6;
+                printLine(line[1] !! "short") handle quit 4;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input="x한\n".encode()),
+                             "‍\ń\nend\nnegative\nempty\n한\n".encode())
+            for invalid in (
+                b'let s: String = "x"[0];',
+                b'let s: String ! ReadError = "x"[0];',
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"got String ! IndexError", result.stderr)
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
