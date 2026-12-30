@@ -73,6 +73,8 @@ const struct sch_argument_view *sch_process_slice(const struct sch_argument_view
                                                   int32_t has_start, int32_t has_end);
 void sch_integer_list_replace(const struct sch_argument_view **target, int32_t index, int32_t value,
                               struct sch_line_result *result);
+void sch_nested_list_replace(const struct sch_argument_view **target, int32_t index,
+                             const struct sch_argument_view *value, struct sch_line_result *result);
 void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t element_kind,
                        struct sch_line_result *result);
 void sch_process_string_arguments(struct sch_line_result *result);

@@ -682,6 +682,42 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_nested_list_assignment_replaces_a_whole_inner_list(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nested-list-update.schepf"
+            program = directory / "nested-list-update"
+            source.write_text("""
+                hold rows: *List<List<Integer32>> = [[1], [2, 3]];
+                let original = rows;
+                let replacement = (rows[-3] = [7, 8]) !! quit 1;
+                printLine(replacement.length);
+                for value in rows[1] !! quit 2 { printLine(value); };
+                for value in original[1] !! quit 4 { printLine(value); };
+                hold empty: *List<List<Integer32>> = [];
+                let fallback = (empty[0] = []) !! [9];
+                printLine(fallback[0] !! quit 3);
+                printLine(empty.length);
+                let folded = compile scope {
+                    hold values: *List<List<Boolean>> = [[true], [true, true]];
+                    let copy = values;
+                    let stored: List<Boolean> = values[0] = [false];
+                    yield [stored, values[0], copy[0]];
+                };
+                for group in folded {
+                    for flag in group { printLine(flag); };
+                };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"2\n7\n8\n2\n3\n9\n0\nfalse\nfalse\ntrue\n")
+            for invalid in (b"let rows = [[1]]; rows[0] = [2];",
+                            b'hold rows = [[1]]; rows[0] = ["wrong"];'):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_deep_list_types_preserve_context_and_shift_tokens(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

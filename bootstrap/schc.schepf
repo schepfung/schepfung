@@ -5024,8 +5024,8 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 let index = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
                     position, EVAL_VALUE, depth + 1, 0);
                 if index.flow !== 0 { return index; };
-                let scalarElement = listElementType(bufferValue.typeCode);
-                if isNullableScalarBase(scalarElement) {
+                let listElement = listElementType(bufferValue.typeCode);
+                if isNullableScalarBase(listElement) || listElementType(listElement) > 0 {
                     let name = mem[base + NODE_TOKEN];
                     if mem[base] !== NODE_ATOM || tokens[name].kind !== TOKEN_IDENTIFIER {
                         reject(&source, tokens[name].byteOffset, ERROR_TYPE);
@@ -5039,14 +5039,14 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                             TOKEN_INTEGER32, index.typeCode);
                     };
                     let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
-                        second, EVAL_VALUE, depth + 1, scalarElement);
+                        second, EVAL_VALUE, depth + 1, listElement);
                     if value.flow !== 0 { return value; };
-                    let stored = evalConvert(&mem, &source, &tokens, &heap, value, scalarElement, mem[second + NODE_TOKEN]);
+                    let stored = evalConvert(&mem, &source, &tokens, &heap, value, listElement, mem[second + NODE_TOKEN]);
                     let latest = heap[binding + EVAL_BINDING_VALUE];
                     let length = heap[latest];
                     if length == 0 {
                         return evalIndexResult(&source, &tokens, &heap, evaluated(TOKEN_EMPTY_LIST_ERROR, 4),
-                            listIndexType(scalarElement), token);
+                            listIndexType(listElement), token);
                     };
                     let result = evalSlot(&source, &tokens, &heap, length + 1, token);
                     hold i: *Integer32 = 0;
@@ -8715,26 +8715,29 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 let bufferId = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, base, EMIT_VALUE, depth + 1, 0);
                 if bufferId.typeCode == TYPE_NO_FLOW { return bufferId; };
                 let code = bufferId.typeCode;
-                let scalarElement = listElementType(code);
-                let scalarList = isNullableScalarBase(scalarElement);
-                if !isBuffer(code) && code !== TOKEN_STRING && !scalarList { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+                let listElement = listElementType(code);
+                let scalarList = isNullableScalarBase(listElement);
+                let nestedList = listElementType(listElement) > 0;
+                let writableList = scalarList || nestedList;
+                if !isBuffer(code) && code !== TOKEN_STRING && !writableList { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
                 let index = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, indexNode, EMIT_VALUE, depth + 1, 0);
                 if index.typeCode == TYPE_NO_FLOW { return index; };
                 requireType(&source, &mem, &tokens, index, TOKEN_INTEGER32, tokens[mem[indexNode + NODE_TOKEN]].byteOffset);
-                if code == TOKEN_STRING || scalarList {
+                if code == TOKEN_STRING || writableList {
                     let baseName = mem[base + NODE_TOKEN];
                     let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, baseName);
                     if mem[base] !== NODE_ATOM || binding == 0 || !bindings[binding].mutableFlag {
                         reject(&source, tokens[baseName].byteOffset, ERROR_TYPE);
                     };
-                    let element = if scalarList then scalarElement else TOKEN_STRING;
-                    let resultType = if scalarList then listIndexType(element) else TYPE_STRING_INDEX_RESULT;
+                    let element = if writableList then listElement else TOKEN_STRING;
+                    let resultType = if writableList then listIndexType(element) else TYPE_STRING_INDEX_RESULT;
                     let replacement = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
                         &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, element);
                     if replacement.typeCode == TYPE_NO_FLOW { return replacement; };
                     requireType(&source, &mem, &tokens, replacement, element, tokens[mem[second + NODE_TOKEN]].byteOffset);
                     let result = emitMutableSlot(&mem, &output, codegen, &flows, node, resultType);
                     if scalarList { appendBytes(&output, b"  call void @sch_integer_list_replace(ptr "); }
+                    else if nestedList { appendBytes(&output, b"  call void @sch_nested_list_replace(ptr "); }
                     else { appendBytes(&output, b"  call void @sch_string_replace_scalar(ptr "); };
                     emitRegister(&output, bindings[binding].registerId);
                     appendBytes(&output, b", i32 ");
@@ -10552,7 +10555,7 @@ let emitProgram = function(mem: &Buffer,
     if driverUsed {
         appendBytes(&output, b"declare void @__schc_init(i32, ptr)\ndeclare i32 @__schc_arg_count()\ndeclare i32 @__schc_arg_byte(i32, i32)\ndeclare i32 @__schc_prepare(i32, i32, i32)\ndeclare i32 @__schc_finish()\n");
     };
-    appendBytes(&output, b"declare ptr @sch_list_create(i32)\ndeclare void @sch_text_list_initialize(ptr, i32, ptr)\ndeclare void @sch_integer_list_initialize(ptr, i32, i32)\ndeclare i32 @sch_integer_list_at(ptr, i32)\ndeclare void @sch_integer_list_replace(ptr, i32, i32, ptr)\ndeclare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(ptr, i32)\ndeclare ptr @sch_process_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
+    appendBytes(&output, b"declare ptr @sch_list_create(i32)\ndeclare void @sch_text_list_initialize(ptr, i32, ptr)\ndeclare void @sch_integer_list_initialize(ptr, i32, i32)\ndeclare i32 @sch_integer_list_at(ptr, i32)\ndeclare void @sch_integer_list_replace(ptr, i32, i32, ptr)\ndeclare void @sch_nested_list_replace(ptr, i32, ptr, ptr)\ndeclare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(ptr, i32)\ndeclare ptr @sch_process_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
     if driverUsed || processUsed {
         appendBytes(&output, b"define i32 @main(i32 %argc, ptr %argv) {\n");
     } else {
