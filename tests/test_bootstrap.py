@@ -682,6 +682,50 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_argument_list_types_cross_function_boundaries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "list-contracts.schepf"
+            program = directory / "list-contracts"
+            source.write_text("""
+                let reverse = function(items: List<Bytes>): List<Bytes> {
+                    return items[::-1];
+                };
+                let acquire = function(): List<String> ! InvalidUTF8Error {
+                    return process::args();
+                };
+                let forward = function(items: List<String> ! InvalidUTF8Error): List<String> ! InvalidUTF8Error {
+                    return items;
+                };
+                let raw: List<Bytes> = reverse(process::argsBytes());
+                for arg in raw { printLine(arg.length); };
+                let outcome: List<String> ! InvalidUTF8Error = forward(acquire());
+                hold args: *List<String> = outcome handle (e: InvalidUTF8Error) {
+                    printLine(e.argumentIndex ?? -1);
+                    quit 7;
+                };
+                args = args[::-1];
+                for arg in args { printLine(arg); };
+                let clean = forward(args) !! quit 9;
+                printLine(clean.length);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n")
+            self.assertEqual(self.run_checked(program, "a", "한"), "3\n1\n한\na\n2\n".encode())
+            result = subprocess.run([bytes(program), b"a", bytes([255])], capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (7, b"1\n1\n1\n", b""))
+
+            source.write_text("""
+                let unused = function(items: List<String>): List<String> { return items[::-1]; };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            mismatch = b'let args: List<String> = process::argsBytes();'
+            result = subprocess.run([compiler], input=mismatch, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"expected List<String>, got List<Bytes>", result.stderr)
+
     def test_core1_argument_slices_compose_with_iteration_and_indexing(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
