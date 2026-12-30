@@ -275,6 +275,7 @@ let ERROR_KEEP_REQUIRES_VALUE = compile 19;
 let ERROR_BYTE_RANGE = compile 20;
 let ERROR_AMBIGUOUS_ELSE = compile 21;
 let ERROR_UNCLOSED_COMMENT = compile 22;
+let ERROR_IMMUTABLE_ITERATOR = compile 23;
 
 // Integer, input, and allocation limits.
 let MAX_SOURCE_LENGTH = compile 2147483643;
@@ -457,6 +458,7 @@ let diagnosticMessage = function(code: Integer32): Bytes {
     if code == ERROR_BYTE_RANGE { return b"integer literal is outside the Byte range (0 to 255)"; };
     if code == ERROR_AMBIGUOUS_ELSE { return b"ambiguous else; group the nested if with parentheses or braces"; };
     if code == ERROR_UNCLOSED_COMMENT { return b"unterminated block comment"; };
+    if code == ERROR_IMMUTABLE_ITERATOR { return b"consuming an existing iterator requires a mutable binding"; };
     return b"compiler error";
 };
 
@@ -1709,9 +1711,14 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     if mode == PARSE_CONTROL_EXPRESSION && kind == TOKEN_FOR {
         advance(parser);
         hold element: *Integer32 = 0;
-        if current(parser, &tokens) == TOKEN_IDENTIFIER && tokens[(*parser).tokenIndex + 1].kind == TOKEN_IN {
+        hold elementType: *Integer32 = 0;
+        let afterName = tokens[(*parser).tokenIndex + 1].kind;
+        if current(parser, &tokens) == TOKEN_IDENTIFIER && (afterName == TOKEN_IN || afterName == b':') {
             element = advance(parser);
-            advance(parser);
+            if accept(parser, &tokens, b':') > 0 {
+                elementType = expectType(&source, parser, &tokens, false);
+            };
+            expect(&source, parser, &tokens, TOKEN_IN);
         };
         let iterable = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
         hold name: *Integer32 = 0;
@@ -1730,7 +1737,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         } else {
             body = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_BLOCK, PRECEDENCE_ASSIGNMENT, depth + 1);
         };
-        let iterationSource = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FOR_SOURCE, element, iterable, 0, 0);
+        let iterationSource = addNode(&source, &mem, parser, &syntax, &tokens, NODE_FOR_SOURCE, element, iterable, elementType, 0);
         return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_FOR, token, iterationSource, body, name);
     };
     if mode == PARSE_CONTROL_EXPRESSION && kind == TOKEN_MATCH {
@@ -3268,11 +3275,15 @@ let emitFieldAddress = function(mem: &Buffer,
     return address;
 };
 
-let emitRange = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
-        start: Integer32, stop: Integer32, step: Integer32, inclusive: Integer32): Integer32 {
+let allocateRange = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codegen: &*CodegenState): Integer32 {
     let owner = startInstruction(&mem, &output, codegen);
     appendBytes(&output, b"call ptr @sch.grow.new(i32 4)\n");
-    let state = emitGrowExtend(&mem, &output, codegen, owner, 1);
+    return emitGrowExtend(&mem, &output, codegen, owner, 1);
+};
+
+let emitRange = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        start: Integer32, stop: Integer32, step: Integer32, inclusive: Integer32): Integer32 {
+    let state = allocateRange(&mem, &output, codegen);
     emitStore(&mem, &output, codegen, start, state);
     emitStore(&mem, &output, codegen, stop, emitFieldAddress(&mem, &output, codegen, state, 1));
     emitStore(&mem, &output, codegen, step, emitFieldAddress(&mem, &output, codegen, state, 2));
@@ -3291,6 +3302,19 @@ let emitLoad = function(mem: &Buffer,
     emitRegister(&output, pointer);
     emitByte(&output, b'\n');
     return id;
+};
+
+let copyRangeState = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        source: Integer32, target: Integer32): Integer32 {
+    hold index: *Integer32 = 0;
+    while index < 4 {
+        let input = emitFieldAddress(&mem, &output, codegen, source, index);
+        let field = emitLoad(&mem, &output, codegen, TOKEN_INTEGER32, input);
+        let destination = emitFieldAddress(&mem, &output, codegen, target, index);
+        emitStore(&mem, &output, codegen, field, destination);
+        index = index + 1;
+    };
+    return target;
 };
 
 let emitTypedStore = function(mem: &Buffer,
@@ -4744,6 +4768,15 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 second, EVAL_VALUE, depth + 1, heap[target + EVAL_BINDING_TYPE]);
             if value.flow !== 0 { return value; };
             let converted = evalConvert(&mem, &source, &tokens, &heap, value, heap[target + EVAL_BINDING_TYPE], token);
+            if converted.typeCode == TYPE_RANGE {
+                let destination = heap[target + EVAL_BINDING_VALUE];
+                hold index: *Integer32 = 0;
+                while index < 4 {
+                    heap[destination + index] = heap[converted.data + index];
+                    index = index + 1;
+                };
+                return evaluated(TYPE_RANGE, destination);
+            };
             heap[target + EVAL_BINDING_VALUE] = converted.data;
             heap[target + EVAL_BINDING_STATE] = EVAL_MUTABLE;
             return converted;
@@ -5384,6 +5417,15 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 second, EVAL_VALUE, depth + 1, code);
             if value.flow !== 0 { return value; };
             value = evalConvert(&mem, &source, &tokens, &heap, value, code, token);
+            if value.typeCode == TYPE_RANGE && mem[second] !== NODE_CALL {
+                let copy = evalSlot(&source, &tokens, &heap, 4, token);
+                hold index: *Integer32 = 0;
+                while index < 4 {
+                    heap[copy + index] = heap[value.data + index];
+                    index = index + 1;
+                };
+                value = evaluated(TYPE_RANGE, copy);
+            };
             if value.typeCode <= 0 && !isBuffer(value.typeCode) { reject(&source, offset, ERROR_TYPE); };
             if isBorrow(value.typeCode) || (kind == NODE_MUTABLE_BINDING && isBuffer(value.typeCode)) {
                 reject(&source, offset, ERROR_TYPE);
@@ -5471,12 +5513,24 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         };
         let iterationSource = first;
         let elementToken = mem[iterationSource + NODE_TOKEN];
+        let iterableNode = mem[iterationSource + NODE_FIRST];
         let iterable = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
-            mem[iterationSource + NODE_FIRST], EVAL_VALUE, depth + 1, 0);
+            iterableNode, EVAL_VALUE, depth + 1, 0);
         if iterable.flow !== 0 { return iterable; };
         let rangeSource = iterable.typeCode == TYPE_RANGE;
         if !rangeSource && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) { reject(&source, offset, ERROR_TYPE); };
         let itemCode = itemType(iterable.typeCode);
+        if rangeSource && mem[iterableNode] == NODE_ATOM {
+            let name = mem[iterableNode + NODE_TOKEN];
+            let binding = evalFind(&source, &tokens, &heap, (*codegen).evalHead, name);
+            if binding == 0 || heap[binding + EVAL_BINDING_STATE] !== EVAL_MUTABLE {
+                reject(&source, tokens[name].byteOffset, ERROR_IMMUTABLE_ITERATOR);
+            };
+        };
+        let elementType = mem[iterationSource + NODE_SECOND];
+        if elementType > 0 && elementType !== itemCode {
+            rejectTypeMismatch(&source, &mem, &tokens, tokens[elementToken].byteOffset, elementType, itemCode);
+        };
         let bufferId = iterable.data;
         let length = if rangeSource then 0 else heap[bufferId];
         let slot = nodeIndex(node);
@@ -7873,6 +7927,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 return emitted(code, stored);
             };
             let offset = tokens[mem[second + NODE_TOKEN]].byteOffset;
+            if code == TYPE_RANGE {
+                requireType(&source, &mem, &tokens, value, code, offset);
+                let destination = emitLoad(&mem, &output, codegen, TYPE_RANGE, pointer);
+                return emitted(TYPE_RANGE, copyRangeState(&mem, &output, codegen, value.registerId, destination));
+            };
             let assigned = if isNumberResult(code)
                 then emitNumberResult(&source, &mem, &output, &tokens, codegen, value, code, offset)
                 else if isNullIOResult(code)
@@ -8314,6 +8373,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if raw.typeCode == TYPE_NO_FLOW { return raw; };
             hold inferred: *Integer32 = raw.typeCode;
             hold value: *Integer32 = raw.registerId;
+            if inferred == TYPE_RANGE && mem[second] !== NODE_CALL {
+                let destination = allocateRange(&mem, &output, codegen);
+                value = copyRangeState(&mem, &output, codegen, value, destination);
+            };
             if isLineResult(expectedType) || isNullable(expectedType) {
                 value = emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, raw, expectedType, tokens[token].byteOffset).registerId;
                 inferred = expectedType;
@@ -8581,8 +8644,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             let iterationSource = first;
             let elementToken = mem[iterationSource + NODE_TOKEN];
+            let iterableNode = mem[iterationSource + NODE_FIRST];
             let iterable = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
-                mem[iterationSource + NODE_FIRST], EMIT_VALUE, depth + 1, 0);
+                iterableNode, EMIT_VALUE, depth + 1, 0);
             if iterable.typeCode == TYPE_NO_FLOW { return iterable; };
             let rangeSource = iterable.typeCode == TYPE_RANGE;
             if !rangeSource && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
@@ -8590,6 +8654,17 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             let loopMark = emitGrowMark(&mem, &output, codegen);
             let itemCode = itemType(iterable.typeCode);
+            if rangeSource && mem[iterableNode] == NODE_ATOM {
+                let name = mem[iterableNode + NODE_TOKEN];
+                let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
+                if binding == 0 || !bindings[binding].mutableFlag {
+                    reject(&source, tokens[name].byteOffset, ERROR_IMMUTABLE_ITERATOR);
+                };
+            };
+            let elementType = mem[iterationSource + NODE_SECOND];
+            if elementType > 0 && elementType !== itemCode {
+                rejectTypeMismatch(&source, &mem, &tokens, tokens[elementToken].byteOffset, elementType, itemCode);
+            };
             hold length: *Integer32 = 0;
             hold indexSlot: *Integer32 = 0;
             if !rangeSource {

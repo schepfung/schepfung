@@ -1835,6 +1835,12 @@ IEEE `remainder(9, 10)`의 동작을 확인하며 사용자는
 
 ## Core 1 출력과 제어 흐름 및 연산자
 
+- [예약 구현 회차](codex-turns.md#turn-range-binding-rules)에서
+  [반복자 수신자 규칙](collections-and-generics.md#반복자의-순회-종료)을
+  부트스트랩 범위에 적용했다. 보관한 범위는 가변 바인딩에서 소비하고,
+  원소 주석은 순회가 시작되기 전에 검사한다. 범위 상태를 복사하면
+  각 바인딩의 위치가 독립적으로 바뀐다.
+
 - [예약 구현 회차](codex-turns.md#turn-lazy-range-iteration)에서
   [범위 반복자](collections-and-generics.md#범위-반복자)를 부트스트랩의
   `Integer32` 경계에서 구현했다. `for`가 본문을 실행하기 전에 원소를

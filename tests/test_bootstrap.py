@@ -625,10 +625,15 @@ class BootstrapTests(unittest.TestCase):
             program = directory / "ranges"
             source.write_text("""
                 hold values = rangeTo(2147483647);
-                let first = for i in values { break i; };
+                let first = for i: Integer32 in values { break i; };
                 let second = for i in values { break i; };
                 printLine(first);
                 printLine(second);
+                hold independent = values;
+                printLine(for i in independent { break i; });
+                printLine(for i in values { break i; });
+                scope { independent = range(9, 10); };
+                printLine(for i in independent { break i; });
 
                 for i in range(5, 0, step: -2) { printLine(i); };
                 for i in inclusiveRange(2147483646, 2147483647, step: 2) { printLine(i); };
@@ -649,14 +654,33 @@ class BootstrapTests(unittest.TestCase):
                 let computed = compile scope {
                     hold digits = rangeTo(2147483647);
                     for digits { break; };
-                    for digit in digits { yield digit; };
+                    hold copied = digits;
+                    for copied { break; };
+                    for digit: Integer32 in digits { yield digit; };
                     yield 99;
                 };
                 printLine(computed);
             """)
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, timeout=10),
-                             b"0\n1\n5\n3\n1\n2147483646\n-2147483647\nnull\n1\n1\n")
+                             b"0\n1\n2\n2\n9\n5\n3\n1\n2147483646\n-2147483647\nnull\n1\n1\n")
+
+    def test_core1_range_loops_require_mutable_iterators_and_matching_element_types(self):
+        with tempfile.TemporaryDirectory() as temp:
+            compiler = Path(temp) / "schc"
+            self.link_bootstrap(compiler)
+            for source, diagnostic in (
+                (b"let r = rangeTo(3); for r do;", b"requires a mutable binding"),
+                (b"let result = compile scope { let r = rangeTo(3); for r do; yield 1; };",
+                 b"requires a mutable binding"),
+                (b"for value: Byte in rangeTo(0) {};", b"expected Byte, got Integer32"),
+                (b"let result = compile scope { for value: Byte in rangeTo(0) {}; yield 1; };",
+                 b"expected Byte, got Integer32"),
+            ):
+                with self.subTest(source=source):
+                    result = subprocess.run([compiler], input=source, capture_output=True, timeout=30)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
 
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
