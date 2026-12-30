@@ -1393,12 +1393,19 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
     return 0;
 };
 
+let startsListTypeValue = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        index: Integer32): Boolean {
+    if !startsListType(&source, &tokens, index) { return false; };
+    let element = tokens[index + 2].kind;
+    return listTypeOf(element) > 0 || startsListType(&source, &tokens, index + 2);
+};
+
 let typeTestUsesExpression = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         tokens: &GrowBuffer<Token>): Boolean {
     let cursor = (*parser).tokenIndex;
     let kind = tokens[cursor].kind;
     let typeStart = if kind == b'(' then cursor + 1 else cursor;
-    if startsScopeExitType(&source, &tokens, typeStart) { return false; };
+    if startsScopeExitType(&source, &tokens, typeStart) || startsListTypeValue(&source, &tokens, typeStart) { return false; };
     if kind == TOKEN_IDENTIFIER || kind == TOKEN_GET_TYPE { return true; };
     if kind !== b'(' { return false; };
     let first = tokens[cursor + 1].kind;
@@ -1416,6 +1423,11 @@ let expectTestType = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
         if grouped { expect(&source, parser, &tokens, b')'); };
         return TYPE_SCOPE_ERROR;
     };
+    if startsListType(&source, &tokens, name) {
+        let code = expectType(&source, parser, &tokens, false);
+        if grouped { expect(&source, parser, &tokens, b')'); };
+        return code;
+    };
     let kind = tokens[name].kind;
     hold code: *Integer32 = builtinTypeName(kind);
     if code == 0 { reject(&source, tokens[name].byteOffset, ERROR_TYPE); };
@@ -1431,7 +1443,9 @@ let expectTestType = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
     hold closed: *Boolean = false;
     if grouped && accept(parser, &tokens, b')') > 0 { closed = true; };
     if accept(parser, &tokens, b'!') > 0 {
-        if kind == TOKEN_STRING {
+        if !nullable && listTypeOf(kind) > 0 && accept(parser, &tokens, TOKEN_EMPTY_LIST_ERROR) > 0 {
+            code = listIndexType(kind);
+        } else if kind == TOKEN_STRING {
             code = expectLineDefects(&source, parser, &tokens, nullable);
         } else if kind == TOKEN_NULL_TYPE && isNullIODefect(current(parser, &tokens)) {
             code = expectNullIODefects(&source, parser, &tokens);
@@ -1568,6 +1582,9 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             };
             expect(&source, parser, &tokens, b']');
             left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_LIST_LITERAL, token, head, count, 0);
+        } else if startsListTypeValue(&source, &tokens, token) {
+            let type = expectType(&source, parser, &tokens, false);
+            left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_TYPE_LITERAL, token, type, 0, 0);
         } else if kind == TOKEN_GET_TYPE {
             advance(parser);
             expect(&source, parser, &tokens, b'(');
@@ -4548,7 +4565,8 @@ let emitActualType = function(source: &GrowBuffer<Integer32>, mem: &Buffer, outp
     let actual = value.typeCode;
     if isLineResult(actual) || isNullIOResult(actual) || isNumberResult(actual) || hasScopeError(actual)
             || actual == TYPE_READ_RESULT || actual == TYPE_FILE_READ_RESULT || actual == TYPE_WRITE_RESULT
-            || isOpenResult(actual) || isOptionalFile(actual) {
+            || isOpenResult(actual) || isOptionalFile(actual) || isListIndexResult(actual)
+            || actual == TYPE_PROCESS_STRING_RESULT {
         reject(&source, offset, ERROR_TYPE);
     };
     if isNullable(actual) {
@@ -4921,6 +4939,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap, first, EVAL_VALUE, depth + 1, 0);
         if value.flow !== 0 { return value; };
         if kind == TOKEN_GET_TYPE {
+            if isListIndexResult(value.typeCode) || value.typeCode == TYPE_PROCESS_STRING_RESULT {
+                reject(&source, offset, ERROR_TYPE);
+            };
             hold actual: *Integer32 = evalScalarMember(&heap, value).typeCode;
             if isAggregate(actual) && mem[actual] == NODE_UNION_DECLARATION { actual = heap[value.data]; };
             return evaluated(TYPE_TYPE_VALUE, actual);

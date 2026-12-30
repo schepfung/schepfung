@@ -682,6 +682,43 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_list_type_values_distinguish_elements_and_defects(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "list-type-values.schepf"
+            program = directory / "list-type-values"
+            source.write_text("""
+                let actual = List<List<Integer32>>;
+                let groups: List<List<Integer32>> = [[], [1, 2]];
+                printLine(groups is List<List<Integer32>>);
+                printLine(groups !is List<List<Byte>>);
+                printLine(groups is actual);
+                printLine(getType(groups) === actual);
+                printLine(getType(groups) is (List<List<Integer32>> ! EmptyListError));
+                let check = compile scope {
+                    let inferred = [[true]];
+                    yield getType(inferred) === List<List<Boolean>>;
+                };
+                printLine(check);
+                let empty: List<Integer32> = [];
+                let unknown = empty[0];
+                printLine(unknown is (Integer32 ! EmptyListError));
+                printLine(unknown !is EmptyListError);
+                let input = process::args();
+                printLine(input is (List<String> ! InvalidUTF8Error));
+                let List = 3;
+                printLine(List < 4);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"true\n" * 10)
+            for invalid in (b"let t = getType(process::args());",
+                            b"let t = compile scope { let empty: List<Byte> = []; yield getType(empty[0]); };"):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_nested_list_assignment_replaces_a_whole_inner_list(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
