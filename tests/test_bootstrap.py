@@ -682,6 +682,39 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_deep_list_types_preserve_context_and_shift_tokens(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "deep-list.schepf"
+            program = directory / "deep-list"
+            source.write_text("""
+                let source: List<List<List<List<Integer32>>>> = compile [[], [[[], [5, 6]]]];
+                let outer: List<List<List<Integer32>>> = source[1];
+                let middle = outer[0] !! quit 1;
+                let row = middle[1] !! quit 2;
+                for number in row { printLine(number); };
+                let forward = function(values: List<List<List<Boolean>>>): List<List<Boolean>> ! EmptyListError {
+                    return values[0];
+                };
+                let flagRows = forward([[[], [true]]]) !! quit 3;
+                for flags in flagRows {
+                    for flag in flags { printLine(flag); };
+                };
+                let shift = 32 >> 2;
+                printLine(shift);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"5\n6\ntrue\n8\n")
+            for invalid in (
+                b"let values: List<List<Integer32>>> = [];",
+                b"let values: " + b"List<" * 129 + b"Byte" + b">" * 129 + b" = [];",
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_nested_lists_propagate_context_to_empty_inner_literals(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
