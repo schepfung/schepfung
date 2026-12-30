@@ -6108,3 +6108,12 @@ core-1_4로 커밋한 뒤 후속 구현을 요청했다. 이미 승인된 출력
 `Bytes ! EmptyListError`와 `String ! EmptyListError` 사이의 성공 타입은 구별하며,
 다른 결점이 가능한 값도 해당 계약에 암시적으로 들어갈 수 없다.
 양의 길이 보장에 따른 결점 제외는 남아 있다.
+
+## 프로세스 인수 목록의 양의 길이 추론
+
+[양의 길이에 따른 결점 제외](collections-and-generics.md#음수-요소-인덱스)를
+[예약 회차](codex-turns.md#turn-nonempty-process-arguments)에서 불변 인수 목록에 적용했다.
+길이를 리터럴 `0` 또는 `1`과 비교한 조건을 이용한다. 예를 들어
+`args.length > 0`의 참 분기와 `args.length === 0`이 조기 종료하는
+경우의 후속 경로에서는 일반 원소 타입으로 읽는다. 가변 바인딩과
+일반적인 길이 범위 추론은 남아 있다.

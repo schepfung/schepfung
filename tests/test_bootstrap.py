@@ -682,6 +682,39 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_positive_argument_length_excludes_empty_list_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nonempty-args.schepf"
+            program = directory / "nonempty-args"
+            source.write_text("""
+                let args = process::args() !! quit 8;
+                let raw = process::argsBytes();
+                if args.length > 0 && args[0].length > 0 {
+                    printLine(args[-1]);
+                };
+                while 1 <= raw.length {
+                    printLine(raw[0].length);
+                    break;
+                };
+                if 0 === args.length { quit 0; };
+                printLine(args[0]);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"")
+            self.assertEqual(self.run_checked(program, "abc", "def"), b"def\n3\nabc\n")
+
+            for invalid in (
+                b"let args = process::argsBytes(); if args.length === 0 { let x: Bytes = args[0]; };",
+                b"hold args = process::argsBytes(); if args.length > 0 { let x: Bytes = args[0]; };",
+                b"let args = process::argsBytes(); if args.length > 0 {}; let x: Bytes = args[0];",
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"got Bytes ! EmptyListError", result.stderr)
+
     def test_core1_empty_list_contract_crosses_function_boundaries(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

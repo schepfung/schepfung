@@ -315,6 +315,7 @@ let Binding = record {
     initializedBinding: Integer32;
     constantNode: Integer32;
     narrowedValue: Boolean;
+    nonemptyProcessList: Boolean;
 };
 
 let EmptyNode = record { reserved: Integer32; };
@@ -2461,7 +2462,7 @@ let bind = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     let slot = (*codegen).bindingEnd;
     if slot >= BINDING_TABLE_CAPACITY { reject(&source, tokens[token].byteOffset, ERROR_RESOURCE_LIMIT); };
     bindings[slot] = Binding {
-        token: token, typeCode: typeCode, registerId: pointer, mutableFlag: mutableFlag, initializedBinding: 0, constantNode: 0, narrowedValue: false,
+        token: token, typeCode: typeCode, registerId: pointer, mutableFlag: mutableFlag, initializedBinding: 0, constantNode: 0, narrowedValue: false, nonemptyProcessList: false,
     };
     (*codegen).bindingEnd = slot + 1;
     return slot;
@@ -5982,6 +5983,44 @@ let narrowComparedBinding = function(mem: &Buffer, source: &GrowBuffer<Integer32
     return narrowed;
 };
 
+let narrowProcessLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
+        field: Integer32, other: Integer32, kind: Integer32, truth: Boolean, reversed: Boolean): Integer32 {
+    if mem[field] !== NODE_FIELD_ACCESS || mem[other] !== NODE_ATOM { return 0; };
+    let member = tokens[mem[field + NODE_TOKEN]];
+    if !matchesBytes(&source, member.byteOffset, member.byteLength, b"length") { return 0; };
+    let object = mem[field + NODE_FIRST];
+    if mem[object] !== NODE_ATOM { return 0; };
+    let literal = tokens[mem[other + NODE_TOKEN]];
+    if literal.kind !== TOKEN_INTEGER_LITERAL { return 0; };
+    let zero = matchesBytes(&source, literal.byteOffset, literal.byteLength, b"0");
+    let one = matchesBytes(&source, literal.byteOffset, literal.byteLength, b"1");
+    let greater = if reversed then b'<' else b'>';
+    let greaterEqual = if reversed then TOKEN_LESS_EQUAL else TOKEN_GREATER_EQUAL;
+    let less = if reversed then b'>' else b'<';
+    let lessEqual = if reversed then TOKEN_GREATER_EQUAL else TOKEN_LESS_EQUAL;
+    let equality = kind == TOKEN_EQUAL || kind == TOKEN_STRICT_EQUAL;
+    let inequality = kind == TOKEN_NOT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL;
+    let positive = (zero && ((truth && (kind == greater || inequality))
+            || (!truth && (kind == lessEqual || equality))))
+        || (one && ((truth && kind == greaterEqual) || (!truth && kind == less)));
+    if !positive { return 0; };
+    let name = mem[object + NODE_TOKEN];
+    if tokens[name].kind !== TOKEN_IDENTIFIER { return 0; };
+    let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
+    if slot == 0 { return 0; };
+    let original = bindings[slot];
+    if original.mutableFlag || original.nonemptyProcessList
+            || (original.typeCode !== TYPE_PROCESS_BYTES && original.typeCode !== TYPE_PROCESS_STRINGS) {
+        return 0;
+    };
+    let narrowed = bind(&source, &mem, codegen, &tokens, &bindings, name, original.typeCode, original.registerId, false);
+    hold direct: *Binding = bindings[narrowed];
+    direct.nonemptyProcessList = true;
+    bindings[narrowed] = direct;
+    return narrowed;
+};
+
 let narrowComparisonCondition = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         output: &GrowBuffer<Integer32>, codegen: &*CodegenState, syntax: &Buffer<SyntaxNode>,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, condition: Integer32, truth: Boolean): Integer32 {
@@ -6002,6 +6041,8 @@ let narrowComparisonCondition = function(mem: &Buffer, source: &GrowBuffer<Integ
         };
         return 0;
     };
+    narrowProcessLength(&mem, &source, codegen, &tokens, &bindings, first, second, kind, truth, false);
+    narrowProcessLength(&mem, &source, codegen, &tokens, &bindings, second, first, kind, truth, true);
     let equality = kind == TOKEN_EQUAL || kind == TOKEN_STRICT_EQUAL;
     if !(equality || kind == TOKEN_NOT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL) { return 0; };
     if mem[first] !== NODE_ATOM || mem[second] !== NODE_ATOM { return 0; };
@@ -6788,7 +6829,15 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 appendBytes(&output, b", ptr ");
                 emitRegister(&output, result);
                 appendBytes(&output, b")\n");
-                return emitted(resultType, emitLoad(&mem, &output, codegen, resultType, result));
+                let indexed = emitLoad(&mem, &output, codegen, resultType, result);
+                if mem[first] == NODE_ATOM && tokens[mem[first + NODE_TOKEN]].kind == TOKEN_IDENTIFIER {
+                    let slot = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[first + NODE_TOKEN]);
+                    if slot > 0 && bindings[slot].nonemptyProcessList {
+                        let elementType = if code == TYPE_PROCESS_STRINGS then TOKEN_STRING else TOKEN_BYTES;
+                        return emitted(elementType, extractCell(&mem, &output, codegen, resultType, indexed, 0));
+                    };
+                };
+                return emitted(resultType, indexed);
             };
             if code == TOKEN_STRING {
                 let result = emitMutableSlot(&mem, &output, codegen, &flows, node, TYPE_STRING_INDEX_RESULT);
