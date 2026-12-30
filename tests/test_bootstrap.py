@@ -682,6 +682,38 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_process_argument_lists_wrap_and_report_empty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "process-index.schepf"
+            program = directory / "process-index"
+            source.write_text("""
+                let argv = process::argv();
+                let invocation = argv[argv.length] !! quit 9;
+                for value in invocation { printLine(value); };
+                let args = process::args() !! quit 8;
+                let item = args[-5] handle (error: EmptyListError) {
+                    assert error is EmptyListError handle quit 7;
+                    yield "empty";
+                };
+                let raw = process::argsBytes()[4] handle (_: EmptyListError) { yield b""; };
+                printLine(raw.length);
+                printLine(item);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            for arguments, expected in (
+                ([b"a"], b"97\n0\nempty\n"),
+                ([b"a", b"first", b"middle", "한".encode()], "97\n6\nmiddle\n".encode()),
+            ):
+                result = subprocess.run(arguments, executable=program, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b""))
+            result = subprocess.run([compiler], input=b'let value: Bytes = process::argsBytes()[0];',
+                                    capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"got Bytes ! EmptyListError", result.stderr)
+
     def test_core1_runner_preserves_source_spelling_and_program_arguments(self):
         runner = ROOT / "scripts" / "run.sh"
         help_output = self.run_checked(runner, "--help")

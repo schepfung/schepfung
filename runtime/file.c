@@ -566,6 +566,21 @@ const int32_t *sch_process_string_argument_at(int32_t index)
     return process_strings[index];
 }
 
+void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t strings,
+                       struct sch_line_result *result)
+{
+    if (view->length == 0) {
+        *result = (struct sch_line_result){NULL, SCH_LINE_EMPTY_LIST_ERROR, 0, 0};
+        return;
+    }
+    index %= view->length;
+    if (index < 0)
+        index += view->length;
+    const int32_t *value = strings ? sch_process_string_argument_at(index)
+                                   : sch_process_argument_at(view, index);
+    *result = (struct sch_line_result){value, SCH_LINE_VALUE, 0, 0};
+}
+
 void sch_file_input_core_line(int descriptor, struct sch_line_result *result)
 {
     static const int32_t empty[] = {0};

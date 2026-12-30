@@ -134,6 +134,9 @@ let TYPE_NULLABLE_STRING_INDEX_RESULT = compile 386;
 let TYPE_PROCESS_BYTES = compile 387;
 let TYPE_PROCESS_STRINGS = compile 388;
 let TYPE_PROCESS_STRING_RESULT = compile 389;
+let TYPE_PROCESS_BYTE_INDEX = compile 390;
+let TYPE_PROCESS_STRING_INDEX = compile 391;
+let TOKEN_EMPTY_LIST_ERROR = compile 392;
 
 let STANDARD_INPUT = compile 0;
 let STANDARD_OUTPUT = compile 1;
@@ -615,6 +618,7 @@ let classifyName = function(source: &GrowBuffer<Integer32>, start: Integer32, si
     if matchesBytes(&source, start, size, b"scope") { return TOKEN_SCOPE; };
     if matchesBytes(&source, start, size, b"Null") { return TOKEN_NULL_TYPE; };
     if matchesBytes(&source, start, size, b"ReadError") { return TOKEN_READ_ERROR; };
+    if matchesBytes(&source, start, size, b"EmptyListError") { return TOKEN_EMPTY_LIST_ERROR; };
     if matchesBytes(&source, start, size, b"IndexError") { return TOKEN_INDEX_ERROR; };
     if matchesBytes(&source, start, size, b"WriteError") { return TYPE_WRITE_ERROR; };
     if matchesBytes(&source, start, size, b"OpenError") { return TYPE_OPEN_ERROR; };
@@ -706,7 +710,7 @@ let builtinTypeName = function(kind: Integer32): Integer32 {
             || kind == TOKEN_STRING || kind == TOKEN_BYTES || kind == TOKEN_READ_ERROR
             || kind == TOKEN_INVALID_UTF8_ERROR || kind == TYPE_WRITE_ERROR
             || kind == TYPE_OPEN_ERROR || kind == TYPE_CLOSE_ERROR
-            || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON || kind == TOKEN_INDEX_ERROR { return kind; };
+            || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON || kind == TOKEN_INDEX_ERROR || kind == TOKEN_EMPTY_LIST_ERROR { return kind; };
     return 0;
 };
 
@@ -1024,6 +1028,10 @@ let expectGrowItem = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
     advance(parser);
     expect(&source, parser, &tokens, b'>');
     return item;
+};
+
+let isProcessIndexResult = function(code: Integer32): Boolean {
+    return code == TYPE_PROCESS_BYTE_INDEX || code == TYPE_PROCESS_STRING_INDEX;
 };
 
 let stringCanIndexFail = function(code: Integer32): Boolean {
@@ -1635,7 +1643,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     parameter = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     expect(&source, parser, &tokens, b':');
                     let defect = current(parser, &tokens);
-                    if isNullIODefect(defect) || defect == TOKEN_INVALID_UTF8_ERROR || defect == TYPE_OPEN_ERROR || defect == TOKEN_INDEX_ERROR {
+                    if isNullIODefect(defect) || defect == TOKEN_INVALID_UTF8_ERROR || defect == TYPE_OPEN_ERROR || defect == TOKEN_INDEX_ERROR || defect == TOKEN_EMPTY_LIST_ERROR {
                         errorName = advance(parser);
                     };
                     if errorName == 0 { errorName = expect(&source, parser, &tokens, TOKEN_IDENTIFIER); };
@@ -2702,6 +2710,9 @@ let diagnosticType = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     if code == TYPE_TYPE_VALUE { return diagnosticText(b"Type"); };
     if code == TYPE_RANGE { return diagnosticText(b"Range"); };
     if code == TOKEN_READ_ERROR { return diagnosticText(b"ReadError"); };
+    if code == TOKEN_EMPTY_LIST_ERROR { return diagnosticText(b"EmptyListError"); };
+    if code == TYPE_PROCESS_BYTE_INDEX { return diagnosticText(b"Bytes ! EmptyListError"); };
+    if code == TYPE_PROCESS_STRING_INDEX { return diagnosticText(b"String ! EmptyListError"); };
     if code == TOKEN_INDEX_ERROR { return diagnosticText(b"IndexError"); };
     if code == TYPE_WRITE_ERROR { return diagnosticText(b"WriteError"); };
     if code == TOKEN_INVALID_UTF8_ERROR { return diagnosticText(b"InvalidUTF8Error"); };
@@ -2926,7 +2937,7 @@ let emitValueType = function(mem: &Buffer,
         output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, code: Integer32): Integer32 {
     if code == TYPE_RANGE || code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS { return appendBytes(&output, b"ptr "); };
-    if isLineResult(code) || code == TYPE_PROCESS_STRING_RESULT || code == TOKEN_INVALID_UTF8_ERROR { return appendBytes(&output, b"{ ptr, i32, i32, i64 } "); };
+    if isLineResult(code) || isProcessIndexResult(code) || code == TYPE_PROCESS_STRING_RESULT || code == TOKEN_INVALID_UTF8_ERROR { return appendBytes(&output, b"{ ptr, i32, i32, i64 } "); };
     if isNumberResult(code) { return appendBytes(&output, b"{ i32, ptr, i32, i32 } "); };
     if isNullIOResult(code) { return appendBytes(&output, b"[3 x i32] "); };
     if isStreamBorrow(code) { return appendBytes(&output, b"i32 "); };
@@ -4357,6 +4368,8 @@ let defectContractSuccessType = function(code: Integer32): Integer32 {
     if code == TYPE_FILE_READ_RESULT { return NULLABLE_TYPE_BASE + TOKEN_BYTE; };
     if isNullableLineResult(code) { return TYPE_NULLABLE_STRING; };
     if code == TYPE_PROCESS_STRING_RESULT { return TYPE_PROCESS_STRINGS; };
+    if code == TYPE_PROCESS_BYTE_INDEX { return TOKEN_BYTES; };
+    if code == TYPE_PROCESS_STRING_INDEX { return TOKEN_STRING; };
     if isLineResult(code) { return TOKEN_STRING; };
     if isNumberResult(code) { return TOKEN_INTEGER32; };
     if code == TYPE_SCOPE_RESULT || code == TYPE_WRITE_RESULT || isNullIOResult(code) { return TOKEN_NULL; };
@@ -6536,7 +6549,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if bindings[binding].narrowedValue || isBuffer(code) || isBorrow(code) || (!bindings[binding].mutableFlag
                     && (isTextType(code) || code == TYPE_RANGE || code == TOKEN_NULL || isNullable(code) || isAggregate(code) || code == TYPE_READ_RESULT || code == TYPE_FILE_READ_RESULT
                     || isNumberResult(code) || isNullIOResult(code) || isLineResult(code) || code == TYPE_SCOPE_RESULT || code == TYPE_SCOPE_ERROR || code == TYPE_OPEN_ERROR || code == TYPE_CLOSE_ERROR || code == TYPE_CLOSE_ERRORS || code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS
-                    || code == TYPE_PROCESS_STRING_RESULT || code == TOKEN_INVALID_UTF8_ERROR)) {
+                    || code == TYPE_PROCESS_STRING_RESULT || isProcessIndexResult(code) || code == TOKEN_INVALID_UTF8_ERROR)) {
                 return emitted(code, bindings[binding].registerId);
             };
             return emitted(code, emitLoad(&mem, &output, codegen, code, bindings[binding].registerId));
@@ -6756,11 +6769,26 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let bufferId = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if bufferId.typeCode == TYPE_NO_FLOW { return bufferId; };
             let code = bufferId.typeCode;
-            if !isBuffer(code) && !isTextType(code) && code !== TYPE_CLOSE_ERRORS { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+            let processList = code == TYPE_PROCESS_BYTES || code == TYPE_PROCESS_STRINGS;
+            if !processList && !isBuffer(code) && !isTextType(code) && code !== TYPE_CLOSE_ERRORS { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             let element = itemType(code);
             let index = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
             if index.typeCode == TYPE_NO_FLOW { return index; };
             requireType(&source, &mem, &tokens, index, TOKEN_INTEGER32, tokens[mem[second + NODE_TOKEN]].byteOffset);
+            if processList {
+                let resultType = if code == TYPE_PROCESS_STRINGS then TYPE_PROCESS_STRING_INDEX else TYPE_PROCESS_BYTE_INDEX;
+                let result = emitMutableSlot(&mem, &output, codegen, &flows, node, resultType);
+                appendBytes(&output, b"  call void @sch_process_index(ptr ");
+                emitRegister(&output, bufferId.registerId);
+                appendBytes(&output, b", i32 ");
+                emitRegister(&output, index.registerId);
+                appendBytes(&output, b", i32 ");
+                emitNumber(&output, if code == TYPE_PROCESS_STRINGS then 1 else 0);
+                appendBytes(&output, b", ptr ");
+                emitRegister(&output, result);
+                appendBytes(&output, b")\n");
+                return emitted(resultType, emitLoad(&mem, &output, codegen, resultType, result));
+            };
             if code == TOKEN_STRING {
                 let result = emitMutableSlot(&mem, &output, codegen, &flows, node, TYPE_STRING_INDEX_RESULT);
                 appendBytes(&output, b"  call void @sch_string_scalar_at(ptr ");
@@ -6815,22 +6843,26 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     first, EMIT_VALUE, depth + 1, if directScope TYPE_SCOPE_RESULT else 0);
                 if value.typeCode == TYPE_NO_FLOW { return value; };
                 let processArguments = value.typeCode == TYPE_PROCESS_STRING_RESULT;
-                if isLineResult(value.typeCode) || processArguments {
+                let processIndex = isProcessIndexResult(value.typeCode);
+                if isLineResult(value.typeCode) || processArguments || processIndex {
                     let noType = errorName == 0;
                     let defect = if noType 0 else lineDefect(tokens[errorName]);
                     let readType = defect == TYPE_LINE_READ_RESULT;
                     let utf8Type = defect == TYPE_LINE_UTF8_RESULT;
                     let indexType = defect == TYPE_STRING_INDEX_RESULT;
-                    if causeName > 0 || !(noType || readType || utf8Type || indexType) {
+                    let emptyType = !noType && tokens[errorName].kind == TOKEN_EMPTY_LIST_ERROR;
+                    if causeName > 0 || !(noType || readType || utf8Type || indexType || emptyType) {
                         reject(&source, tokens[token].byteOffset, ERROR_TYPE);
                     };
-                    let canReadFail = !processArguments && lineCanReadFail(value.typeCode);
-                    let canDecodeFail = lineCanDecodeFail(value.typeCode);
+                    let canReadFail = !processArguments && !processIndex && lineCanReadFail(value.typeCode);
+                    let canDecodeFail = !processIndex && lineCanDecodeFail(value.typeCode);
                     let handlesRead = (noType || readType) && canReadFail;
                     let handlesUTF8 = (noType || utf8Type) && canDecodeFail;
                     let handlesIndex = (noType || indexType) && stringCanIndexFail(value.typeCode);
-                    if !handlesRead && !handlesUTF8 && !handlesIndex { return value; };
-                    let successBase = if processArguments then TYPE_PROCESS_STRINGS else TOKEN_STRING;
+                    let handlesEmpty = (noType || emptyType) && processIndex;
+                    if !handlesRead && !handlesUTF8 && !handlesIndex && !handlesEmpty { return value; };
+                    let successBase = if processArguments then TYPE_PROCESS_STRINGS
+                        else if value.typeCode == TYPE_PROCESS_BYTE_INDEX then TOKEN_BYTES else TOKEN_STRING;
                     hold resultType: *Integer32 = successBase;
                     if canReadFail && !handlesRead { resultType = TYPE_LINE_READ_RESULT; };
                     if canDecodeFail && !handlesUTF8 { resultType = TYPE_LINE_UTF8_RESULT; };
@@ -6847,7 +6879,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     else { appendBytes(&output, b"icmp eq i32 "); };
                     emitRegister(&output, tag);
                     appendBytes(&output, b", ");
-                    emitNumber(&output, if handlesRead && handlesUTF8 0 else if handlesRead 1 else if handlesIndex 3 else 2);
+                    emitNumber(&output, if handlesRead && handlesUTF8 0 else if handlesRead 1 else if handlesIndex 3 else if handlesEmpty 4 else 2);
                     appendBytes(&output, b"\n  br i1 ");
                     emitRegister(&output, failed);
                     appendBytes(&output, b", label ");
@@ -6889,6 +6921,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                             if utf8Type || (processArguments && noType) {
                                 bind(&source, &mem, codegen, &tokens, &bindings, parameter,
                                     TOKEN_INVALID_UTF8_ERROR, value.registerId, false);
+                            } else if handlesEmpty {
+                                let slot = emitSlot(&mem, &output, codegen, second);
+                                emitStore(&mem, &output, codegen, tag, slot);
+                                bind(&source, &mem, codegen, &tokens, &bindings, parameter,
+                                    TOKEN_EMPTY_LIST_ERROR, slot, false);
                             } else {
                                 if !readType && !indexType { reject(&source, tokens[parameter].byteOffset, ERROR_TYPE); };
                                 let hostCode = extractCell(&mem, &output, codegen, value.typeCode, value.registerId, 2);
@@ -8728,7 +8765,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitTypedStore(&mem, &output, codegen, inferred, value, pointer);
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, pointer, true);
             } else if standardBinding || isOwnedFile(inferred) || isOptionalFile(inferred) || inferred == TYPE_FILE_READ_RESULT || inferred == TYPE_SCOPE_RESULT
-                    || inferred == TYPE_RANGE || isNumberResult(inferred) || isNullIOResult(inferred) || isLineResult(inferred) || inferred == TYPE_SCOPE_ERROR || inferred == TYPE_CLOSE_ERRORS || inferred == TYPE_PROCESS_BYTES || inferred == TYPE_PROCESS_STRINGS || inferred == TYPE_PROCESS_STRING_RESULT || inferred == TOKEN_INVALID_UTF8_ERROR || inferred == TYPE_OPEN_ERROR || inferred == TYPE_CLOSE_ERROR || isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) || inferred == TYPE_READ_RESULT {
+                    || inferred == TYPE_RANGE || isNumberResult(inferred) || isNullIOResult(inferred) || isLineResult(inferred) || inferred == TYPE_SCOPE_ERROR || inferred == TYPE_CLOSE_ERRORS || inferred == TYPE_PROCESS_BYTES || inferred == TYPE_PROCESS_STRINGS || inferred == TYPE_PROCESS_STRING_RESULT || isProcessIndexResult(inferred) || inferred == TOKEN_INVALID_UTF8_ERROR || inferred == TYPE_OPEN_ERROR || inferred == TYPE_CLOSE_ERROR || isTextType(inferred) || inferred == TOKEN_NULL || isNullable(inferred) || isAggregate(inferred) || inferred == TYPE_READ_RESULT {
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, value, false);
             } else {
                 let pointer = emitSlot(&mem, &output, codegen, node);
@@ -10006,7 +10043,7 @@ let emitProgram = function(mem: &Buffer,
         appendBytes(&output, b"declare void @__schc_init(i32, ptr)\ndeclare i32 @__schc_arg_count()\ndeclare i32 @__schc_arg_byte(i32, i32)\ndeclare i32 @__schc_prepare(i32, i32, i32)\ndeclare i32 @__schc_finish()\n");
     };
     if processUsed {
-        appendBytes(&output, b"declare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(i32)\n");
+        appendBytes(&output, b"declare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
     };
     if driverUsed || processUsed {
         appendBytes(&output, b"define i32 @main(i32 %argc, ptr %argv) {\n");
