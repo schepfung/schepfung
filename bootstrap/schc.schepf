@@ -1314,6 +1314,10 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
             base = listTypeOf(base);
             remaining = remaining - 1;
         };
+        if accept(parser, &tokens, b'|') > 0 {
+            expect(&source, parser, &tokens, TOKEN_NULL_TYPE);
+            return NULLABLE_TYPE_BASE + base;
+        };
         if accept(parser, &tokens, b'!') == 0 { return base; };
         if accept(parser, &tokens, TOKEN_EMPTY_LIST_ERROR) > 0 { return listIndexType(base); };
         if depth > 1 || item !== TOKEN_STRING { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
@@ -1987,6 +1991,10 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 armDetail = accept(parser, &tokens, b'-');
                 if armDetail == 0 { accept(parser, &tokens, b'+'); };
                 typeName = expect(&source, parser, &tokens, TOKEN_INTEGER_LITERAL);
+            } else if startsListType(&source, &tokens, (*parser).tokenIndex) {
+                typeName = (*parser).tokenIndex;
+                armDetail = expectType(&source, parser, &tokens, false);
+                if listElementType(armDetail) == 0 { reject(&source, tokens[typeName].byteOffset, ERROR_TYPE); };
             } else if startsScopeExitType(&source, &tokens, (*parser).tokenIndex) {
                 typeName = expectScopeExitType(&source, parser, &tokens);
                 armDetail = TYPE_SCOPE_ERROR;
@@ -2423,7 +2431,7 @@ let integerLiteral = function(source: &GrowBuffer<Integer32>,
 };
 
 let isScalarTypeMatchSubject = function(code: Integer32): Boolean {
-    return isNullableScalarBase(code) || isTextType(code) || code == TOKEN_NULL;
+    return isNullableScalarBase(code) || isTextType(code) || listElementType(code) > 0 || code == TOKEN_NULL;
 };
 
 let isKnownTypeMatchSubject = function(code: Integer32): Boolean {
@@ -2533,7 +2541,8 @@ let scalarTypeMatchArm = function(mem: &Buffer, source: &GrowBuffer<Integer32>, 
     if first == 0 { reject(&source, offset, ERROR_INCOMPLETE_MATCH); };
     let name = tokens[mem[first + NODE_TOKEN]];
     if name.kind == TOKEN_OTHERWISE { return first; };
-    let code = if mem[first + NODE_THIRD] == TYPE_SCOPE_ERROR then TYPE_SCOPE_ERROR else builtinTypeName(name.kind);
+    let detail = mem[first + NODE_THIRD];
+    let code = if detail > 0 then detail else builtinTypeName(name.kind);
     if code !== subjectType { reject(&source, name.byteOffset, ERROR_TYPE); };
     let following = mem[first + NODE_NEXT];
     if following > 0 {
@@ -2553,7 +2562,8 @@ let nullableTypeMatchArm = function(mem: &Buffer, source: &GrowBuffer<Integer32>
     hold arm: *Integer32 = first;
     while arm > 0 && tokens[mem[arm + NODE_TOKEN]].kind !== TOKEN_OTHERWISE {
         let name = tokens[mem[arm + NODE_TOKEN]];
-        let code = builtinTypeName(name.kind);
+        let detail = mem[arm + NODE_THIRD];
+        let code = if detail > 0 then detail else builtinTypeName(name.kind);
         if code == base && !seenBase { seenBase = true; }
         else if code == TOKEN_NULL && !seenNull { seenNull = true; }
         else { reject(&source, name.byteOffset, ERROR_TYPE); };
@@ -4232,7 +4242,7 @@ let evalConvert = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
     };
     if isNullable(expected) {
         let base = expected - NULLABLE_TYPE_BASE;
-        if (isNullableScalarBase(base) || base == TOKEN_STRING)
+        if (isNullableScalarBase(base) || base == TOKEN_STRING || listElementType(base) > 0)
                 && (value.typeCode == base || value.typeCode == TOKEN_NULL) {
             let address = evalSlot(&source, &tokens, &heap, 2, token);
             heap[address] = value.typeCode;
@@ -5235,7 +5245,8 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         return evaluated(code, address);
     };
     if kind == NODE_LIST_LITERAL {
-        hold element: *Integer32 = listElementType(expected);
+        let context = if isNullable(expected) then expected - NULLABLE_TYPE_BASE else expected;
+        hold element: *Integer32 = listElementType(context);
         if first == 0 && element == 0 { reject(&source, offset, ERROR_TYPE); };
         let address = evalSlot(&source, &tokens, &heap, second + 1, token);
         heap[address] = second;
@@ -6803,6 +6814,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                             reject(&source, tokens[name].byteOffset, ERROR_TYPE);
                         };
                     } else if optionalScalar {
+                        let detail = mem[arm + NODE_THIRD];
+                        if detail > 0 { armType = detail; };
                         if armType == TOKEN_NULL_TYPE {
                             armTag = 1;
                             armType = TOKEN_NULL;
@@ -6848,7 +6861,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                         narrowed = emitConstant(&mem, &output, codegen, 0);
                     } else if unionType == TYPE_READ_RESULT || unionType == TYPE_FILE_READ_RESULT || optionalScalar {
                         narrowed = extractCell(&mem, &output, codegen, unionType, subject.registerId, 1);
-                        if armType !== TOKEN_STRING {
+                        if armType !== TOKEN_STRING && listElementType(armType) == 0 {
                             let pointer = emitSlot(&mem, &output, codegen, arm);
                             emitStore(&mem, &output, codegen, narrowed, pointer);
                             narrowed = pointer;
@@ -7207,7 +7220,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             return emitted(mem[field + NODE_FIRST], result);
         };
         if category == NODE_LIST_LITERAL {
-            hold elementType: *Integer32 = listElementType(expected);
+            let context = if isNullable(expected) then expected - NULLABLE_TYPE_BASE else expected;
+            hold elementType: *Integer32 = listElementType(context);
             if expected == TYPE_PROCESS_STRING_RESULT { elementType = TOKEN_STRING; };
             if first == 0 && elementType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             let list = emitListAllocation(&mem, &output, codegen, second);

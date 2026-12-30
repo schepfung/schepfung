@@ -682,6 +682,45 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_match_get_type_dispatches_nullable_and_nested_lists(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "list-type-match.schepf"
+            program = directory / "list-type-match"
+            source.write_text("""
+                let rows: List<List<Integer32>> = [[1], [2, 3]];
+                let count = match getType(rows) {
+                    List<List<Integer32>> then rows.length,
+                };
+                printLine(count);
+                let seen = compile scope {
+                    let maybe: List<Byte> | Null = [];
+                    yield match getType(maybe) {
+                        List<Byte> then maybe.length,
+                        Null then -1,
+                    };
+                };
+                printLine(seen);
+                let texts = process::args() !! quit 1;
+                let answer: List<Integer32> | Null = if texts.length > 0 then [10, 20] else null;
+                match getType(answer) {
+                    List<Integer32> { printLine(answer.length); },
+                    Null then printLine(-1),
+                };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"2\n0\n-1\n")
+            self.assertEqual(self.run_checked(program, "present"), b"2\n0\n2\n")
+            for invalid in (
+                b"let rows = [[1]]; match getType(rows) { List<List<Byte>> then 0, };",
+                b"let a: List<Byte> | Null = null; match getType(a) { List<Byte> then 0, };",
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_list_type_values_distinguish_elements_and_defects(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
