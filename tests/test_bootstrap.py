@@ -682,6 +682,44 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_nested_lists_propagate_context_to_empty_inner_literals(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nested-list.schepf"
+            program = directory / "nested-list"
+            source.write_text("""
+                let count = function(groups: List<List<Integer32>>): Integer32 {
+                    hold total = 0;
+                    for group: List<Integer32> in groups {
+                        for item in group { total = total + item; };
+                    };
+                    return total;
+                };
+                let groups: List<List<Integer32>> = [[], [1, 2], [3]];
+                printLine(count(groups[::-1]));
+                printLine(count([[], [7]]));
+                let selected: List<Integer32> = groups[-3];
+                printLine(selected.length);
+                let empty: List<List<Integer32>> = [];
+                let read = function(values: List<List<Integer32>>): List<Integer32> ! EmptyListError {
+                    return values[0];
+                };
+                let fallback: List<Integer32> = read(empty) !! [8];
+                printLine(fallback[0] !! quit 1);
+                let source: List<List<String>> = compile [[], ["가", "나"]];
+                for row in source {
+                    for text in row { printLine(text); };
+                };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "6\n7\n0\n8\n가\n나\n".encode())
+            mismatch = b'let groups: List<List<Integer32>> = [["text"]];'
+            result = subprocess.run([compiler], input=mismatch, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"expected Integer32, got String", result.stderr)
+
     def test_core1_byte_and_boolean_lists_preserve_scalar_types(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

@@ -143,6 +143,8 @@ let TYPE_BYTE_LIST = compile 395;
 let TYPE_BOOLEAN_LIST = compile 396;
 let TYPE_BYTE_LIST_INDEX = compile 397;
 let TYPE_BOOLEAN_LIST_INDEX = compile 398;
+let NESTED_LIST_BASE = compile 5000;
+let NESTED_LIST_INDEX_BASE = compile 6000;
 
 let STANDARD_INPUT = compile 0;
 let STANDARD_OUTPUT = compile 1;
@@ -1039,6 +1041,7 @@ let expectGrowItem = function(source: &GrowBuffer<Integer32>, parser: &*ParserSt
 };
 
 let listElementType = function(code: Integer32): Integer32 {
+    if NESTED_LIST_BASE <= code && code < NESTED_LIST_INDEX_BASE { return code - NESTED_LIST_BASE; };
     if code == TYPE_PROCESS_BYTES { return TOKEN_BYTES; };
     if code == TYPE_PROCESS_STRINGS { return TOKEN_STRING; };
     if code == TYPE_INTEGER_LIST { return TOKEN_INTEGER32; };
@@ -1048,6 +1051,7 @@ let listElementType = function(code: Integer32): Integer32 {
 };
 
 let listTypeOf = function(element: Integer32): Integer32 {
+    if element < NESTED_LIST_BASE && listElementType(element) > 0 { return NESTED_LIST_BASE + element; };
     if element == TOKEN_BYTES { return TYPE_PROCESS_BYTES; };
     if element == TOKEN_STRING { return TYPE_PROCESS_STRINGS; };
     if element == TOKEN_INTEGER32 { return TYPE_INTEGER_LIST; };
@@ -1057,6 +1061,7 @@ let listTypeOf = function(element: Integer32): Integer32 {
 };
 
 let listIndexType = function(element: Integer32): Integer32 {
+    if listElementType(element) > 0 { return NESTED_LIST_INDEX_BASE + element; };
     if element == TOKEN_BYTES { return TYPE_PROCESS_BYTE_INDEX; };
     if element == TOKEN_STRING { return TYPE_PROCESS_STRING_INDEX; };
     if element == TOKEN_BYTE { return TYPE_BYTE_LIST_INDEX; };
@@ -1065,6 +1070,7 @@ let listIndexType = function(element: Integer32): Integer32 {
 };
 
 let listIndexElementType = function(code: Integer32): Integer32 {
+    if NESTED_LIST_INDEX_BASE <= code && code < NESTED_LIST_INDEX_BASE + 1000 { return code - NESTED_LIST_INDEX_BASE; };
     if code == TYPE_PROCESS_BYTE_INDEX { return TOKEN_BYTES; };
     if code == TYPE_PROCESS_STRING_INDEX { return TOKEN_STRING; };
     if code == TYPE_INTEGER_LIST_INDEX { return TOKEN_INTEGER32; };
@@ -1212,7 +1218,7 @@ let expectScopeOrNumberDefects = function(source: &GrowBuffer<Integer32>, parser
     return if scopeError TYPE_NUMBER_SCOPE else TYPE_NUMBER_READ;
 };
 
-let startsTextListType = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+let startsListType = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
         index: Integer32): Boolean {
     let name = tokens[index];
     return name.kind == TOKEN_IDENTIFIER
@@ -1270,19 +1276,27 @@ let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         return -BUFFER_BORROW_OFFSET + TOKEN_BUFFER_TYPE;
     };
     let kind = current(parser, &tokens);
-    if startsTextListType(&source, &tokens, (*parser).tokenIndex) {
+    if startsListType(&source, &tokens, (*parser).tokenIndex) {
         advance(parser);
         expect(&source, parser, &tokens, b'<');
+        let nested = startsListType(&source, &tokens, (*parser).tokenIndex);
+        if nested {
+            advance(parser);
+            expect(&source, parser, &tokens, b'<');
+        };
         let item = current(parser, &tokens);
-        if listTypeOf(item) == 0 {
-            reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE);
-        };
+        let base = listTypeOf(item);
+        if base == 0 { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
         advance(parser);
-        expect(&source, parser, &tokens, b'>');
-        if accept(parser, &tokens, b'!') == 0 {
-            return listTypeOf(item);
+        if !nested || accept(parser, &tokens, TOKEN_SHR) == 0 {
+            expect(&source, parser, &tokens, b'>');
+            if nested { expect(&source, parser, &tokens, b'>'); };
         };
-        if item !== TOKEN_STRING { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
+        if accept(parser, &tokens, b'!') == 0 {
+            return if nested then listTypeOf(base) else base;
+        };
+        if !nested && accept(parser, &tokens, TOKEN_EMPTY_LIST_ERROR) > 0 { return listIndexType(base); };
+        if nested || item !== TOKEN_STRING { reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE); };
         expect(&source, parser, &tokens, TOKEN_INVALID_UTF8_ERROR);
         return TYPE_PROCESS_STRING_RESULT;
     };
@@ -1990,7 +2004,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             if explicitMutable { bindingKind = NODE_MUTABLE_BINDING; };
             if kind == TOKEN_HOLD && !explicitMutable { reject(&source, tokens[name].byteOffset, ERROR_HOLD_TYPE); };
             if current(parser, &tokens) == TOKEN_IDENTIFIER && !startsScopeExitType(&source, &tokens, (*parser).tokenIndex)
-                    && !startsTextListType(&source, &tokens, (*parser).tokenIndex) {
+                    && !startsListType(&source, &tokens, (*parser).tokenIndex) {
                 annotation = ANNOTATION_NAME_BASE + advance(parser);
             } else {
                 annotation = expectType(&source, parser, &tokens, false);
@@ -2175,7 +2189,7 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             hold result: *Integer32 = 0;
             let returnKind = current(parser, &tokens);
             if returnKind == TOKEN_IDENTIFIER && !startsScopeExitType(&source, &tokens, (*parser).tokenIndex)
-                    && !startsTextListType(&source, &tokens, (*parser).tokenIndex) {
+                    && !startsListType(&source, &tokens, (*parser).tokenIndex) {
                 result = NAMED_TYPE_BASE + advance(parser);
             } else {
                 result = expectType(&source, parser, &tokens, false);
@@ -2802,6 +2816,15 @@ let diagnosticType = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     if code == TOKEN_BOOLEAN { return diagnosticText(b"Boolean"); };
     if code == TOKEN_STRING { return diagnosticText(b"String"); };
     if code == TOKEN_BYTES { return diagnosticText(b"Bytes"); };
+    if NESTED_LIST_BASE <= code && code < NESTED_LIST_INDEX_BASE {
+        diagnosticText(b"List<");
+        diagnosticType(&source, &mem, &tokens, listElementType(code));
+        return diagnosticText(b">");
+    };
+    if NESTED_LIST_INDEX_BASE <= code && code < NESTED_LIST_INDEX_BASE + 1000 {
+        diagnosticType(&source, &mem, &tokens, listIndexElementType(code));
+        return diagnosticText(b" ! EmptyListError");
+    };
     if code == TYPE_PROCESS_BYTES { return diagnosticText(b"List<Bytes>"); };
     if code == TYPE_PROCESS_STRINGS { return diagnosticText(b"List<String>"); };
     if code == TYPE_INTEGER_LIST { return diagnosticText(b"List<Integer32>"); };
@@ -9465,7 +9488,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let bytesSource = iterable.typeCode == TOKEN_BYTES;
             let stringSource = iterable.typeCode == TOKEN_STRING;
             let closeErrors = iterable.typeCode == TYPE_CLOSE_ERRORS;
-            let processBytes = iterable.typeCode == TYPE_PROCESS_BYTES;
+            let processBytes = iterable.typeCode == TYPE_PROCESS_BYTES || listElementType(listElementType(iterable.typeCode)) > 0;
             let processStrings = iterable.typeCode == TYPE_PROCESS_STRINGS;
             let scalarElement = listElementType(iterable.typeCode);
             let integers = isNullableScalarBase(scalarElement);
@@ -9476,7 +9499,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let itemCode = if bytesSource then TOKEN_BYTE
                 else if stringSource || processStrings then TOKEN_STRING
                 else if closeErrors then TYPE_CLOSE_ERROR
-                else if processBytes then TOKEN_BYTES
+                else if processBytes then listElementType(iterable.typeCode)
                 else if integers then scalarElement else itemType(iterable.typeCode);
             if rangeSource && mem[iterableNode] == NODE_ATOM {
                 let name = mem[iterableNode + NODE_TOKEN];
