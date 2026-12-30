@@ -54,7 +54,7 @@ enum sch_line_status {
 };
 
 struct sch_line_result {
-    const int32_t *text;
+    const void *text;
     int32_t status;
     int32_t code;
     uint64_t offset;
@@ -63,6 +63,8 @@ struct sch_line_result {
 struct sch_argument_view;
 void sch_process_init(int32_t argc, char **argv);
 const struct sch_argument_view *sch_process_arguments(int32_t skip_name);
+void sch_process_string_arguments(struct sch_line_result *result);
+const int32_t *sch_process_string_argument_at(int32_t index);
 const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int32_t index);
 
 const int32_t *sch_string_next_scalar(const int32_t **cursor);

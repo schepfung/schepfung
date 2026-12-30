@@ -682,6 +682,54 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_process_string_arguments_decode_atomically(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "process-strings.schepf"
+            program = directory / "process-strings"
+            source.write_text("""
+                let result = process::args();
+                let args = result handle (error: InvalidUTF8Error) {
+                    printLine(error.argumentIndex ?? -1);
+                    printLine(error.byteOffset);
+                    for raw in process::argsBytes() { printLine(raw.length); };
+                    quit 7;
+                };
+                printLine(args.length);
+                for argument: String in args {
+                    printLine(argument.length);
+                    printLine(argument);
+                };
+                let again = process::args() !! quit 8;
+                printLine(again.length);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n0\n")
+            self.assertEqual(self.run_checked(program, "--", "한", ""),
+                             "3\n2\n--\n1\n한\n0\n\n3\n".encode())
+            result = subprocess.run([bytes(program), b"ok", b"a" + bytes([255]), bytes([255])],
+                                    capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (7, b"1\n1\n2\n2\n1\n", b""))
+
+            source.write_text("""
+                let line = inputLine() handle (error: InvalidUTF8Error) {
+                    printLine(error.argumentIndex ?? -1);
+                    printLine(error.byteOffset);
+                    quit 0;
+                };
+                printLine(line !! quit 9);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, input=b"a" + bytes([255]) + b"\n"), b"-1\n1\n")
+            for invalid in (b"let args = compile process::args();",
+                            b"for arg in process::args() {};"):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_process_raw_argument_views_preserve_os_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

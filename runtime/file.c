@@ -501,6 +501,71 @@ static size_t utf8_width(const uint8_t *bytes, size_t available)
     return width;
 }
 
+static size_t utf8_prefix(const uint8_t *bytes, size_t size, size_t *count)
+{
+    size_t offset = 0;
+    *count = 0;
+    while (offset < size) {
+        size_t width = utf8_width(bytes + offset, size - offset);
+        if (width == 0)
+            break;
+        offset += width;
+        ++*count;
+    }
+    return offset;
+}
+
+static struct sch_line_result process_string_result;
+static bool process_strings_checked;
+static const int32_t **process_strings;
+
+static void free_process_strings(void)
+{
+    free(process_strings);
+}
+
+void sch_process_string_arguments(struct sch_line_result *result)
+{
+    if (!process_strings_checked) {
+        const struct sch_argument_view *view = sch_process_arguments(1);
+        process_string_result.text = view;
+        if (view->length > 0) {
+            process_strings = calloc((size_t)view->length, sizeof(*process_strings));
+            if (process_strings == NULL || atexit(free_process_strings) != 0) {
+                free(process_strings);
+                sch_file_free_failures(sch_file_scope_release(NULL));
+                exit(1);
+            }
+        }
+        for (int32_t i = 0; i < view->length; ++i) {
+            const char *argument = process_argv[i + view->offset];
+            size_t size = strlen(argument);
+            size_t count;
+            size_t offset = utf8_prefix((const uint8_t *)argument, size, &count);
+            if (offset < size) {
+                process_string_result = (struct sch_line_result){NULL, SCH_LINE_INVALID_UTF8, i, offset};
+                break;
+            }
+            if (size > INT32_MAX) {
+                sch_file_free_failures(sch_file_scope_release(NULL));
+                exit(1);
+            }
+            int32_t *text = allocate_string_cells(size);
+            text[0] = (int32_t)count;
+            for (size_t b = 0; b < size; ++b)
+                text[b + 1] = (uint8_t)argument[b];
+            process_strings[i] = text;
+        }
+        process_strings_checked = true;
+    }
+    *result = process_string_result;
+}
+
+const int32_t *sch_process_string_argument_at(int32_t index)
+{
+    return process_strings[index];
+}
+
 void sch_file_input_core_line(int descriptor, struct sch_line_result *result)
 {
     static const int32_t empty[] = {0};
@@ -534,16 +599,10 @@ void sch_file_input_core_line(int descriptor, struct sch_line_result *result)
     } else if (size == 0) {
         result->text = empty;
     } else {
-        size_t count = 0;
-        size_t offset = 0;
-        while (offset < size) {
-            size_t width = utf8_width(bytes + offset, size - offset);
-            if (width == 0) break;
-            offset += width;
-            ++count;
-        }
+        size_t count;
+        size_t offset = utf8_prefix(bytes, size, &count);
         if (offset < size) {
-            *result = (struct sch_line_result){NULL, SCH_LINE_INVALID_UTF8, 0, offset};
+            *result = (struct sch_line_result){NULL, SCH_LINE_INVALID_UTF8, -1, offset};
         } else if (count > INT32_MAX ||
                    size > (SIZE_MAX - sizeof(struct sch_input_string)) / sizeof(int32_t) - 1) {
             *result = (struct sch_line_result){NULL, SCH_LINE_READ_ERROR, EOVERFLOW, size};

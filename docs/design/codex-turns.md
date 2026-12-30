@@ -23441,3 +23441,15 @@ LLVM 생성을 수정했다. 기본 예제는 실행되지만 같은 반복자�
 추정치는 약 45%다.
 
 </details>
+
+<a id="turn-process-string-arguments"></a>
+
+<details>
+<summary>Core 1 예약 회차와 문자열 프로세스 인수 조회</summary>
+
+**요청 근거** · “6번더 !”로 연장한 20분 간격 Core 1 후속 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 직접 실행한 프로그램에서 `process::args()`의 문자열
+목록 순회와 첫 UTF-8 디코딩 결점의 인수 번호 및 바이트 위치를 구현했다.
+
+</details>
