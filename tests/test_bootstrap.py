@@ -743,6 +743,35 @@ class BootstrapTests(unittest.TestCase):
             result = self.run_checked(program, input="é가\n".encode())
             self.assertEqual(result, "é\né|👩|‍|💻|\n4\né가\né\n".encode())
 
+    def test_core1_string_slices_follow_scalar_boundaries_and_wrap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "string-slice.schepf"
+            program = directory / "string-slice"
+            source.write_text("""
+                let text = "가👩‍💻é";
+                let start = 5;
+                printLine(text[:]) handle quit 1;
+                printLine(text[::-1]) handle quit 1;
+                printLine(text[start::2]) handle quit 1;
+                printLine(text[5:2:2]) handle quit 1;
+                printLine(text[1:4:-2]) handle quit 1;
+                printLine(text[-2:99]) handle quit 1;
+                printLine(text[:-2:-1]) handle quit 1;
+                printLine(text[2:2]) handle quit 1;
+                printLine(text[::0]) handle quit 1;
+                printLine(""[::-1]) handle quit 1;
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program),
+                             "가👩‍💻é\ńe💻‍👩가\ń\ń👩\n가e\né\ńe\n\n\n\n".encode())
+            for invalid in (b'let x = "a"[true:];',
+                            b'hold x = "a"; x[:] = "b";'):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+
     def test_core1_string_indexing_preserves_scalars_and_exposes_index_error(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

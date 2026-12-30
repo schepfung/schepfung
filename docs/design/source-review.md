@@ -6054,3 +6054,14 @@ core-1_4로 커밋한 뒤 후속 구현을 요청했다. 이미 승인된 출력
   초기값을 평가한다. 이름 있는 생성자(`constructor`)와 `new` 필드 구분, `?=` 필드 기본값의
   인스턴스별 평가는 아직 구현하지 않았다.
 - 문서 — [이름 있는 인수와 기본값](objects.md#이름-있는-인수)
+
+## 런타임 문자열 슬라이스 구현
+
+기존 [문자열 코드 포인트 규칙](collections-and-generics.md#문자열-요소-인덱스)과
+[슬라이스 경계](collections-and-generics.md#슬라이스의-경계),
+[환형 순회](collections-and-generics.md#환형-슬라이스)를 적용했다.
+[예약 회차](codex-turns.md#turn-runtime-string-slice)의 구현 범위는 런타임
+`String`과 `Integer32` 경계·스텝이다. 컴파일 시점의 슬라이스와 임의 정밀도
+`Integer`의 부호 있는 0 경계는 남아 있다. 현재 파서에서 `text[start::step()]`는
+한정 호출 형태와 겹친다. 이 경우 `text[start: :step()]`로 콜론을 분리하면
+슬라이스로 해석된다.

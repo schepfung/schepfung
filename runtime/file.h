@@ -62,6 +62,8 @@ struct sch_line_result {
 
 const int32_t *sch_string_next_scalar(const int32_t **cursor);
 const int32_t *sch_string_scalar_from_bytes(uint32_t packed, int32_t width);
+const int32_t *sch_string_slice(const int32_t *text, int32_t start, int32_t end,
+                                int32_t step, int32_t has_start, int32_t has_end);
 void sch_string_scalar_at(const int32_t *text, int32_t index, struct sch_line_result *result);
 void sch_string_replace_scalar(const int32_t **target, int32_t index, const int32_t *replacement,
                                struct sch_line_result *result);

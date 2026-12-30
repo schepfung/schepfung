@@ -165,6 +165,8 @@ let NODE_TYPE_TEST = compile 1035;
 let NODE_FILE_REASON = compile 1036;
 let NODE_TYPE_LITERAL = compile 1037;
 let NODE_FOR_SOURCE = compile 1038;
+let NODE_STRING_SLICE = compile 1039;
+let NODE_SLICE_BOUNDS = compile 1040;
 let NODE_INDEX = compile 1005;
 let NODE_BLOCK = compile 1010;
 let NODE_MUTABLE_BINDING = compile 1011;
@@ -1460,7 +1462,14 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                 hold qualifierMember: *Integer32 = 0;
                 hold flagName: *Integer32 = 0;
                 hold reasonType: *Integer32 = 0;
-                if (kind == TOKEN_IDENTIFIER || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON)
+                hold qualifiedCall: *Boolean = false;
+                if kind == TOKEN_IDENTIFIER && current(parser, &tokens) == TOKEN_QUALIFIER
+                        && tokens[(*parser).tokenIndex + 1].kind == TOKEN_IDENTIFIER {
+                    let afterQualifier = tokens[(*parser).tokenIndex + 2].kind;
+                    qualifiedCall = afterQualifier == b'(' || afterQualifier == TOKEN_QUALIFIER;
+                };
+                if (qualifiedCall
+                        || kind == TYPE_OPEN_REASON || kind == TYPE_CLOSE_REASON)
                         && accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
                     qualifierMember = expect(&source, parser, &tokens, TOKEN_IDENTIFIER);
                     if accept(parser, &tokens, TOKEN_QUALIFIER) > 0 {
@@ -1570,9 +1579,26 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
                     };
                 } else {
                     let bracket = advance(parser);
-                    let index = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                    hold index: *Integer32 = 0;
+                    if current(parser, &tokens) !== b':' && current(parser, &tokens) !== TOKEN_QUALIFIER {
+                        index = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                    };
+                    let doubleColon = accept(parser, &tokens, TOKEN_QUALIFIER) > 0;
+                    if doubleColon || accept(parser, &tokens, b':') > 0 {
+                        hold end: *Integer32 = 0;
+                        hold step: *Integer32 = 0;
+                        if !doubleColon && current(parser, &tokens) !== b':' && current(parser, &tokens) !== b']' {
+                            end = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                        };
+                        if (doubleColon || accept(parser, &tokens, b':') > 0) && current(parser, &tokens) !== b']' {
+                            step = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                        };
+                        let bounds = addNode(&source, &mem, parser, &syntax, &tokens, NODE_SLICE_BOUNDS, bracket, index, end, step);
+                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_STRING_SLICE, bracket, left, bounds, 0);
+                    } else {
+                        left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_INDEX, bracket, left, index, 0);
+                    };
                     expect(&source, parser, &tokens, b']');
-                    left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_INDEX, bracket, left, index, 0);
                 };
             };
         };
@@ -6636,6 +6662,40 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             emitByte(&output, b'\n');
             return emitted(mem[field + NODE_FIRST], result);
         };
+        if category == NODE_STRING_SLICE {
+            let text = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
+            if text.typeCode == TYPE_NO_FLOW { return text; };
+            requireType(&source, &mem, &tokens, text, TOKEN_STRING, tokens[token].byteOffset);
+            hold start: *Integer32 = 0;
+            hold end: *Integer32 = 0;
+            hold step: *Integer32 = 0;
+            hold offset: *Integer32 = NODE_FIRST;
+            while offset <= NODE_THIRD {
+                let expression = mem[second + offset];
+                if expression !== 0 {
+                    let bound = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, expression, EMIT_VALUE, depth + 1, 0);
+                    if bound.typeCode == TYPE_NO_FLOW { return bound; };
+                    requireType(&source, &mem, &tokens, bound, TOKEN_INTEGER32, tokens[mem[expression + NODE_TOKEN]].byteOffset);
+                    if offset == NODE_FIRST { start = bound.registerId; };
+                    if offset == NODE_SECOND { end = bound.registerId; };
+                    if offset == NODE_THIRD { step = bound.registerId; };
+                };
+                offset = offset + 1;
+            };
+            let result = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"call ptr @sch_string_slice(ptr ");
+            emitRegister(&output, text.registerId);
+            appendBytes(&output, b", i32 ");
+            if start == 0 { appendBytes(&output, b"0"); } else { emitRegister(&output, start); };
+            appendBytes(&output, b", i32 ");
+            if end == 0 { appendBytes(&output, b"0"); } else { emitRegister(&output, end); };
+            appendBytes(&output, b", i32 ");
+            if step == 0 { appendBytes(&output, b"1"); } else { emitRegister(&output, step); };
+            if start == 0 { appendBytes(&output, b", i32 0"); } else { appendBytes(&output, b", i32 1"); };
+            if end == 0 { appendBytes(&output, b", i32 0"); } else { appendBytes(&output, b", i32 1"); };
+            appendBytes(&output, b")\n");
+            return emitted(TOKEN_STRING, result);
+        };
         if (category == NODE_INDEX) {
             let bufferId = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if bufferId.typeCode == TYPE_NO_FLOW { return bufferId; };
@@ -9691,7 +9751,7 @@ let emitProgram = function(mem: &Buffer,
         cursor = cursor + NODE_SIZE;
     };
     emitRuntime(&output);
-    appendBytes(&output, b"declare ptr @sch_string_next_scalar(ptr)\ndeclare ptr @sch_string_scalar_from_bytes(i32, i32)\ndeclare void @sch_string_scalar_at(ptr, i32, ptr)\ndeclare void @sch_string_replace_scalar(ptr, i32, ptr, ptr)\ndeclare ptr @sch_file_failure_next(ptr)\n");
+    appendBytes(&output, b"declare ptr @sch_string_next_scalar(ptr)\ndeclare ptr @sch_string_scalar_from_bytes(i32, i32)\ndeclare void @sch_string_scalar_at(ptr, i32, ptr)\ndeclare ptr @sch_string_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_string_replace_scalar(ptr, i32, ptr, ptr)\ndeclare ptr @sch_file_failure_next(ptr)\n");
     appendBytes(&output, b"declare i32 @sch_file_open_error_reason(i32)\n");
     hold fileCursor: *Integer32 = AST_BASE;
     while fileCursor < nodeEnd {

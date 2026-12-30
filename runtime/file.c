@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -324,6 +325,70 @@ static const int32_t *scalar_position(const int32_t *text, int32_t index)
     for (int32_t i = 0; i < index; ++i)
         cursor += scalar_width(cursor[0]);
     return cursor;
+}
+
+static int64_t slice_boundary(int64_t boundary, int64_t length)
+{
+    if (boundary < 0)
+        boundary += length;
+    if (boundary < 0)
+        return 0;
+    return boundary > length ? length : boundary;
+}
+
+const int32_t *sch_string_slice(const int32_t *text, int32_t start, int32_t end,
+                                int32_t step, int32_t has_start, int32_t has_end)
+{
+    int64_t length = text[0];
+    bool forward = step > 0;
+    int64_t first = has_start ? slice_boundary(start, length) : (forward ? 0 : length);
+    int64_t last = has_end ? slice_boundary(end, length) : (forward ? length : 0);
+    int64_t distance = forward ? last - first : first - last;
+    if (distance < 0)
+        distance += length;
+    if (distance == 0 || step == 0) {
+        int32_t *empty = allocate_string_cells(0);
+        empty[0] = 0;
+        return empty;
+    }
+
+    size_t size = core_string_byte_count(text);
+    int64_t stride = forward ? (int64_t)step : -(int64_t)step;
+    uint64_t max_bytes = (uint64_t)(1 + (distance - 1) / stride) * 4;
+    int32_t *result = allocate_string_cells(max_bytes < size ? (size_t)max_bytes : size);
+    result[0] = 0;
+    int32_t *out = result + 1;
+    const int32_t *begin = text + 1;
+    const int32_t *limit = begin + size;
+    const int32_t *cursor = begin;
+    for (int64_t i = 0; i < first; ++i)
+        cursor += scalar_width(*cursor);
+
+    int64_t until_next = 0;
+    for (int64_t i = 0; i < distance; ++i) {
+        if (forward) {
+            if (cursor == limit)
+                cursor = begin;
+        } else {
+            if (cursor == begin)
+                cursor = limit;
+            do {
+                --cursor;
+            } while ((*cursor & 0xc0) == 0x80);
+        }
+
+        size_t width = scalar_width(*cursor);
+        if (until_next == 0) {
+            memcpy(out, cursor, width * sizeof(*out));
+            out += width;
+            ++result[0];
+            until_next = stride;
+        }
+        --until_next;
+        if (forward)
+            cursor += width;
+    }
+    return result;
 }
 
 void sch_string_scalar_at(const int32_t *text, int32_t index, struct sch_line_result *result)
