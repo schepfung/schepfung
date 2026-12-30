@@ -683,6 +683,28 @@ const int32_t *sch_process_string_argument_at(const struct sch_argument_view *vi
     return process_strings[argument_index(view, index) - 1];
 }
 
+static int32_t normalized_list_index(int32_t index, int32_t length)
+{
+    int32_t position = index % length;
+    return position < 0 ? position + length : position;
+}
+
+void sch_integer_list_replace(const struct sch_argument_view **target, int32_t index, int32_t value,
+                              struct sch_line_result *result)
+{
+    const struct sch_argument_view *view = *target;
+    if (view->length == 0) {
+        *result = (struct sch_line_result){NULL, SCH_LINE_EMPTY_LIST_ERROR, 0, 0};
+        return;
+    }
+
+    struct sch_argument_slice *replacement = allocate_list((size_t)view->length, true);
+    memcpy(replacement->items, view->items, (size_t)view->length * sizeof(*replacement->items));
+    replacement->items[normalized_list_index(index, view->length)].integer = value;
+    *target = &replacement->view;
+    *result = (struct sch_line_result){NULL, SCH_LINE_VALUE, value, 0};
+}
+
 void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t element_kind,
                        struct sch_line_result *result)
 {
@@ -690,9 +712,7 @@ void sch_process_index(const struct sch_argument_view *view, int32_t index, int3
         *result = (struct sch_line_result){NULL, SCH_LINE_EMPTY_LIST_ERROR, 0, 0};
         return;
     }
-    index %= view->length;
-    if (index < 0)
-        index += view->length;
+    index = normalized_list_index(index, view->length);
     if (element_kind == 2) {
         *result = (struct sch_line_result){NULL, SCH_LINE_VALUE, sch_integer_list_at(view, index), 0};
         return;

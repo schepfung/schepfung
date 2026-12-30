@@ -782,6 +782,42 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
 
+    def test_core1_integer_list_assignment_returns_value_and_preserves_copies(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "integer-list-update.schepf"
+            program = directory / "integer-list-update"
+            source.write_text("""
+                let index = function(): Integer32 { printLine(1); return -4; };
+                let value = function(): Integer32 { printLine(2); return 77; };
+                hold items: *List<Integer32> = [10, 20, 30];
+                let copy = items;
+                let reversed = items[::-1];
+                let stored = (items[index()] = value()) !! quit 1;
+                printLine(stored);
+                printLine(items[2] !! quit 2);
+                printLine(copy[2] !! quit 3);
+                printLine(reversed[0] !! quit 4);
+                hold empty: *List<Integer32> = [];
+                let fallback = (empty[1] = 11) handle (_: EmptyListError) { yield -1; };
+                printLine(fallback);
+                printLine(empty.length);
+                for number in items {
+                    if number === 10 { (items[1] = 55) !! quit 5; };
+                    printLine(number);
+                };
+                printLine(items[1] !! quit 6);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"1\n2\n77\n77\n30\n30\n-1\n0\n10\n20\n77\n55\n")
+            for invalid in (b"let list = [1]; list[0] = 2;",
+                            b'hold list = [1]; list[0] = "wrong";'):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_integer_lists_support_literals_iteration_and_index_contracts(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
