@@ -303,6 +303,17 @@ const int32_t *sch_string_next_scalar(const int32_t **cursor)
     return cells;
 }
 
+const int32_t *sch_string_scalar_from_bytes(uint32_t packed, int32_t width)
+{
+    int32_t *cells = allocate_string_cells((size_t)width);
+    cells[0] = 1;
+    for (int32_t i = width; i > 0; --i) {
+        cells[i] = (int32_t)(packed & UINT8_MAX);
+        packed >>= 8;
+    }
+    return cells;
+}
+
 static const int32_t *scalar_position(const int32_t *text, int32_t index)
 {
     if (index < 0)

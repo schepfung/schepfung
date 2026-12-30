@@ -812,6 +812,44 @@ class BootstrapTests(unittest.TestCase):
             )
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
 
+    def test_core1_compile_string_loops_preserve_unicode_scalars_as_values(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-string-loop.schepf"
+            program = directory / "compile-string-loop"
+            source.write_text(r"""
+                let result = compile scope {
+                    for scalar: String in "é👩‍💻" {
+                        if scalar === "💻" && scalar.length === 1 {
+                            for one in scalar { yield one; };
+                        };
+                    };
+                    yield "";
+                };
+                let escaped = compile scope named escapedResult {
+                    for scalar in "x\n" {
+                        match scalar {
+                            "\n" { yield scalar to escapedResult; },
+                            otherwise,
+                        };
+                    };
+                    yield "";
+                };
+                let count = compile scope {
+                    hold count = 0;
+                    for "" do count = count + 100;
+                    for "é👩‍💻" do count = count + 1;
+                    yield count;
+                };
+                printLine(result);
+                print(escaped);
+                printLine(count);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "💻\n\n5\n".encode())
+
     def test_schc_driver_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
