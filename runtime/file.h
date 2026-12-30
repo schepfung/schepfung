@@ -62,6 +62,8 @@ struct sch_line_result {
 };
 
 struct sch_argument_view;
+struct sch_argument_view *sch_text_list_create(int32_t count);
+void sch_text_list_initialize(struct sch_argument_view *view, int32_t index, const int32_t *value);
 void sch_process_init(int32_t argc, char **argv);
 const struct sch_argument_view *sch_process_arguments(int32_t skip_name);
 const struct sch_argument_view *sch_process_slice(const struct sch_argument_view *view,

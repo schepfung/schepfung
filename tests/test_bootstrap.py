@@ -682,6 +682,41 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_text_list_literals_use_context_and_share_list_operations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "list-literals.schepf"
+            program = directory / "list-literals"
+            source.write_text("""
+                let size = function(values: List<String>): Integer32 {
+                    return values.length;
+                };
+                let tag = function(value: String): String {
+                    printLine(value);
+                    return value;
+                };
+                let letters = [tag("가"), tag("나"),];
+                for text in letters[::-1] { printLine(text); };
+                let raw: List<Bytes> = [b"a", b"bc"];
+                printLine((raw[3] !! quit 1).length);
+                printLine(size([]));
+                let empty: List<String> = [];
+                printLine(empty[0] !! "empty");
+                let fallback: List<String> ! InvalidUTF8Error = ["safe"];
+                for item in fallback !! quit 2 { printLine(item); };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "가\n나\n나\n가\n2\n0\nempty\nsafe\n".encode())
+            for invalid, diagnostic in (
+                (b"let x = [];", b"type mismatch"),
+                (b'let x: List<Bytes> = ["text"];', b"expected Bytes, got String"),
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(diagnostic, result.stderr)
+
     def test_core1_argument_list_types_cross_function_boundaries(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

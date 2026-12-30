@@ -173,6 +173,7 @@ let NODE_TYPE_LITERAL = compile 1037;
 let NODE_FOR_SOURCE = compile 1038;
 let NODE_SLICE = compile 1039;
 let NODE_SLICE_BOUNDS = compile 1040;
+let NODE_LIST_LITERAL = compile 1041;
 let NODE_INDEX = compile 1005;
 let NODE_BLOCK = compile 1010;
 let NODE_MUTABLE_BINDING = compile 1011;
@@ -1468,7 +1469,22 @@ let parseNode = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
             return addNode(&source, &mem, parser, &syntax, &tokens, TOKEN_COMPILE, token, operand, 0, 0);
         };
         hold left: *Integer32 = 0;
-        if kind == TOKEN_GET_TYPE {
+        if kind == b'[' {
+            advance(parser);
+            hold head: *Integer32 = 0;
+            hold tail: *Integer32 = 0;
+            hold count: *Integer32 = 0;
+            while current(parser, &tokens) !== b']' {
+                let item = parseNode(&source, &mem, parser, &syntax, &tokens,
+                    PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
+                head = appendNode(&mem, head, tail, item);
+                tail = item;
+                count = count + 1;
+                if accept(parser, &tokens, b',') == 0 { break; };
+            };
+            expect(&source, parser, &tokens, b']');
+            left = addNode(&source, &mem, parser, &syntax, &tokens, NODE_LIST_LITERAL, token, head, count, 0);
+        } else if kind == TOKEN_GET_TYPE {
             advance(parser);
             expect(&source, parser, &tokens, b'(');
             let subject = parseNode(&source, &mem, parser, &syntax, &tokens, PARSE_EXPRESSION, PRECEDENCE_ASSIGNMENT, depth + 1);
@@ -6804,6 +6820,39 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             emitByte(&output, b'\n');
             return emitted(mem[field + NODE_FIRST], result);
         };
+        if category == NODE_LIST_LITERAL {
+            hold elementType: *Integer32 = 0;
+            if expected == TYPE_PROCESS_BYTES { elementType = TOKEN_BYTES; };
+            if expected == TYPE_PROCESS_STRINGS || expected == TYPE_PROCESS_STRING_RESULT { elementType = TOKEN_STRING; };
+            if first == 0 && elementType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
+            let list = startInstruction(&mem, &output, codegen);
+            appendBytes(&output, b"call ptr @sch_text_list_create(i32 ");
+            emitNumber(&output, second);
+            appendBytes(&output, b")\n");
+            hold item: *Integer32 = first;
+            hold index: *Integer32 = 0;
+            while item > 0 {
+                let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+                    item, EMIT_VALUE, depth + 1, elementType);
+                if value.typeCode == TYPE_NO_FLOW { return value; };
+                let offset = tokens[mem[item + NODE_TOKEN]].byteOffset;
+                if elementType == 0 {
+                    if !isTextType(value.typeCode) { reject(&source, offset, ERROR_TYPE); };
+                    elementType = value.typeCode;
+                };
+                requireType(&source, &mem, &tokens, value, elementType, offset);
+                appendBytes(&output, b"  call void @sch_text_list_initialize(ptr ");
+                emitRegister(&output, list);
+                appendBytes(&output, b", i32 ");
+                emitNumber(&output, index);
+                appendBytes(&output, b", ptr ");
+                emitRegister(&output, value.registerId);
+                appendBytes(&output, b")\n");
+                item = mem[item + NODE_NEXT];
+                index = index + 1;
+            };
+            return emitted(if elementType == TOKEN_BYTES then TYPE_PROCESS_BYTES else TYPE_PROCESS_STRINGS, list);
+        };
         if category == NODE_SLICE {
             let text = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if text.typeCode == TYPE_NO_FLOW { return text; };
@@ -10129,7 +10178,7 @@ let emitProgram = function(mem: &Buffer,
     if driverUsed {
         appendBytes(&output, b"declare void @__schc_init(i32, ptr)\ndeclare i32 @__schc_arg_count()\ndeclare i32 @__schc_arg_byte(i32, i32)\ndeclare i32 @__schc_prepare(i32, i32, i32)\ndeclare i32 @__schc_finish()\n");
     };
-    appendBytes(&output, b"declare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(ptr, i32)\ndeclare ptr @sch_process_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
+    appendBytes(&output, b"declare ptr @sch_text_list_create(i32)\ndeclare void @sch_text_list_initialize(ptr, i32, ptr)\ndeclare void @sch_process_init(i32, ptr)\ndeclare ptr @sch_process_arguments(i32)\ndeclare ptr @sch_process_argument_at(ptr, i32)\ndeclare void @sch_process_string_arguments(ptr)\ndeclare ptr @sch_process_string_argument_at(ptr, i32)\ndeclare ptr @sch_process_slice(ptr, i32, i32, i32, i32, i32)\ndeclare void @sch_process_index(ptr, i32, i32, ptr)\n");
     if driverUsed || processUsed {
         appendBytes(&output, b"define i32 @main(i32 %argc, ptr %argv) {\n");
     } else {

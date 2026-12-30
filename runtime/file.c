@@ -287,16 +287,22 @@ static int32_t *allocate_string_cells(size_t size)
     return string->cells;
 }
 
+union sch_list_cell {
+    int32_t index;
+    const int32_t *value;
+};
+
 struct sch_argument_view {
     int32_t length;
     int32_t offset;
-    const int32_t *indices;
+    const union sch_list_cell *items;
+    bool has_values;
 };
 
 struct sch_argument_slice {
     struct sch_argument_view view;
     struct sch_argument_slice *next;
-    int32_t indices[];
+    union sch_list_cell items[];
 };
 
 static struct sch_argument_view process_views[2];
@@ -311,9 +317,36 @@ static void free_process_slices(void)
     }
 }
 
+static struct sch_argument_slice *allocate_list(size_t count, bool has_values)
+{
+    struct sch_argument_slice *list = malloc(sizeof *list + count * sizeof(*list->items));
+    if (list == NULL || (process_slices == NULL && atexit(free_process_slices) != 0)) {
+        free(list);
+        sch_file_free_failures(sch_file_scope_release(NULL));
+        exit(1);
+    }
+    list->view = (struct sch_argument_view){.length = (int32_t)count, .items = list->items,
+                                            .has_values = has_values};
+    list->next = process_slices;
+    process_slices = list;
+    return list;
+}
+
+struct sch_argument_view *sch_text_list_create(int32_t count)
+{
+    return &allocate_list((size_t)count, true)->view;
+}
+
+void sch_text_list_initialize(struct sch_argument_view *view, int32_t index, const int32_t *value)
+{
+    // The view is the first member of its owning allocation.
+    struct sch_argument_slice *list = (struct sch_argument_slice *)view;
+    list->items[index].value = value;
+}
+
 static int32_t argument_index(const struct sch_argument_view *view, int32_t index)
 {
-    return view->indices == NULL ? index + view->offset : view->indices[index];
+    return view->items == NULL ? index + view->offset : view->items[index].index;
 }
 
 static char **process_argv;
@@ -339,6 +372,8 @@ const struct sch_argument_view *sch_process_arguments(int32_t skip_name)
 
 const int32_t *sch_process_argument_at(const struct sch_argument_view *view, int32_t index)
 {
+    if (view->has_values)
+        return view->items[index].value;
     if (process_bytes == NULL) {
         process_bytes = calloc((size_t)process_views[0].length, sizeof(*process_bytes));
         if (process_bytes == NULL || atexit(free_process_bytes) != 0) {
@@ -442,22 +477,17 @@ const struct sch_argument_view *sch_process_slice(const struct sch_argument_view
     if (plan.distance == 0)
         return &empty;
     size_t count = (size_t)(1 + (plan.distance - 1) / plan.stride);
-    struct sch_argument_slice *slice = malloc(sizeof *slice + count * sizeof(*slice->indices));
-    if (slice == NULL || (process_slices == NULL && atexit(free_process_slices) != 0)) {
-        free(slice);
-        sch_file_free_failures(sch_file_scope_release(NULL));
-        exit(1);
-    }
-    slice->view = (struct sch_argument_view){.length = (int32_t)count, .indices = slice->indices};
-    slice->next = process_slices;
-    process_slices = slice;
+    struct sch_argument_slice *slice = allocate_list(count, view->has_values);
 
     int64_t position = plan.forward ? plan.first : plan.first - 1;
     for (size_t i = 0; i < count; ++i) {
         int64_t index = position % view->length;
         if (index < 0)
             index += view->length;
-        slice->indices[i] = argument_index(view, (int32_t)index);
+        if (view->has_values)
+            slice->items[i].value = view->items[index].value;
+        else
+            slice->items[i].index = argument_index(view, (int32_t)index);
         position += step;
     }
     return &slice->view;
@@ -629,6 +659,8 @@ void sch_process_string_arguments(struct sch_line_result *result)
 
 const int32_t *sch_process_string_argument_at(const struct sch_argument_view *view, int32_t index)
 {
+    if (view->has_values)
+        return view->items[index].value;
     return process_strings[argument_index(view, index) - 1];
 }
 
