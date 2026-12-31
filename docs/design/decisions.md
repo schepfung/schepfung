@@ -133,6 +133,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 다른 작업 디렉터리의 대화와 로컬에 없는 대화는 이 목록의 확인 범위 밖이다.
 다른 위치에서 이루어진 설계·제안 논의를 확인하면 같은 목록에 추가한다.
 
+- [괄호로 묶은 널 가능 목록 계약](codex-turns.md#turn-grouped-nullable-list-contracts)
 - [경계 0을 명시한 전체 슬라이스](codex-turns.md#turn-full-slice-zero-bound)
 - [불변 상수 스텝을 사용한 전체 슬라이스](codex-turns.md#turn-full-slice-constant-step)
 - [전체 슬라이스의 양의 길이 보장](codex-turns.md#turn-full-slice-length)

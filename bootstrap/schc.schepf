@@ -1243,6 +1243,14 @@ let startsListType = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffe
 let expectType = function(source: &GrowBuffer<Integer32>, parser: &*ParserState,
         tokens: &GrowBuffer<Token>, bufferFlag: Boolean): Integer32 {
     if accept(parser, &tokens, b'(') > 0 {
+        if startsListType(&source, &tokens, (*parser).tokenIndex) {
+            let code = expectType(&source, parser, &tokens, false);
+            if !isNullable(code) || listElementType(code - NULLABLE_TYPE_BASE) == 0 {
+                reject(&source, tokens[(*parser).tokenIndex].byteOffset, ERROR_TYPE);
+            };
+            expect(&source, parser, &tokens, b')');
+            return code;
+        };
         if accept(parser, &tokens, TOKEN_STRING) > 0 {
             expect(&source, parser, &tokens, b'|');
             expect(&source, parser, &tokens, TOKEN_NULL_TYPE);
