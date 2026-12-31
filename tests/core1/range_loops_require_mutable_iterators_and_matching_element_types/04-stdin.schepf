@@ -1,0 +1,1 @@
+let result = compile scope { for value: Byte in rangeTo(0) {}; yield 1; };

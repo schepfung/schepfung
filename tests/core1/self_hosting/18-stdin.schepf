@@ -1,0 +1,16 @@
+
+                let cells = buffer(6);
+                cells[0] = b'X';
+                cells[5] = b'Y';
+                printLine(copyBytes(&cells, 1, b"A\xFF\0\n"));
+                printLine(copyBytes(&cells, 6, b""));
+                let index: *Integer32 = 0;
+                while index < 6 {
+                    writeByte(cells[index]);
+                    index = index + 1;
+                };
+                printLine(-2147483648 / -1);
+                printLine(-2147483648 % -1);
+                printLine(20 / 3 % 4);
+                printLine(27 % -10);
+            

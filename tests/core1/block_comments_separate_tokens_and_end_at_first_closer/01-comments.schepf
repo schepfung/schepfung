@@ -1,0 +1,5 @@
+/* outside /* ignored opener */
+printLine(12 /* divisor follows */ / 3);
+printLine("/* literal */ //");
+let bytes = b"/* data */";
+printLine(bytes.length); // EOF

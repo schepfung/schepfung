@@ -1,0 +1,6 @@
+
+                let cells = buffer(6);
+                cells[0] = b'X';
+                cells[5] = b'Y';
+                let end = copyBytes(&cells, 1, b'A');
+            

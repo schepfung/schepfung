@@ -1,0 +1,13 @@
+
+                let forward = function(error: ReadError): ReadError { return error; };
+                let read = function(): String ! ReadError, InvalidUTF8Error {
+                    return inputLine();
+                };
+                let line = read() handle (error: ReadError) {
+                    let saved: ReadError = forward(error);
+                    let code: Integer32 | Null = match getType(saved) { ReadError then saved.code, };
+                    printLine(code, stream: io::stderr()) handle quit 2;
+                    yield "read failure";
+                } handle (_: InvalidUTF8Error) "invalid UTF-8";
+                print(line) handle quit 3;
+            

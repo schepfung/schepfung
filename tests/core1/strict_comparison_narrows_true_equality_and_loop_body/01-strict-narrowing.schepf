@@ -1,0 +1,20 @@
+
+                let asByte = function(value: Byte): Byte { return value; };
+                let asText = function(value: String): String { return value; };
+                let expected: Byte = 65;
+                let byte = io::stdin().readByte() handle quit 9;
+                let text: String | Null = inputLine() handle;
+                if expected === byte { printLine(asByte(byte)) handle quit 9; };
+                if byte !=== expected {} else { printLine(asByte(byte)) handle quit 9; };
+                if text === "ok\n" && asText(text) == "ok\n" {
+                    print(asText(text)) handle quit 9;
+                };
+                while null !== text {
+                    print(asText(text)) handle quit 9;
+                    break;
+                };
+                while text === "ok\n" {
+                    print(asText(text)) handle quit 9;
+                    break;
+                };
+            

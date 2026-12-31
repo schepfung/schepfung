@@ -1,0 +1,28 @@
+
+                let result = compile scope {
+                    for scalar: String in "é👩‍💻" {
+                        if scalar === "💻" && scalar.length === 1 {
+                            for one in scalar { yield one; };
+                        };
+                    };
+                    yield "";
+                };
+                let escaped = compile scope named escapedResult {
+                    for scalar in "x\n" {
+                        match scalar {
+                            "\n" { yield scalar to escapedResult; },
+                            otherwise,
+                        };
+                    };
+                    yield "";
+                };
+                let count = compile scope {
+                    hold count = 0;
+                    for "" do count = count + 100;
+                    for "é👩‍💻" do count = count + 1;
+                    yield count;
+                };
+                printLine(result);
+                print(escaped);
+                printLine(count);
+            

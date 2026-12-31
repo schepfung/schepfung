@@ -1,0 +1,1 @@
+let Entry = record { count: Integer32; readyFlag: Boolean; }; let Other = record { count: Integer32; readyFlag: Boolean; }; let rows = buffer<Entry>(1); let other = buffer<Other>(1); rows[0] = other[0];

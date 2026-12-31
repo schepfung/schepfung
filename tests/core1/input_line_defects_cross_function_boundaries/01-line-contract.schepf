@@ -1,0 +1,13 @@
+
+                let read = function(): String ! InvalidUTF8Error, ReadError {
+                    return inputLine();
+                };
+                let recover = function(value: String ! ReadError, other: String): String {
+                    return value !! other;
+                };
+                let line: String ! ReadError = read() handle (_: InvalidUTF8Error) "invalid";
+                hold suffix: *String ! ReadError, InvalidUTF8Error;
+                suffix = "!";
+                print(recover(line, "unreadable")) handle quit 9;
+                print(suffix !! "?") handle quit 9;
+            

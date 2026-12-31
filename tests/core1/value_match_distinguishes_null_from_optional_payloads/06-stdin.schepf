@@ -1,0 +1,1 @@
+let f = function(present: Boolean): Null { let value: Byte = 255; let opt = if present then value else null; return match opt { 256 then, otherwise, }; };

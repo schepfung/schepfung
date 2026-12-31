@@ -1,0 +1,25 @@
+
+                let zero: Byte | Null = compile 0;
+                let text = compile function(value: String | Null): String | Null { return value; };
+                let describe = function(): Integer32 {
+                    let flag: Boolean | Null = compile false;
+                    hold assigned: *Integer32;
+                    match getType(flag) { Null then, Boolean { assigned = if flag then 9 else 2; }, };
+                    let byte: Byte = match getType(zero) { Byte then zero, Null then "unreachable", };
+                    let size: Integer32 = match getType(let snapshot = compile text("한")) {
+                        Null then "unreachable", String then snapshot.length, otherwise false,
+                    };
+                    let missing: Boolean | Null = compile null;
+                    let isNull: Boolean = match getType(missing) { Boolean then "unreachable", Null then missing == null, };
+                    printLine(byte) handle quit 9;
+                    printLine(isNull) handle quit 9;
+                    return assigned + size;
+                };
+                printLine(describe()) handle quit 9;
+                let missing: Integer32 | Null = compile null;
+                let fallback: Integer32 = match getType(missing) { Integer32 then false, otherwise missing ?? 42, };
+                printLine(fallback) handle quit 9;
+                hold mutable: *Byte | Null = compile 0;
+                mutable = null;
+                printLine(match getType(mutable) { Byte then 1, Null then 2, }) handle quit 9;
+            

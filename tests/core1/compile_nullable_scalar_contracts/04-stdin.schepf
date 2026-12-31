@@ -1,0 +1,1 @@
+let x: Boolean | Null = compile true; let y = compile match getType(x) { Boolean then 1, };

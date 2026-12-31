@@ -1,0 +1,1 @@
+let cells = buffer(2); cells[1] = true;

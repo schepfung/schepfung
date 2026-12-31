@@ -1,0 +1,1 @@
+let Empty = record { reserved: Integer32; }; let Item = record { value: Integer32; }; let Row = Empty | Item; let row: Row = Item { value: 1 }; let result = match getType(row) { Item { yield row.value; }, Empty { yield false; }, };

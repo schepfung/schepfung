@@ -1,0 +1,1 @@
+hold items = [1]; items = []; let x: Integer32 = items[0];

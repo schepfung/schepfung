@@ -1,0 +1,1 @@
+let flag: Boolean | Null = compile false; hold value: *Integer32; match flag { false then, true { value = 1; }, null { value = 2; }, }; printLine(value);

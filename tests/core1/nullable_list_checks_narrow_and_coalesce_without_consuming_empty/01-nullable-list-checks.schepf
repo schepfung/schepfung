@@ -1,0 +1,20 @@
+
+                let args = process::args() !! quit 8;
+                let fallback = function(): List<Integer32> {
+                    printLine(9);
+                    return [5];
+                };
+                let values: List<Integer32> | Null = if args.length > 0 then [] else null;
+                let selected = values ?? fallback();
+                printLine(selected.length);
+                printLine(values !== null && values.length === 0);
+                if null == values { printLine(-1); } else { printLine(values.length); };
+                let now: List<Integer32> = [];
+                printLine(now === null);
+                let checked = compile scope {
+                    let optional: List<Integer32> | Null = null;
+                    let replacement = optional ?? [7];
+                    yield optional === null && replacement[0] === 7;
+                };
+                printLine(checked);
+            

@@ -1,0 +1,15 @@
+
+                let mark = function(value: Integer32): Integer32 {
+                    printLine(value);
+                    return value;
+                };
+                printLine((if true then mark(11)) ?? mark(90));
+                printLine((if false then mark(91)) ?? mark(12));
+                printLine(null ?? null ?? 13);
+                printLine(false ?? false || true);
+                printLine(compile (null ?? 14));
+                printLine(compile (15 ?? (1 / 0)));
+                hold value = 0;
+                value = (if false then 1) ?? 16;
+                printLine(value);
+            

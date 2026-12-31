@@ -1,0 +1,16 @@
+
+                let left = function(): String {
+                    print("L") handle quit 9;
+                    return "text";
+                };
+                let right = function(): String {
+                    print("R") handle quit 9;
+                    return "another";
+                };
+                printLine((left()) !is (getType(right()))) handle quit 9;
+                printLine("text" is getType("")) handle quit 9;
+                let line = inputLine() handle;
+                printLine(getType(line) is (if line == null then Null else String)) handle quit 9;
+                printLine(compile (42 is (if true then Integer32 else Byte))) handle quit 9;
+                printLine(line is (String | Null)) handle quit 9;
+            

@@ -1,0 +1,16 @@
+
+                let source: List<List<List<List<Integer32>>>> = compile [[], [[[], [5, 6]]]];
+                let outer: List<List<List<Integer32>>> = source[1];
+                let middle = outer[0] !! quit 1;
+                let row = middle[1] !! quit 2;
+                for number in row { printLine(number); };
+                let forward = function(values: List<List<List<Boolean>>>): List<List<Boolean>> ! EmptyListError {
+                    return values[0];
+                };
+                let flagRows = forward([[[], [true]]]) !! quit 3;
+                for flags in flagRows {
+                    for flag in flags { printLine(flag); };
+                };
+                let shift = 32 >> 2;
+                printLine(shift);
+            

@@ -1,0 +1,18 @@
+
+                let size = function(values: List<String>): Integer32 {
+                    return values.length;
+                };
+                let tag = function(value: String): String {
+                    printLine(value);
+                    return value;
+                };
+                let letters = [tag("가"), tag("나"),];
+                for text in letters[::-1] { printLine(text); };
+                let raw: List<Bytes> = [b"a", b"bc"];
+                printLine((raw[3] !! quit 1).length);
+                printLine(size([]));
+                let empty: List<String> = [];
+                printLine(empty[0] !! "empty");
+                let fallback: List<String> ! InvalidUTF8Error = ["safe"];
+                for item in fallback !! quit 2 { printLine(item); };
+            

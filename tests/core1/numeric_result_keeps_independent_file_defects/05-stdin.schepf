@@ -1,0 +1,30 @@
+
+let getNumber = function(): Integer32 ! ScopeExit<CloseError>, ReadError {
+    return scope {
+        let file = File::open("./input") handle quit 1;
+        let next = file.readByte();
+        yield match getType(next) {
+            Byte { yield 5; },
+            Null { yield 5; },
+            ReadError { yield next; },
+        };
+    };
+};
+let forward = function(): Integer32 ! ReadError, ScopeExit<CloseError> {
+    return getNumber();
+};
+let initial: Integer32 ! ReadError = 6;
+assert (initial handle quit 90) === 6 handle quit 90;
+hold a: *Integer32 ! ReadError, ScopeExit<CloseError> = initial;
+a = 8;
+assert (a handle quit 90) === 8 handle quit 90;
+a = forward();
+assert a is Integer32 ! ScopeExit<CloseError>, ReadError handle quit 91;
+assert a is (Integer32 ! ReadError, ScopeExit<CloseError>) handle quit 92;
+assert a !is Integer32 ! ScopeExit<CloseError> handle quit 93;
+let b: Integer32 ! ReadError = a handle (error: ScopeExit<CloseError>) {
+    printLine(error.errors.length);
+    yield 7;
+};
+assert b is Integer32 ! ReadError handle quit 94;
+printLine(b);

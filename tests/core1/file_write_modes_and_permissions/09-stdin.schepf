@@ -1,0 +1,12 @@
+
+scope {
+    let input = File::open("./source") handle quit 1;
+    let output = File::openWrite("./destination") handle quit 1;
+    
+    let next = input.readByte();
+    match getType(next) {
+        Byte { let code: Integer32 = 255; output.writeByte(code) handle quit 1; },
+        Null { quit 1; },
+        ReadError { quit 1; },
+    };
+} handle quit 1;

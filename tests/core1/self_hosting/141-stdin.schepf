@@ -1,0 +1,1 @@
+let get = function(value: Bytes): Integer32 { return value.length; }; printLine(get(3));

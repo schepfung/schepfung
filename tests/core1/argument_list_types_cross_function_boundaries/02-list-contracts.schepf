@@ -1,0 +1,3 @@
+
+                let unused = function(items: List<String>): List<String> { return items[::-1]; };
+            

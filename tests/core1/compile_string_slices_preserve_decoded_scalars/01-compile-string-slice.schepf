@@ -1,0 +1,22 @@
+
+                let reversed = compile "가👩‍💻é"[::-1];
+                let wrapped = compile "가나다라"[3:2:2];
+                let escaped = compile "a\"\\\n"[::-1];
+                let short = compile "가나다"[::-2147483648];
+                let empty = compile "abc"[::0];
+                let proof = compile scope {
+                    let sliced = "가👩‍💻é"[1:-1:2];
+                    assert sliced === "👩💻" handle { yield 91; };
+                    let first = sliced[0] !! "bad";
+                    let selected = for item in sliced { break item; };
+                    yield first === selected && sliced.length === 2;
+                };
+                printLine(reversed);
+                printLine(wrapped);
+                printLine(escaped.length);
+                printLine(escaped);
+                printLine(short);
+                printLine(empty.length);
+                printLine(proof);
+                printLine((reversed[0] !! quit 1));
+            

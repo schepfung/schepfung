@@ -1,0 +1,5 @@
+
+                let input = io::stdin().readByte() handle (_: ReadError) quit 9;
+                let value: Byte = input ?? 65;
+                io::stdout().writeByte(value) handle quit 8;
+            

@@ -1,0 +1,11 @@
+
+                let first = inputLine()
+                    handle (_: InvalidUTF8Error) "[invalid]"
+                    handle (_: ReadError) quit 7;
+                print(first) handle quit 8;
+                let byte = io::stdin().readByte() handle quit 7;
+                printLine(byte) handle quit 8;
+                print(inputLine(stream: io::stdin()) !! "[fault]") handle quit 8;
+                print(inputLine() handle quit 7) handle quit 8;
+                print(inputLine() handle quit 7) handle quit 8;
+            

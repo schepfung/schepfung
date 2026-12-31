@@ -1,0 +1,1 @@
+let f = function(): Boolean | Null { return 1; };

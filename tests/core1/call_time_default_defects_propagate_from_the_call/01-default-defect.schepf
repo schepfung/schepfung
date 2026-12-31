@@ -1,0 +1,10 @@
+
+                let select = function(text: String ! ReadError, InvalidUTF8Error ?= inputLine()): String ! ReadError, InvalidUTF8Error { return text; };
+                let omitted = select();
+                assert omitted is String ! InvalidUTF8Error, ReadError handle quit 6;
+                let shown = omitted handle (_: InvalidUTF8Error) quit 10 handle (_: ReadError) quit 11;
+                printLine(shown) handle quit 6;
+                let explicit = select(text: "given");
+                let shownExplicit = explicit handle quit 12;
+                printLine(shownExplicit) handle quit 6;
+            

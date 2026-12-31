@@ -1,0 +1,49 @@
+
+                hold remaining = 3;
+                while remaining > 0 do remaining = remaining - 1;
+                printLine(remaining);
+                let Counter = record { value: Integer32; };
+                let step = function(counter: &*Counter): Boolean {
+                    (*counter).value = (*counter).value + 1;
+                    return (*counter).value < 3;
+                };
+                hold counter: *Counter = Counter { value: 0 };
+                if step(&counter) then;
+                if step(&counter);
+                while step(&counter) do;
+                while false;
+                printLine(counter.value);
+
+                printLine(if false then 0 else 17);
+                printLine(if true then (if false then 18) else 19);
+                printLine(if true then (if false then 20 else 21));
+                printLine(if false then if true then 22);
+
+                let Present = record { value: Integer32; };
+                let Absent = record { reserved: Integer32; };
+                let Choice = Present | Absent;
+                let make = function(flag: Boolean): Choice {
+                    if flag { return Present { value: 23 }; };
+                    return Absent { reserved: 0 };
+                };
+                printLine(match getType(let choice = make(true)) {
+                    Present then choice.value,
+                    otherwise 24,
+                });
+                printLine(match getType(let choice = make(false)) {
+                    Present then { yield choice.value; },
+                    otherwise 25,
+                });
+                printLine(match getType(let choice = make(true)) {
+                    Present then,
+                    otherwise 26,
+                });
+                printLine(match getType(let choice = make(false)) {
+                    Present { yield choice.value; },
+                    otherwise,
+                });
+                printLine(compile match getType(let choice = make(false)) {
+                    Present then choice.value,
+                    otherwise 27,
+                });
+            

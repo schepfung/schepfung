@@ -1,0 +1,2 @@
+let file = File::open("a.txt");
+inputLine(stream: file) !! quit 1;

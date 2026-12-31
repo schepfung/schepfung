@@ -1,0 +1,16 @@
+
+                let _0x1 = 0128;
+                let _1 = 0__1;
+                let minimum = compile -0x_8000_0000;
+                let maximum: Integer32 = 0x7fFF_FfFF;
+                let octet: Byte | Null = compile 0x__FF;
+                let cells = buffer(0b_10);
+                cells[_1] = 1__0;
+                printLine(_0x1-0b_1000_0000) handle quit 9;
+                printLine(minimum) handle quit 9;
+                printLine(maximum) handle quit 9;
+                printLine(octet ?? 0) handle quit 9;
+                printLine(cells[0x1]) handle quit 9;
+                let chosen = compile match -0b1010 { -0xA then 1__0, otherwise 0, };
+                printLine(chosen) handle quit 9;
+            

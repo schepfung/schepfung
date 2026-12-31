@@ -1,0 +1,16 @@
+
+                let ready = compile (3 == 3);
+                let checked: Integer32 = scope {
+                    if 1 > 2 { yield "unreachable"; };
+                    if !(1 === 1) { yield "also unreachable"; };
+                    if ready { yield 7; } else { yield "unreachable"; };
+                };
+                let selected: Integer32 = if compile (2 > 1) then 8 else "unreachable";
+                let literal: Integer32 = if false then "unreachable" else 9;
+                let initialized: *Integer32;
+                if true { initialized = 10; };
+                printLine(checked) handle quit 9;
+                printLine(selected) handle quit 9;
+                printLine(literal) handle quit 9;
+                printLine(initialized) handle quit 9;
+            

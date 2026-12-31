@@ -1,0 +1,1 @@
+let value = compile scope a { yield 1 to missing; };

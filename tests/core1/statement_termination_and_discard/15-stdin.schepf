@@ -1,0 +1,1 @@
+let x = readByte(); match getType(x) { Integer32 {}, Null {}, ReadError {}, }

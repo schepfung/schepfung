@@ -1,0 +1,6 @@
+
+                    let copy = function(): Null ! ReadError {
+                        let value: Byte = 65;
+                        return io::stdout().writeByte(value);
+                    };
+                

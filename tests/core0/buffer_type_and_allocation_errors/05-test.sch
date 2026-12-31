@@ -1,0 +1,1 @@
+let f = function(cells: Buffer): Buffer { return cells; };

@@ -1,0 +1,1 @@
+let f = function(text: String | Null): String { assert text !== null handle {}; return text; };

@@ -1,0 +1,1 @@
+let r = compile scope { hold x = [1]; x[0] = "wrong"; yield x; };

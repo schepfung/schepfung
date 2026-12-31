@@ -1,0 +1,20 @@
+
+                let Readable = interface { let read: Method<Self> = method(): Integer32; };
+                let Counter = class @ Readable {
+                    public let read = method(): Integer32 { return 7; };
+                };
+                let Left = record { value: Integer32; };
+                let Right = record { value: Integer32; };
+                let Choice = Left | Right;
+                let left = Left { value: 1 };
+                let counter = Counter();
+                let name = String;
+                let input = inputLine() handle;
+                printLine(getType(input) == String) handle quit 9;
+                printLine(getType(input) == Null) handle quit 9;
+                printLine(name === String) handle quit 9;
+                printLine(getType(left) == Left && Left !== Right) handle quit 9;
+                printLine(getType(left) is Choice && Left !== Choice) handle quit 9;
+                printLine(getType(counter) is Readable && Counter !== Readable) handle quit 9;
+                printLine(compile (getType(42) === Integer32 && Integer32 !is Byte)) handle quit 9;
+            

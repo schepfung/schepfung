@@ -1,0 +1,8 @@
+
+                let line = inputLine() handle (error: InvalidUTF8Error) {
+                    printLine(error.argumentIndex ?? -1);
+                    printLine(error.byteOffset);
+                    quit 0;
+                };
+                printLine(line !! quit 9);
+            

@@ -1,0 +1,69 @@
+
+let identity = function(reason: OpenErrorReason): OpenErrorReason { return reason; };
+let forwardOpen = function(error: OpenError): OpenError {
+    assert error.code > 0 handle quit 90;
+    return error;
+};
+let forwardClose = function(error: CloseError): CloseError {
+    assert error.reason === CloseErrorReason::Other handle quit 91;
+    return error;
+};
+let forwardCleanup = function(failure: ScopeExit<CloseError>): ScopeExit<CloseError> {
+    assert failure.errors.length > 0 handle quit 89;
+    return failure;
+};
+let closeFiles = function(): Null ! ScopeExit<CloseError> {
+    return scope {
+        let first = File::open("./first") handle (error: OpenError) {
+            let saved: OpenError = forwardOpen(error);
+            assert saved is OpenError && saved !is CloseError handle quit 92;
+            let reason: OpenErrorReason = match getType(saved) { OpenError then identity(saved.reason), };
+            assert reason is OpenErrorReason handle quit 95;
+            let missing = match getType(reason) {
+                OpenErrorReason then reason === OpenErrorReason::Missing,
+            };
+            assert missing handle quit 95;
+            printLine(error.code);
+            quit 1;
+        };
+        let second = File::open("./second") handle quit 1;
+        yield null;
+    };
+};
+let forward = function(): Null ! ScopeExit<CloseError> {
+    return closeFiles();
+};
+let result = forward();
+assert result is Null ! ScopeExit<CloseError> handle quit 90;
+assert result !is Null handle quit 91;
+assert result !is ScopeExit<CloseError> handle quit 88;
+result handle (failure: ScopeExit<CloseError>) {
+    let saved: ScopeExit<CloseError> = forwardCleanup(failure);
+    assert saved is ScopeExit<CloseError> && saved is (ScopeExit<CloseError>) handle quit 89;
+    let cleanupType = ScopeExit<CloseError>;
+    assert saved is cleanupType && getType(saved) === cleanupType handle quit 89;
+    assert (compile (ScopeExit<CloseError> === ScopeExit<CloseError>)) handle quit 89;
+    let count = match getType(saved) {
+        ScopeExit<CloseError> then saved.errors.length,
+    };
+    printLine(count);
+    for closeError: CloseError in saved.errors {
+        printLine(closeError.code);
+    };
+    let last: CloseError = forwardClose(saved.errors[1]);
+    assert last is CloseError && last !is OpenError handle quit 93;
+    assert (compile (CloseError !is OpenError)) handle quit 94;
+    let reason: CloseErrorReason = match getType(last) { CloseError then last.reason, };
+    assert reason is CloseErrorReason handle quit 96;
+    let other = match getType(reason) {
+        CloseErrorReason then reason === CloseErrorReason::Other,
+    };
+    assert other handle quit 96;
+    assert last.code > 0 handle quit 99;
+};
+assert (compile (OpenErrorReason::Other !=== OpenErrorReason::PermissionDenied)) handle quit 97;
+let compileReason = compile match getType(let reason = CloseErrorReason::Other) {
+    CloseErrorReason then reason === CloseErrorReason::Other,
+};
+assert compileReason handle quit 98;
+printLine(999);

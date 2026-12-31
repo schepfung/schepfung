@@ -1,0 +1,1 @@
+let result = compile scope { let r = rangeTo(3); for r do; yield 1; };

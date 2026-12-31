@@ -1,0 +1,42 @@
+
+                let classify = function(present: Boolean, flag: Boolean): Integer32 {
+                    let value = if present then flag else null;
+                    return match getType(value) {
+                        Boolean then if value then 1 else 2,
+                        Null then 3,
+                    };
+                };
+                hold calls = 0;
+                let result = match getType(let snapshot = scope {
+                    calls = calls + 1;
+                    yield calls * 4;
+                }) {
+                    Integer32 { yield snapshot + 1; },
+                    otherwise "unreachable",
+                };
+                let flag: Byte = 255;
+                let asByte = match getType(flag) { Byte then flag, };
+                let onlyFallback = match getType(let text = "hi") { otherwise text.length, };
+                hold assigned: *Integer32;
+                match getType(let item = 8) { Integer32 { assigned = item + 1; }, };
+                let computed = compile match getType(let number = 6) { Integer32 then number + 1, };
+                let compileSize = compile match getType(let text = "한") { String then text.length, };
+                let bytesSize = match getType(let bytes = b"abc") { Bytes then bytes.length, };
+                let compiledBytes = compile match getType(let bytes = b"abc") { Bytes then bytes.length, };
+                let compileNull = compile match getType(let nothing = null) { Null then nothing, };
+                let compileFlag = compile match getType(let flag = false) { Boolean then !flag, };
+                printLine(classify(true, true)) handle quit 9;
+                printLine(classify(true, false)) handle quit 9;
+                printLine(classify(false, true)) handle quit 9;
+                printLine(result) handle quit 9;
+                printLine(calls) handle quit 9;
+                printLine(asByte) handle quit 9;
+                printLine(onlyFallback) handle quit 9;
+                printLine(assigned) handle quit 9;
+                printLine(computed) handle quit 9;
+                printLine(compileSize) handle quit 9;
+                printLine(bytesSize) handle quit 9;
+                printLine(compiledBytes) handle quit 9;
+                printLine(compileNull) handle quit 9;
+                printLine(compileFlag) handle quit 9;
+            

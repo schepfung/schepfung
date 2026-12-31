@@ -1,0 +1,17 @@
+
+                let render = function(text: String): String { return text; };
+                let showNull = function(value: Null): String { return "null;"; };
+                let withByte = function(byte: Byte): Byte { return byte; };
+                let byte = io::stdin().readByte() handle quit 9;
+                let text: String | Null = inputLine() handle;
+                if byte !=== null { printLine(withByte(byte)) handle quit 9; };
+                if text !== null && render(text) == "ok\n" {
+                    print(render(text)) handle quit 9;
+                };
+                if null === text then print(showNull(text)) handle quit 9
+                    else print(render(text)) handle quit 9;
+                if !(text == null) { print(render(text)) handle quit 9; };
+                if text == null || render(text) == "ok\n" {
+                    print("or;") handle quit 9;
+                };
+            

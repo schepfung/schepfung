@@ -1,0 +1,1 @@
+let values = growBuffer<Integer32>(); append(&values, 1); printLine(values[1]);

@@ -1,0 +1,1 @@
+let f = compile function(x: Byte | Null): Byte | Null { return x; }; let x = compile f(-1);

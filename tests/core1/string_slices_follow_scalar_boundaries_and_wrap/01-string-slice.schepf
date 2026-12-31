@@ -1,0 +1,14 @@
+
+                let text = "가👩‍💻é";
+                let start = 5;
+                printLine(text[:]) handle quit 1;
+                printLine(text[::-1]) handle quit 1;
+                printLine(text[start::2]) handle quit 1;
+                printLine(text[5:2:2]) handle quit 1;
+                printLine(text[1:4:-2]) handle quit 1;
+                printLine(text[-2:99]) handle quit 1;
+                printLine(text[:-2:-1]) handle quit 1;
+                printLine(text[2:2]) handle quit 1;
+                printLine(text[::0]) handle quit 1;
+                printLine(""[::-1]) handle quit 1;
+            

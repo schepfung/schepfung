@@ -1,0 +1,14 @@
+
+                let predefined = compile [8, 9];
+                let fromConstant = function(): Integer32 { return predefined[-1]; };
+                let direct: Integer32 = [10, 20][-1];
+                let original = ["가", "나"];
+                let alias = original;
+                let word: String = alias[2];
+                let compiled: List<Bytes> = compile [b"abc"];
+                let raw: Bytes = compiled[0];
+                printLine(fromConstant());
+                printLine(direct);
+                printLine(word);
+                printLine(raw.length);
+            

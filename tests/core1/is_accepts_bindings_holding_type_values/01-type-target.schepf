@@ -1,0 +1,21 @@
+
+                let Readable = interface { let read: Method<Self> = method(): Integer32; };
+                let Counter = class @ Readable {
+                    public let read = method(): Integer32 { return 7; };
+                };
+                let Left = record { value: Integer32; };
+                let Right = record { value: Integer32; };
+                let Either = Left | Right;
+                let contract = Readable;
+                let unionType = Either;
+                let counter = Counter();
+                let line = inputLine() handle;
+                hold target = String;
+                if line == null { target = Null; };
+                printLine(getType(line) is target) handle quit 9;
+                printLine("name" is target) handle quit 9;
+                printLine(getType(counter) is contract && counter !is contract) handle quit 9;
+                printLine(Left is unionType && Left !== unionType) handle quit 9;
+                let alias = compile Integer32;
+                printLine(compile (7 is alias)) handle quit 9;
+            

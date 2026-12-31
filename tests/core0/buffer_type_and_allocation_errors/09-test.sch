@@ -1,0 +1,1 @@
+let f = function(cells: Buffer): Integer32 { return 0; }; f(42);

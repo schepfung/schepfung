@@ -1,0 +1,32 @@
+
+                let result = compile scope {
+                    hold count = 0;
+                    let outer = 40;
+                    let value = while true named outer {
+                        count = count + 1;
+                        while true named inner {
+                            if count < 3 { continue to outer; };
+                            break (count = count + 1) + outer to outer;
+                        };
+                    };
+                    yield value + count * 100;
+                };
+                let empty = compile while true named outer {
+                    while true { break to outer; };
+                };
+                let exhausted = compile while false named outer {};
+                let countDown = compile function(n: Integer32): Integer32 {
+                    let value = while true named outer {
+                        while true named inner {
+                            if n == 0 { break 1 to outer; };
+                            let next = countDown(n - 1);
+                            break next + 1 to outer;
+                        };
+                    };
+                    return value;
+                };
+                printLine(result) handle quit 9;
+                printLine(empty) handle quit 9;
+                printLine(exhausted) handle quit 9;
+                printLine(compile countDown(3)) handle quit 9;
+            

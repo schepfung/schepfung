@@ -1,0 +1,1 @@
+let Readable = interface { let read: Method<Self> = method(n: Integer32): Integer32; }; let Counter = class @ Readable {};

@@ -1,0 +1,1 @@
+let State = record { count: Integer32; readyFlag: Boolean; }; let read = function(state: &*State): Integer32 { return (*state).count; }; printLine(read(&State { count: 1, readyFlag: false }));

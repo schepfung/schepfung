@@ -1,0 +1,13 @@
+
+                let args = process::args() !! quit 8;
+                let raw = process::argsBytes();
+                if args.length > 0 && args[0].length > 0 {
+                    printLine(args[-1]);
+                };
+                while 1 <= raw.length {
+                    printLine(raw[0].length);
+                    break;
+                };
+                if 0 === args.length { quit 0; };
+                printLine(args[0]);
+            

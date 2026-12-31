@@ -1,0 +1,16 @@
+
+                let unwrap = function(value: String | Null): String {
+                    if value === null { return "recovered;"; };
+                    return value;
+                };
+                let reverse = function(value: String | Null): String {
+                    if value !== null {} else { return "recovered;"; };
+                    return value;
+                };
+                let text: String | Null = inputLine() handle;
+                print(unwrap(text)) handle quit 8;
+                print(reverse(text)) handle quit 8;
+                let byte = io::stdin().readByte() handle quit 8;
+                if byte === null { quit 7; };
+                io::stdout().writeByte(byte) handle quit 8;
+            

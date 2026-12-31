@@ -1,0 +1,1 @@
+let end = function(status: Byte): Null { quit status; }; end(19);

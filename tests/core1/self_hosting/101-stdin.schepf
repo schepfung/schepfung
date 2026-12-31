@@ -1,0 +1,1 @@
+let read = compile function(): Integer32 { return readByte(); }; let VALUE = compile read();

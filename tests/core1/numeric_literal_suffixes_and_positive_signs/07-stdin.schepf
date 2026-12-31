@@ -1,0 +1,1 @@
+let x = match 1 { 1u8 then 2, otherwise 3, };

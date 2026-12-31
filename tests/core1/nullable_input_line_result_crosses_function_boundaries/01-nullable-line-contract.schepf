@@ -1,0 +1,14 @@
+
+                let read = function(): (String | Null) ! ReadError {
+                    return inputLine() handle (_: InvalidUTF8Error);
+                };
+                let recover = function(line: String | Null ! InvalidUTF8Error, ReadError,
+                        fallback: String): String {
+                    let filtered = line handle (_: InvalidUTF8Error) "utf8;";
+                    return (filtered handle (_: ReadError) "read;") ?? fallback;
+                };
+                let line: (String | Null) ! ReadError = read();
+                print(recover(line, "null;")) handle quit 9;
+                print(recover(null, "constant;")) handle quit 9;
+                print(recover(inputLine() handle, "handled;")) handle quit 9;
+            

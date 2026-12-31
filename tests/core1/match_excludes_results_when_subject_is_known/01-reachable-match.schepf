@@ -1,0 +1,28 @@
+
+                let subject = compile (1 + 1);
+                let number: Integer32 = match subject {
+                    1 then "unreachable",
+                    2 then 7,
+                    otherwise false,
+                };
+                let text: Integer32 = match "한\x00" {
+                    "한" then "unreachable",
+                    "한\0" { yield 8; },
+                    otherwise false,
+                };
+                let fallback: Integer32 = match "other" {
+                    "known" then "unreachable",
+                    otherwise 9,
+                };
+                let boolean: Integer32 = match true {
+                    true then 10,
+                    false then "unreachable",
+                };
+                hold value: *Integer32;
+                match 1 { 1 then value = 11, otherwise, };
+                printLine(number) handle quit 9;
+                printLine(text) handle quit 9;
+                printLine(fallback) handle quit 9;
+                printLine(boolean) handle quit 9;
+                printLine(value) handle quit 9;
+            

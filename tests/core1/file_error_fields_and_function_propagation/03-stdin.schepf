@@ -1,0 +1,10 @@
+
+scope {
+    let file = File::open("./first") handle (error: OpenError) {
+        printLine(error.code);
+    };
+    match getType(file) {
+        File { quit 1; },
+        Null { printLine(777); },
+    };
+} handle quit 1;

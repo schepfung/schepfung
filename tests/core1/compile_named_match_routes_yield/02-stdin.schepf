@@ -1,0 +1,1 @@
+let x = compile scope a { match 1 named a { otherwise, }; };

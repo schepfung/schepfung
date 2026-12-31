@@ -1,0 +1,31 @@
+
+                let describe = function(value: Integer32): Integer32 {
+                    if value !> 0 {
+                        return 0;
+                    } else if value !>= 10 {
+                        return 1;
+                    } else {
+                        return 2;
+                    };
+                };
+                printLine(describe(-1));
+                printLine(describe(5));
+                printLine(describe(10));
+                printLine(compile true !== false);
+                let check = function(): Boolean { printLine(99); return false; };
+                printLine(false !&& check());
+                printLine(true !|| check());
+                printLine(true !&& check());
+                printLine(false !|| check());
+                printLine(compile false !&& check());
+                printLine(compile true !|| check());
+                printLine(compile true !&& false);
+                printLine(compile false !|| true);
+                printLine(4 !< 3 && 3 !<= 2 && 1 !> 1 && 1 !>= 2);
+                printLine(compile 4 !< 3 && 3 !<= 2 && 1 !> 1 && 1 !>= 2);
+                printLine(3 < 5 !== false);
+                printLine(true == false);
+                printLine(true !&& true && false);
+                printLine(false !|| true && false);
+                printLine(if false 1 else if true 2 else 3);
+            

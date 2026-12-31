@@ -1,0 +1,1 @@
+let SIZE = compile 3; let read = function(SIZE: Integer32): Integer32 { let values = buffer(SIZE); return 0; };

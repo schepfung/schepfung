@@ -1,0 +1,1 @@
+let line: String | Null = null; match getType(line) { String then, String then, Null then, };

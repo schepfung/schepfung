@@ -1,0 +1,14 @@
+
+                printLine() handle quit 7;
+                printLine("한글\0😎") handle quit 7;
+                printLine(-2147483648) handle quit 7;
+                printLine(if false then true) handle quit 7;
+                printLine(false, stream: io::stderr()) handle quit 8;
+                printLine(stream: io::stderr(), content: "named",) handle quit 8;
+                printLine(stream: io::stderr(), "positional") handle quit 8;
+                printLine(stream: io::stderr()) handle quit 8;
+                scope {
+                    let file = File::openWrite("lines.txt") handle quit 1;
+                    printLine("file", file) handle quit 1;
+                } handle quit 1;
+            

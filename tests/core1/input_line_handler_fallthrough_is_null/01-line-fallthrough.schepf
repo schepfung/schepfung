@@ -1,0 +1,12 @@
+
+                let first = inputLine() handle;
+                print(first ?? "first-fault;") handle quit 9;
+                let second = inputLine() handle {
+                    print("handled;") handle quit 9;
+                };
+                print(second ?? "second-fault;") handle quit 9;
+                let third = inputLine()
+                    handle (_: ReadError) quit 7
+                    handle (_: InvalidUTF8Error) null;
+                print(third ?? "third-fault;") handle quit 9;
+            

@@ -1,0 +1,1 @@
+let x: Integer32 = 1u8 << 2u8;

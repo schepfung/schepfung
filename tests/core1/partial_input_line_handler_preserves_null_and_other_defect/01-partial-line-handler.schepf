@@ -1,0 +1,8 @@
+
+                let first = inputLine() handle (_: InvalidUTF8Error);
+                let resolvedFirst = first handle (_: ReadError) "first-read;";
+                print(resolvedFirst ?? "first-null;") handle quit 9;
+                let second = inputLine() handle (_: ReadError) { yield null; };
+                let resolvedSecond = second handle (_: InvalidUTF8Error) "second-utf8;";
+                print(resolvedSecond ?? "second-null;") handle quit 9;
+            

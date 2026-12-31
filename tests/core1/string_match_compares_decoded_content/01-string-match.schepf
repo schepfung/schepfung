@@ -1,0 +1,14 @@
+
+                let classify = function(line: String): Integer32 {
+                    return match line {
+                        "" then 0,
+                        "한\0😎\n" then 1,
+                        "\xED\x95\x9C\x00😎\n" then "shadowed",
+                        "한\0😏\n" then 2,
+                        otherwise 3,
+                    };
+                };
+                let line = inputLine() !! "fault";
+                printLine(classify(line)) handle quit 9;
+                printLine(compile match "한\x00" { "한\0" then 7, otherwise 8, }) handle quit 9;
+            

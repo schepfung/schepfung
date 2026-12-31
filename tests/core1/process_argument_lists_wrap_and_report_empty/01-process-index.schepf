@@ -1,0 +1,13 @@
+
+                let argv = process::argv();
+                let invocation = argv[argv.length] !! quit 9;
+                for value in invocation { printLine(value); };
+                let args = process::args() !! quit 8;
+                let item = args[-5] handle (error: EmptyListError) {
+                    assert error is EmptyListError handle quit 7;
+                    yield "empty";
+                };
+                let raw = process::argsBytes()[4] handle (_: EmptyListError) { yield b""; };
+                printLine(raw.length);
+                printLine(item);
+            

@@ -1,0 +1,1 @@
+let S = interface { let scale: Method<Self> = method(value: Integer32, factor: Integer32 ?= 2): Integer32; }; let C = class @ S { public let scale = method(value: Integer32, factor: Integer32): Integer32 { return value; }; };

@@ -1,0 +1,1 @@
+let Entry = record { count: Integer32; }; let values = growBuffer<Entry>(); appendBytes(&values, b"abc");

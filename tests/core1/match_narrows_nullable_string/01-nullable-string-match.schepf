@@ -1,0 +1,16 @@
+
+                let render = function(text: String): String { return text; };
+                hold line: *String | Null = inputLine() handle;
+                let result = match getType(line) {
+                    String {
+                        yield render(line);
+                    },
+                    Null then "fault;",
+                };
+                print(result) handle quit 9;
+                let fallback = match getType(let next = inputLine() handle) {
+                    String then render(next),
+                    otherwise "fallback;",
+                };
+                print(fallback) handle quit 9;
+            

@@ -1,0 +1,14 @@
+
+                hold text: *String = "가👩끝";
+                let old = text;
+                let written = (text[1] = "새🙂") !! quit 2;
+                printLine(written) handle quit 1;
+                printLine(text) handle quit 1;
+                let removed = (text[-1] = "") !! quit 2;
+                assert removed.length === 0 handle quit 3;
+                printLine(text) handle quit 1;
+                let recovered = (text[-4] = "bad") handle (_: IndexError) "preserved";
+                printLine(recovered) handle quit 1;
+                printLine(text) handle quit 1;
+                printLine(old) handle quit 1;
+            

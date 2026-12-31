@@ -1,0 +1,1 @@
+let State = record { count: Integer32; readyFlag: Boolean; }; let escape = function(state: &*State): Integer32 { return state; };

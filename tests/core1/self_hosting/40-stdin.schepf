@@ -1,0 +1,30 @@
+let Empty = record { reserved: Integer32; }; let Item = record { value: Integer32; }; let Row = Empty | Item; 
+                let read = function(row: Row, earlyFlag: Boolean): Integer32 {
+                    let answer = match getType(let selected = row) {
+                        Empty { return selected.reserved; },
+                        Item {
+                            let inner: Row = match getType(let nested = row) {
+                                Empty { yield nested; },
+                                Item { yield Item { value: nested.value + 1 }; },
+                            };
+                            let next = match getType(inner) {
+                                Empty { yield inner.reserved; },
+                                Item { yield inner.value; },
+                            };
+                            if earlyFlag {
+                                let scratch = growBuffer<Integer32>();
+                                append(&scratch, next);
+                                yield scratch[0];
+                            };
+                            yield next + 1;
+                        },
+                    };
+                    return answer;
+                };
+                printLine(read(Empty { reserved: 7 }, true));
+                printLine(read(Item { value: 40 }, true));
+                printLine(read(Item { value: 40 }, false));
+                let row: Row = Item { value: 99 };
+                match getType(row) { Empty { yield row.reserved; }, Item { yield row.value; }, };
+                printLine(43);
+            

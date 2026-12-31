@@ -1,0 +1,1 @@
+let VALUE = compile 1 / 0;

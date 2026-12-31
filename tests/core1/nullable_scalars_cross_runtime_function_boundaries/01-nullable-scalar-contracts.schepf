@@ -1,0 +1,38 @@
+
+                let number = function(value: Integer32 | Null): (Integer32 | Null) { return value; };
+                let flag = function(present: Boolean): Boolean | Null {
+                    if present { return false; };
+                    return null;
+                };
+                let flip = function(value: (Boolean | Null)): Boolean | Null {
+                    return match getType(value) { Boolean then !value, Null then null, };
+                };
+                let byte = function(present: Boolean, value: Byte | Null): Byte | Null {
+                    return if present then value else null;
+                };
+                let literalByte = function(): Byte | Null { return 255; };
+                hold n: *Integer32 | Null;
+                n = number(null);
+                printLine(n) handle quit 9;
+                n = number(0);
+                printLine(n) handle quit 9;
+                n = number(n);
+                printLine(n ?? 42) handle quit 9;
+                let yes: Boolean | Null = true;
+                hold b: *(Boolean | Null) = flag(true);
+                printLine(match getType(b) { Boolean then b, Null then true, }) handle quit 9;
+                b = flag(false);
+                printLine(b) handle quit 9;
+                b = yes;
+                printLine(b) handle quit 9;
+                printLine(flip(b)) handle quit 9;
+                printLine(flip(null)) handle quit 9;
+                let max: Byte | Null = byte(true, 255);
+                hold result: *Byte | Null = byte(false, 0);
+                printLine(result) handle quit 9;
+                result = max;
+                printLine(result) handle quit 9;
+                result = 0;
+                printLine(match result { 0 then 8, null then 9, otherwise 7, }) handle quit 9;
+                printLine(literalByte()) handle quit 9;
+            

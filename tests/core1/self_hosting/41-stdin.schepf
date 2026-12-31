@@ -1,0 +1,30 @@
+
+                let select = function(firstFlag: Boolean, secondFlag: Boolean): Integer32 {
+                    return if firstFlag 1 else if secondFlag scope {
+                        yield 2;
+                    } else 3;
+                };
+                printLine(select(true, true));
+                printLine(select(false, true));
+                printLine(select(false, false));
+                let show = function(flag: Boolean): Integer32 {
+                    let value = scope {
+                        if flag { yield -3; };
+                    };
+                    printLine(value);
+                    return 0;
+                };
+                show(true);
+                show(false);
+                let value = scope {
+                    let inner = scope { yield 8; };
+                    yield if true inner + 1 else 0;
+                };
+                printLine(value);
+                while true {
+                    scope { break; };
+                };
+                scope { yield 10; };
+                if true 11 else 12;
+                printLine(null);
+            

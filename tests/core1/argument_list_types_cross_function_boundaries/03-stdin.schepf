@@ -1,0 +1,1 @@
+let args: List<String> = process::argsBytes();

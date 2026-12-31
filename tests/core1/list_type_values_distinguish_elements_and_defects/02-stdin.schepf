@@ -1,0 +1,1 @@
+let t = getType(process::args());

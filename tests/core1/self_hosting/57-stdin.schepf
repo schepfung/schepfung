@@ -1,0 +1,1 @@
+let A = record { value: Integer32; }; let B = record { value: Integer32; }; let C = record { value: Integer32; }; let AB = A | B; let get = function(): AB { return C { value: 1 }; };

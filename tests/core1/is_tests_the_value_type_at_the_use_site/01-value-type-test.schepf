@@ -1,0 +1,16 @@
+
+                let byte: Byte = 7;
+                let text: String | Null = inputLine() handle;
+                let Person = record { number: Integer32; };
+                let p = Person { number: 1 };
+                printLine(byte is Byte && byte !is Integer32) handle quit 9;
+                printLine(text is String | Null) handle quit 9;
+                printLine(text is (String | Null)) handle quit 9;
+                printLine(text is String) handle quit 9;
+                printLine(text is Null) handle quit 9;
+                if text !== null { printLine(text is String) handle quit 9; };
+                printLine(p is Person) handle quit 9;
+                printLine(compile (42 is Integer32 && true !is Byte)) handle quit 9;
+                let result = inputLine();
+                printLine(result is String ! InvalidUTF8Error, ReadError && result !is String) handle quit 9;
+            

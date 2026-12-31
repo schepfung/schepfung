@@ -1,0 +1,1 @@
+let flag: Boolean | Null = compile false; match getType(flag) { Boolean then, };

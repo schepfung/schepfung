@@ -1,0 +1,12 @@
+
+                        let fallback = function(): Byte {
+                            writeErrorByte(82);
+                            let byte: Byte = 65;
+                            return byte;
+                        };
+                        let byte = io::stdin().readByte() !! fallback();
+                        match getType(byte) {
+                            Byte then io::stdout().writeByte(byte) handle quit 8,
+                            Null then,
+                        };
+                    

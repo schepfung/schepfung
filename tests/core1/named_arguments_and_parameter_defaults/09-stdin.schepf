@@ -1,0 +1,1 @@
+let f = function(a: Integer32 ?= b, b: Integer32 ?= a): Integer32 { return a + b; };

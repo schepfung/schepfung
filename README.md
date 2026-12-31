@@ -92,13 +92,31 @@ printf 'if true { print(1); }\n' | build/schc
 
 [Core 1.0 표준](docs/core/1.0.md) · [부트스트랩 재현 절차](bootstrap/README.md) · [버전별 변경 이력](CHANGELOG.md)
 
-### Core 1 회귀 테스트
+### 회귀 테스트 직접 실행
 
-프로젝트 루트에서 실행한다. Python 표준 라이브러리와 Clang을 사용한다.
+테스트 소스는 [Core 0](tests/core0)과 [Core 1](tests/core1)에서 테스트 이름별로
+찾을 수 있다. 같은 디렉터리 안의 번호는 컴파일러에 입력한 순서다.
+일부 파일은 컴파일 오류나 실행 실패를 확인하는 입력이다. 기대 출력, 종료 상태와
+필요한 표준 입력·파일은 대응하는 Python 테스트에 기록돼 있다. 파일 입출력
+케이스를 직접 실행할 때는 별도 작업 디렉터리에서 필요한 입력 파일을 준비한다.
+이 케이스의 독립 실행용 소스는 테스트의 임시 절대 경로를 상대 경로로 바꿔 저장했다.
+
+프로젝트 루트에서 개별 소스를 실행한다.
+
+```sh
+./scripts/run.sh tests/core1/block_comments_separate_tokens_and_end_at_first_closer/01-comments.schepf
+
+mkdir -p build
+python3 -B -m compiler tests/core0/released_examples/01-core0.sch -o build/core0-test.ll
+clang -Wno-override-module build/core0-test.ll -o build/core0-test
+./build/core0-test
+```
+
+회귀 테스트 전체 또는 특정 테스트를 실행할 때는 다음 명령을 사용한다.
+Core 1 테스트는 LLVM 시드와 컴파일러 소스의 셀프호스팅도 검증한다.
 
 ```sh
 python3 -B -m unittest discover -s tests -p test_bootstrap.py -v
+python3 -B -m unittest discover -s tests -p test_compiler.py -v
+python3 -B -m unittest discover -s tests -p test_bootstrap.py -k block_comments -v
 ```
-
-현재 LLVM 시드와 컴파일러 소스로 셀프호스팅을 확인하고 Core 1 프로그램의
-실행 결과를 검증한다. 빌드 파일은 테스트별 임시 디렉터리에 생성한다.

@@ -1,0 +1,15 @@
+
+                let read = function(): (String | Null) {
+                    return inputLine() handle;
+                };
+                let preserve = function(value: String | Null): String | Null {
+                    if value == null { return null; };
+                    return value;
+                };
+                let line: String | Null = read();
+                hold updated: *String | Null = null;
+                updated = preserve(line);
+                print(updated ?? "fault;") handle quit 9;
+                print(preserve("text;") ?? "?") handle quit 9;
+                print(preserve(null) ?? "null;") handle quit 9;
+            

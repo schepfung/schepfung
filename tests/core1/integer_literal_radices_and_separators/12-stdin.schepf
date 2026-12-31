@@ -1,0 +1,1 @@
+let x: Byte | Null = compile -0x1;

@@ -1,0 +1,1 @@
+let Empty = record { reserved: Integer32; }; let Item = record { value: Integer32; }; let Row = Empty | Item; let item: Row = Item { value: 1 }; printLine(item.value);

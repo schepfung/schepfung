@@ -1,0 +1,1 @@
+let ORDINARY = 3; let read = function(): Integer32 { return ORDINARY; };

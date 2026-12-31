@@ -1,0 +1,1 @@
+let read = function(): String { return inputLine() handle; };

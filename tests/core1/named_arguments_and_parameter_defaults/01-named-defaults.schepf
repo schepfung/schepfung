@@ -1,0 +1,31 @@
+
+                let mark = function(n: Integer32): Integer32 { printLine(n); return n; };
+                let f = function(a: Integer32, b: Integer32 = mark(10), c: Integer32 ?= mark(20)): Integer32 { return a + b + c; };
+                printLine(f(1));
+                printLine(f(1, c: mark(3)));
+                printLine(f(b: mark(2), a: mark(1)));
+                let g = function(a: Integer32 ?= mark(1), b: Integer32 ?= mark(2), c: Integer32 ?= 0): Integer32 { return a + b + c; };
+                printLine(g(c: mark(3), a: mark(4)));
+                printLine(g());
+                let h = function(x: Integer32 | Null ?= mark(99)): Integer32 { if x == null { return -1; }; return x; };
+                printLine(h(x: null));
+                let Point = record { x: Integer32; y: Integer32; };
+                let sum = function(point: Point = Point { x: 1, y: 2 }): Integer32 { return point.x + point.y; };
+                printLine(sum());
+                printLine(sum(point: Point { x: 10, y: 20 }));
+                let Counter = class {
+                    public let count: Integer32 = 5;
+                    public let add = method(base: Integer32, extra: Integer32 ?= 100): Integer32 { return base + extra + this.count; };
+                };
+                let counter = Counter(count: 7);
+                printLine(counter.count);
+                printLine(counter.add(extra: 1, base: mark(3)));
+                printLine(Counter().count);
+                let Scaleable = interface { let scale: Method<Self> = method(value: Integer32, factor: Integer32 ?= 2): Integer32; };
+                let Scaled = class @ Scaleable {
+                    public let scale = method(value: Integer32, factor: Integer32 = 3): Integer32 { return value * factor; };
+                };
+                let scaled = Scaled();
+                printLine(scaled.scale(5));
+                printLine(scaled.scale(factor: 4, value: 5));
+            

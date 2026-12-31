@@ -1,0 +1,1 @@
+let only = compile function(): Integer32 { return 2; }; printLine(only());

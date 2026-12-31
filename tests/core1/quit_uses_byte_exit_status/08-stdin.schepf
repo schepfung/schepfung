@@ -1,0 +1,1 @@
+let status: Integer32 = 1; quit status;

@@ -1,0 +1,1 @@
+let cells = buffer(2); print(cells[true]);

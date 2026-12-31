@@ -1,0 +1,6 @@
+
+                let byte = readByte() handle;
+                printLine(byte);
+                printLine(1 !! (1 / 0));
+                printLine(compile (2 !! (1 / 0)));
+            

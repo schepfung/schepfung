@@ -1,0 +1,1 @@
+let ORDINARY = 3; let values = buffer(ORDINARY);

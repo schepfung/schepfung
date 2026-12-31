@@ -1,0 +1,1 @@
+let read = function(): String ! ReadError { return inputLine() handle (_: InvalidUTF8Error); };

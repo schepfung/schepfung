@@ -1,0 +1,1 @@
+let State = record { count: Integer32; readyFlag: Boolean; }; let state: *State = State { count: 1, readyFlag: false }; let reference = &state;

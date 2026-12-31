@@ -1,0 +1,20 @@
+
+                let readRaw = function(index: Integer32): Bytes ! EmptyListError {
+                    return process::argsBytes()[index];
+                };
+                let forward = function(arg: Bytes ! EmptyListError): Bytes ! EmptyListError {
+                    return arg;
+                };
+                let readText = function(): String ! EmptyListError {
+                    let args = process::args() !! quit 9;
+                    return args[0];
+                };
+                let raw: Bytes ! EmptyListError = forward(readRaw(-1));
+                let clean = raw handle (_: EmptyListError) { yield b"fallback"; };
+                printLine(clean.length);
+                hold text: *String ! EmptyListError = readText();
+                printLine(text !! "fallback");
+                text = "ready";
+                printLine(text !! "wrong");
+                printLine((forward(b"ok") !! quit 8).length);
+            

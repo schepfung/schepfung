@@ -1,0 +1,12 @@
+
+                let minimum = compile 1 + 1;
+                let args = process::args() !! quit 8;
+                if args.length === 0x2 {
+                    printLine(args[0]);
+                };
+                if 0b10 <= args.length {
+                    printLine(args[-1]);
+                };
+                assert args.length !< minimum handle quit 0;
+                printLine(args[0]);
+            

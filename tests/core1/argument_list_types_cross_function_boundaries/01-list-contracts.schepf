@@ -1,0 +1,22 @@
+
+                let reverse = function(items: List<Bytes>): List<Bytes> {
+                    return items[::-1];
+                };
+                let acquire = function(): List<String> ! InvalidUTF8Error {
+                    return process::args();
+                };
+                let forward = function(items: List<String> ! InvalidUTF8Error): List<String> ! InvalidUTF8Error {
+                    return items;
+                };
+                let raw: List<Bytes> = reverse(process::argsBytes());
+                for arg in raw { printLine(arg.length); };
+                let outcome: List<String> ! InvalidUTF8Error = forward(acquire());
+                hold args: *List<String> = outcome handle (e: InvalidUTF8Error) {
+                    printLine(e.argumentIndex ?? -1);
+                    quit 7;
+                };
+                args = args[::-1];
+                for arg in args { printLine(arg); };
+                let clean = forward(args) !! quit 9;
+                printLine(clean.length);
+            

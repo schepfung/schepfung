@@ -1,0 +1,17 @@
+
+                hold a = 1;
+                match a = a + 1 {
+                    1 then a = 9,
+                    2 then a = 3,
+                    3 then a = 4,
+                    otherwise,
+                };
+                printLine(a) handle quit 9;
+                let result = match -2147483648 {
+                    -2147483648 { yield 5; },
+                    -2147483648 then "shadowed",
+                    otherwise 9,
+                };
+                printLine(result) handle quit 9;
+                printLine(compile match 2 { 2 then 7, otherwise 9, }) handle quit 9;
+            

@@ -1,0 +1,16 @@
+
+                let reversed = compile [10, 20, 30, 40][::-1];
+                let wrapped = compile ["a", "b", "c", "d"][3:2:2];
+                let subset = compile [b"ab", b"c", b"def"][-2:99][::-1];
+                let one = compile [10, 20, 30][::-2147483648];
+                let zero = compile [10, 20, 30][-99:99:0];
+                let typedEmpty: List<String> = compile [][::-1];
+                let runtimeEmpty: List<String> = [][::-1];
+                for number in reversed { printLine(number); };
+                for word in wrapped { printLine(word); };
+                for bytes in subset { printLine(bytes.length); };
+                for number in one { printLine(number); };
+                printLine(zero.length);
+                printLine(typedEmpty.length);
+                printLine(runtimeEmpty.length);
+            

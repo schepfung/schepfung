@@ -1,0 +1,18 @@
+
+                let overwrite = function(cells: &Buffer): Integer32 {
+                    cells[0] = 42;
+                    return 0;
+                };
+                let read = function(cells: Buffer, ignored: Integer32): Integer32 {
+                    return cells[0];
+                };
+                let cells = buffer(65536);
+                cells[0] = 7;
+                printLine(read(cells, overwrite(&cells)));
+                printLine(cells[0]);
+                let iteration: *Integer32 = 0;
+                while iteration < 100 {
+                    read(cells, 0);
+                    iteration = iteration + 1;
+                };
+            

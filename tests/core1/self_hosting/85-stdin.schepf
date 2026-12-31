@@ -1,0 +1,1 @@
+let Empty = record { reserved: Integer32; }; let Item = record { value: Integer32; }; let Row = Empty | Item; let rows = buffer<Row>(1, Item { value: 1 }, Item { value: 2 });

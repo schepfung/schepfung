@@ -1,0 +1,7 @@
+
+                let read = function(): Integer32 | Null ! ReadError {
+                    return readByte();
+                };
+                let state: (Integer32 | Null) ! ReadError = read();
+                printLine((state handle quit 7) ?? 42) handle quit 8;
+            

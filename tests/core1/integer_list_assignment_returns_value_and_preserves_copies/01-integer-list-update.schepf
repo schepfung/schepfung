@@ -1,0 +1,21 @@
+
+                let index = function(): Integer32 { printLine(1); return -4; };
+                let value = function(): Integer32 { printLine(2); return 77; };
+                hold items: *List<Integer32> = [10, 20, 30];
+                let copy = items;
+                let reversed = items[::-1];
+                let stored = (items[index()] = value()) !! quit 1;
+                printLine(stored);
+                printLine(items[2] !! quit 2);
+                printLine(copy[2] !! quit 3);
+                printLine(reversed[0] !! quit 4);
+                hold empty: *List<Integer32> = [];
+                let fallback = (empty[1] = 11) handle (_: EmptyListError) { yield -1; };
+                printLine(fallback);
+                printLine(empty.length);
+                for number in items {
+                    if number === 10 { (items[1] = 55) !! quit 5; };
+                    printLine(number);
+                };
+                printLine(items[1] !! quit 6);
+            

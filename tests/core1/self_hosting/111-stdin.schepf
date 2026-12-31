@@ -1,0 +1,1 @@
+hold maybe: *Boolean; let flag = false && (maybe = true); printLine(maybe);

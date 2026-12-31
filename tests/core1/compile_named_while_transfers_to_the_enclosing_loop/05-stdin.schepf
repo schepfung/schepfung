@@ -1,0 +1,1 @@
+let stop = compile function(): Null { break to outer; }; let x = compile while true named outer { stop(); break; };

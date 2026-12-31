@@ -1,0 +1,1 @@
+let args = process::argsBytes(); if args.length > -1 { let x: Bytes = args[0]; };

@@ -1,0 +1,29 @@
+
+                let expand = function(values: &GrowBuffer<Integer32>): Integer32 {
+                    appendBytes(&values, b"0123456789\xff\0");
+                    return 99;
+                };
+                let read = function(values: GrowBuffer<Integer32>, ignored: Integer32): Integer32 {
+                    return values.length;
+                };
+                let values = growBuffer<Integer32>();
+                printLine(values.length);
+                printLine(appendBytes(&values, b""));
+                printLine(append(&values, 7));
+                printLine(read(values, expand(&values)));
+                printLine(values.length);
+                printLine(values[11]);
+                printLine(values[12]);
+                values[0] = expand(&values);
+                printLine(values[0]);
+                printLine(values.length);
+                let index: *Integer32 = 0;
+                while index < 1000 {
+                    let local = growBuffer<Integer32>();
+                    append(&local, index);
+                    index = index + 1;
+                    if index < 1000 { continue; };
+                    break;
+                };
+                printLine(index);
+            

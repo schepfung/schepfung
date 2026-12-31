@@ -1,0 +1,18 @@
+
+                let word = "é👩‍💻";
+                let first = for scalar: String in word { break scalar; };
+                printLine(first ?? "");
+                for scalar in word {
+                    assert scalar.length === 1 handle quit 1;
+                    print(scalar) handle quit 2;
+                    print("|") handle quit 2;
+                };
+                printLine();
+                hold count = 0;
+                for "" do quit 3;
+                for word do count = count + 1;
+                printLine(count);
+                let text = inputLine() handle quit 4;
+                for scalar in text { print(scalar) handle quit 5; };
+                printLine(first ?? "");
+            

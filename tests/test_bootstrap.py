@@ -9,9 +9,14 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = Path(__file__).resolve().parent / "core1"
 
 
 class BootstrapTests(unittest.TestCase):
+    def fixture(self, filename):
+        case = self._testMethodName.removeprefix("test_").removeprefix("core1_")
+        return FIXTURES / case / filename
+
     def run_checked(self, *args, input=None, timeout=30, env=None):
         result = subprocess.run(
             args, cwd=ROOT, input=input, capture_output=True, timeout=timeout, env=env, check=False,
@@ -40,18 +45,12 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "comments.schepf"
             program = directory / "comments"
-            source.write_text(
-                '/* outside /* ignored opener */\n'
-                'printLine(12 /* divisor follows */ / 3);\n'
-                'printLine("/* literal */ //");\n'
-                'let bytes = b"/* data */";\n'
-                'printLine(bytes.length); // EOF'
-            )
+            source.write_bytes(self.fixture("01-comments.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"4\n/* literal */ //\n10\n")
             for invalid, diagnostic in (
-                (b"// first line\n/* unfinished*", b"2:1: error: unterminated block comment"),
-                (b"let name: Int/* separator */eger32 = 1;", b"error:"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"2:1: error: unterminated block comment"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"error:"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -65,21 +64,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "trailing.schepf"
             program = directory / "trailing"
-            source.write_text("""
-                let twice = function(value: Integer32,): Integer32 { return value + value; };
-                let Counter = class {
-                    public let add = method(left: Integer32, right: Integer32,): Integer32 {
-                        return left + right;
-                    };
-                };
-                let counter = Counter();
-                printLine(counter.add(twice(3,), 1,),);
-                io::stdout().writeByte(65u8,) handle quit 4;
-            """)
+            source.write_bytes(self.fixture("01-trailing.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"7\nA")
-            for invalid in (b"printLine(,);", b"printLine(1,,);",
-                            b"let f = function(x: Integer32,,): Integer32 { return x; };"):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes(),
+                            self.fixture("04-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -92,37 +81,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "named-defaults.schepf"
             program = directory / "named-defaults"
-            source.write_text("""
-                let mark = function(n: Integer32): Integer32 { printLine(n); return n; };
-                let f = function(a: Integer32, b: Integer32 = mark(10), c: Integer32 ?= mark(20)): Integer32 { return a + b + c; };
-                printLine(f(1));
-                printLine(f(1, c: mark(3)));
-                printLine(f(b: mark(2), a: mark(1)));
-                let g = function(a: Integer32 ?= mark(1), b: Integer32 ?= mark(2), c: Integer32 ?= 0): Integer32 { return a + b + c; };
-                printLine(g(c: mark(3), a: mark(4)));
-                printLine(g());
-                let h = function(x: Integer32 | Null ?= mark(99)): Integer32 { if x == null { return -1; }; return x; };
-                printLine(h(x: null));
-                let Point = record { x: Integer32; y: Integer32; };
-                let sum = function(point: Point = Point { x: 1, y: 2 }): Integer32 { return point.x + point.y; };
-                printLine(sum());
-                printLine(sum(point: Point { x: 10, y: 20 }));
-                let Counter = class {
-                    public let count: Integer32 = 5;
-                    public let add = method(base: Integer32, extra: Integer32 ?= 100): Integer32 { return base + extra + this.count; };
-                };
-                let counter = Counter(count: 7);
-                printLine(counter.count);
-                printLine(counter.add(extra: 1, base: mark(3)));
-                printLine(Counter().count);
-                let Scaleable = interface { let scale: Method<Self> = method(value: Integer32, factor: Integer32 ?= 2): Integer32; };
-                let Scaled = class @ Scaleable {
-                    public let scale = method(value: Integer32, factor: Integer32 = 3): Integer32 { return value * factor; };
-                };
-                let scaled = Scaled();
-                printLine(scaled.scale(5));
-                printLine(scaled.scale(factor: 4, value: 5));
-            """)
+            source.write_bytes(self.fixture("01-named-defaults.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(
                 self.run_checked(program),
@@ -131,28 +90,20 @@ class BootstrapTests(unittest.TestCase):
 
             compile_source = directory / "compile-named.schepf"
             compile_program = directory / "compile-named"
-            compile_source.write_text("""
-                let add = compile function(a: Integer32, b: Integer32 = 10, c: Integer32 ?= 100): Integer32 { return a + b + c; };
-                let r1 = compile add(1);
-                let r2 = compile add(c: 3, a: 1);
-                let r3 = compile add(1, 2);
-                printLine(r1);
-                printLine(r2);
-                printLine(r3);
-            """)
+            compile_source.write_bytes(self.fixture("02-compile-named.schepf").read_bytes())
             self.run_checked(compiler, "-o", compile_program, compile_source)
             self.assertEqual(self.run_checked(compile_program), b"111\n14\n103\n")
 
             invalid = (
-                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(1, z: 2));",
-                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(a: 1, a: 2));",
-                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(b: 2, 1, 3));",
-                b"let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(1));",
-                b"let f = function(a: Integer32 ?= 1, b: Integer32): Integer32 { return a; };",
-                b"let f = function(a: Integer32, b: Integer32 ?= a): Integer32 { return b; };",
-                b"let f = function(a: Integer32 ?= b, b: Integer32 ?= a): Integer32 { return a + b; };",
-                b"let S = interface { let scale: Method<Self> = method(value: Integer32, factor: Integer32 ?= 2): Integer32; }; let C = class @ S { public let scale = method(value: Integer32, factor: Integer32): Integer32 { return value; }; };",
-                b"let add = compile function(a: Integer32): Integer32 { return a; }; let r = compile add(z: 1);",
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
+                self.fixture("07-stdin.schepf").read_bytes(),
+                self.fixture("08-stdin.schepf").read_bytes(),
+                self.fixture("09-stdin.schepf").read_bytes(),
+                self.fixture("10-stdin.schepf").read_bytes(),
+                self.fixture("11-stdin.schepf").read_bytes(),
             )
             for program_source in invalid:
                 with self.subTest(source=program_source):
@@ -167,16 +118,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "default-defect.schepf"
             program = directory / "default-defect"
-            source.write_text("""
-                let select = function(text: String ! ReadError, InvalidUTF8Error ?= inputLine()): String ! ReadError, InvalidUTF8Error { return text; };
-                let omitted = select();
-                assert omitted is String ! InvalidUTF8Error, ReadError handle quit 6;
-                let shown = omitted handle (_: InvalidUTF8Error) quit 10 handle (_: ReadError) quit 11;
-                printLine(shown) handle quit 6;
-                let explicit = select(text: "given");
-                let shownExplicit = explicit handle quit 12;
-                printLine(shownExplicit) handle quit 6;
-            """)
+            source.write_bytes(self.fixture("01-default-defect.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"hello\n"), b"hello\n\ngiven\n")
             rejected = subprocess.run([program], input=b"\xff\n", capture_output=True, timeout=30)
@@ -189,25 +131,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "named-scope.schepf"
             program = directory / "named-scope"
-            source.write_text("""
-                let outer = 3;
-                let result: Integer32 = scope outer {
-                    scope named inner { yield outer to outer; };
-                    yield "unreachable";
-                };
-                let local = scope named outer { yield 5 to outer; };
-                printLine(result) handle quit 9;
-                printLine(local) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-named-scope.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"3\n5\n")
 
             for invalid in (
-                b"scope a { yield 1 to unknown; };",
-                b"scope a { scope named a { yield 1; }; };",
-                b"scope a { while true named a { break; }; };",
-                b"while true named a { scope a { yield 1; }; break; };",
-                b"while true named a { yield 1 to a; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -221,27 +154,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-named-scope.schepf"
             program = directory / "compile-named-scope"
-            source.write_text("""
-                let value: Byte = compile scope named outer {
-                    while true {
-                        match 1 {
-                            1 { scope inner { yield 255 to outer; }; },
-                            otherwise,
-                        };
-                        break;
-                    };
-                    yield 0;
-                };
-                let local = compile scope outer { yield 7 to outer; };
-                printLine(value) handle quit 9;
-                printLine(local) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-compile-named-scope.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"255\n7\n")
             for invalid in (
-                b"let value = compile scope a { yield 1 to missing; };",
-                b"let value = compile scope a { scope a { yield 1; }; };",
-                b"let value = compile scope a { while true named a { break; }; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -255,26 +174,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "named-match.schepf"
             program = directory / "named-match"
-            source.write_text("""
-                let line = inputLine() handle;
-                let present = line !== null;
-                let value = match present named chosen {
-                    true { scope inner { yield 7 to chosen; }; },
-                    false then 8,
-                };
-                let classified = match getType(line) named chosen {
-                    String { scope named inner { yield 9 to chosen; }; },
-                    Null then 10,
-                };
-                printLine(value) handle quit 4;
-                printLine(classified) handle quit 4;
-            """)
+            source.write_bytes(self.fixture("01-named-match.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"text\n"), b"7\n9\n")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"8\n10\n")
             for invalid in (
-                b"scope same { match 1 named same { otherwise, }; };",
-                b"match 1 named chosen { otherwise { continue to chosen; }, };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -288,23 +194,10 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-named-match.schepf"
             program = directory / "compile-named-match"
-            source.write_text("""
-                let value: Byte = compile match 1 named chosen {
-                    1 { scope inner { yield 255 to chosen; }; },
-                    otherwise 0,
-                };
-                let result = compile scope outer {
-                    match getType(let item = 7) named chosen {
-                        Integer32 { yield item to outer; },
-                    };
-                    yield 0;
-                };
-                printLine(value) handle quit 9;
-                printLine(result) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-compile-named-match.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"255\n7\n")
-            invalid = b"let x = compile scope a { match 1 named a { otherwise, }; };"
+            invalid = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"error:", result.stderr)
@@ -316,13 +209,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-read.schepf"
             program = directory / "nullable-read"
-            source.write_text("""
-                let read = function(): Integer32 | Null ! ReadError {
-                    return readByte();
-                };
-                let state: (Integer32 | Null) ! ReadError = read();
-                printLine((state handle quit 7) ?? 42) handle quit 8;
-            """)
+            source.write_bytes(self.fixture("01-nullable-read.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"A"), b"65\n")
             self.assertEqual(self.run_checked(program, input=b""), b"42\n")
@@ -337,17 +224,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "byte-read.schepf"
             program = directory / "byte-read"
-            source.write_text("""
-                let read = function(): Byte | Null ! ReadError {
-                    return io::stdin().readByte();
-                };
-                let forward = function(value: (Byte | Null) ! ReadError): Byte | Null ! ReadError {
-                    return value;
-                };
-                let raw: (Byte | Null) ! ReadError = read();
-                let value = forward(raw) handle quit 7;
-                io::stdout().writeByte(value ?? 42u8) handle quit 8;
-            """)
+            source.write_bytes(self.fixture("01-byte-read.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"\xff"), b"\xff")
             self.assertEqual(self.run_checked(program, input=b""), b"*")
@@ -362,24 +239,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "read-widen.schepf"
             program = directory / "read-widen"
-            source.write_text("""
-                let byteResult = function(value: Byte | Null): Byte | Null ! ReadError {
-                    return value;
-                };
-                let intResult = function(value: Integer32 | Null ! ReadError): Integer32 | Null ! ReadError {
-                    return value;
-                };
-                let byte: Byte | Null = io::stdin().readByte() handle quit 7;
-                let integer: Integer32 | Null = readByte() handle quit 7;
-                let widened: Byte | Null ! ReadError = byte;
-                io::stdout().writeByte((widened handle quit 8) ?? 42u8) handle quit 9;
-                io::stdout().writeByte((byteResult(byte) handle quit 8) ?? 42u8) handle quit 9;
-                printLine((intResult(integer) handle quit 8) ?? 42) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-read-widen.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"\xffA"), b"\xff\xff65\n")
             self.assertEqual(self.run_checked(program, input=b""), b"**42\n")
-            invalid = b"let n: Integer32 | Null = 1; let result: Byte | Null ! ReadError = n;"
+            invalid = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
 
@@ -390,15 +254,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "read-error-type.schepf"
             program = directory / "read-error-type"
-            source.write_text("""
-                let result = io::stdin().readByte();
-                assert result is Byte | Null ! ReadError handle quit 6;
-                assert result !is ReadError handle quit 7;
-                assert (ReadError is ReadError) handle quit 8;
-                assert (compile (1 !is ReadError)) handle quit 9;
-                let value = result handle (_: ReadError) quit 10;
-                io::stdout().writeByte(value ?? 42u8) handle quit 11;
-            """)
+            source.write_bytes(self.fixture("01-read-error-type.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"A"), b"A")
             self.assertEqual(self.run_checked(program, input=b""), b"*")
@@ -413,19 +269,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "invalid-utf8-type.schepf"
             program = directory / "invalid-utf8-type"
-            source.write_text("""
-                let read = function(): String ! ReadError, InvalidUTF8Error {
-                    return inputLine();
-                };
-                let result = read();
-                assert result is String ! InvalidUTF8Error, ReadError handle quit 6;
-                assert result !is InvalidUTF8Error handle quit 7;
-                assert (InvalidUTF8Error !is ReadError) handle quit 8;
-                assert (compile (InvalidUTF8Error is InvalidUTF8Error)) handle quit 9;
-                let line = result handle (_: InvalidUTF8Error) quit 10
-                    handle (_: ReadError) quit 11;
-                print(line) handle quit 12;
-            """)
+            source.write_bytes(self.fixture("01-invalid-utf8-type.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"ok\n"), b"ok\n")
             invalid = subprocess.run([program], input=b"\xff\n", capture_output=True, timeout=30)
@@ -441,20 +285,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "write-error-type.schepf"
             program = directory / "write-error-type"
-            source.write_text("""
-                let forward = function(error: WriteError): WriteError { return error; };
-                let result: Null ! WriteError = print("ok");
-                assert result is Null ! WriteError handle quit 6;
-                assert result !is WriteError handle quit 7;
-                assert (compile (WriteError !is ReadError)) handle quit 8;
-                result handle (error: WriteError) {
-                    let saved: WriteError = forward(error);
-                    assert saved is WriteError handle quit 9;
-                    let code: Integer32 | Null = match getType(saved) { WriteError then saved.code, };
-                    printLine(code, stream: io::stderr()) handle quit 11;
-                    quit 10;
-                };
-            """)
+            source.write_bytes(self.fixture("01-write-error-type.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"ok")
             with source.open("rb") as stream:
@@ -468,17 +299,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "defect-type-relation.schepf"
             program = directory / "defect-type-relation"
-            source.write_text("""
-                assert Integer32 is (Integer32 ! ReadError) handle quit 6;
-                assert Null is (Null ! ScopeExit<CloseError>) handle quit 7;
-                assert ReadError !is (Integer32 ! ReadError) handle quit 8;
-                assert (compile (Byte is (Byte | Null ! ReadError))) handle quit 9;
-                assert (compile (Integer32 !is (Byte | Null ! ReadError))) handle quit 10;
-                assert (42 !is (Integer32 ! ReadError)) handle quit 11;
-                let line: String | Null = inputLine() handle;
-                let kind = getType(line);
-                assert kind is (String | Null ! ReadError, InvalidUTF8Error) handle quit 12;
-            """)
+            source.write_bytes(self.fixture("01-defect-type-relation.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"ok\n"), b"")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"")
@@ -488,18 +309,17 @@ class BootstrapTests(unittest.TestCase):
             compiler = Path(temp) / "schc"
             self.link_bootstrap(compiler)
             for source, diagnostic in (
-                (b"let number: Integer32 = true;", b"expected Integer32, got Boolean"),
-                (b"let byte: Byte | Null = true;", b"expected Byte | Null, got Boolean"),
-                (b"let number: Integer32 = 1u8;", b"expected Integer32, got Byte"),
-                (b"let byte: Byte | Null = compile +1i32;", b"expected Byte | Null, got Integer32"),
-                (b"let read = function(): String ! ReadError { return true; };",
+                (self.fixture("01-stdin.schepf").read_bytes(), b"expected Integer32, got Boolean"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"expected Byte | Null, got Boolean"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"expected Integer32, got Byte"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"expected Byte | Null, got Integer32"),
+                (self.fixture("05-stdin.schepf").read_bytes(),
                  b"expected String ! ReadError, got Boolean"),
-                (b"let get = function(): Byte { return false; };", b"expected Byte, got Boolean"),
-                (b"let n: Integer32 = compile true;", b"expected Integer32, got Boolean"),
-                (b"let a: Byte = 1; let b = a - 2i32;", b"operand types Byte and Integer32"),
-                (b"let n = compile true / 2;", b"operand types Boolean and Integer32"),
-                (b"let A = record { n: Integer32; }; let B = record { n: Integer32; }; "
-                 b"let get = function(): A { return B { n: 1 }; };", b"expected A, got B"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"expected Byte, got Boolean"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"expected Integer32, got Boolean"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"operand types Byte and Integer32"),
+                (self.fixture("09-stdin.schepf").read_bytes(), b"operand types Boolean and Integer32"),
+                (self.fixture("10-stdin.schepf").read_bytes(), b"expected A, got B"),
             ):
                 with self.subTest(source=source):
                     result = subprocess.run([compiler], input=source, capture_output=True, timeout=30)
@@ -567,12 +387,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "open-type-test.schepf"
             program = directory / "open-type-test"
-            source.write_text("""
-                let result = File::open("input.txt");
-                let errorType = OpenError;
-                assert result !is OpenError handle quit 1;
-                assert result !is errorType handle quit 2;
-            """)
+            source.write_bytes(self.fixture("01-open-type-test.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             for exists in (False, True):
                 with self.subTest(exists=exists):
@@ -582,7 +397,7 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
 
             copied = subprocess.run(
-                [compiler], input=b'let result = File::open("input.txt"); let copy = result;',
+                [compiler], input=self.fixture("02-stdin.schepf").read_bytes(),
                 capture_output=True, timeout=30,
             )
             self.assertEqual((copied.returncode, copied.stdout), (1, b""))
@@ -595,19 +410,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "line-read-code.schepf"
             program = directory / "line-read-code"
-            source.write_text("""
-                let forward = function(error: ReadError): ReadError { return error; };
-                let read = function(): String ! ReadError, InvalidUTF8Error {
-                    return inputLine();
-                };
-                let line = read() handle (error: ReadError) {
-                    let saved: ReadError = forward(error);
-                    let code: Integer32 | Null = match getType(saved) { ReadError then saved.code, };
-                    printLine(code, stream: io::stderr()) handle quit 2;
-                    yield "read failure";
-                } handle (_: InvalidUTF8Error) "invalid UTF-8";
-                print(line) handle quit 3;
-            """)
+            source.write_bytes(self.fixture("01-line-read-code.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"ok\n"), b"ok\n")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"invalid UTF-8")
@@ -623,44 +426,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "ranges.schepf"
             program = directory / "ranges"
-            source.write_text("""
-                hold values = rangeTo(2147483647);
-                let first = for i: Integer32 in values { break i; };
-                let second = for i in values { break i; };
-                printLine(first);
-                printLine(second);
-                hold independent = values;
-                printLine(for i in independent { break i; });
-                printLine(for i in values { break i; });
-                scope { independent = range(9, 10); };
-                printLine(for i in independent { break i; });
-
-                for i in range(5, 0, step: -2) { printLine(i); };
-                for i in inclusiveRange(2147483646, 2147483647, step: 2) { printLine(i); };
-                for i in inclusiveRange(-2147483647, -2147483648, step: -2) { printLine(i); };
-                for rangeTo(4, step: 0) do quit 10;
-                for rangeTo(2) do;
-                let done = for inclusiveRangeTo(2) {};
-                printLine(done);
-                let jumped = for i in rangeTo(3) named outer {
-                    for j in rangeTo(3) {
-                        if j === 0 { continue; };
-                        if i === 0 { continue to outer; };
-                        break j to outer;
-                    };
-                };
-                printLine(jumped);
-
-                let computed = compile scope {
-                    hold digits = rangeTo(2147483647);
-                    for digits { break; };
-                    hold copied = digits;
-                    for copied { break; };
-                    for digit: Integer32 in digits { yield digit; };
-                    yield 99;
-                };
-                printLine(computed);
-            """)
+            source.write_bytes(self.fixture("01-ranges.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, timeout=10),
                              b"0\n1\n2\n2\n9\n5\n3\n1\n2147483646\n-2147483647\nnull\n1\n1\n")
@@ -670,11 +436,11 @@ class BootstrapTests(unittest.TestCase):
             compiler = Path(temp) / "schc"
             self.link_bootstrap(compiler)
             for source, diagnostic in (
-                (b"let r = rangeTo(3); for r do;", b"requires a mutable binding"),
-                (b"let result = compile scope { let r = rangeTo(3); for r do; yield 1; };",
+                (self.fixture("01-stdin.schepf").read_bytes(), b"requires a mutable binding"),
+                (self.fixture("02-stdin.schepf").read_bytes(),
                  b"requires a mutable binding"),
-                (b"for value: Byte in rangeTo(0) {};", b"expected Byte, got Integer32"),
-                (b"let result = compile scope { for value: Byte in rangeTo(0) {}; yield 1; };",
+                (self.fixture("03-stdin.schepf").read_bytes(), b"expected Byte, got Integer32"),
+                (self.fixture("04-stdin.schepf").read_bytes(),
                  b"expected Byte, got Integer32"),
             ):
                 with self.subTest(source=source):
@@ -689,25 +455,12 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-string-update.schepf"
             program = directory / "compile-string-update"
-            source.write_text("""
-                let result = compile scope {
-                    hold text = "가👩‍💻나";
-                    let original = text;
-                    let inserted = (text[-2] = "é!") !! "bad";
-                    let deleted = (text[1] = "") !! "bad";
-                    let failure = (text[99] = "missing") handle (e: IndexError) {
-                        if e is IndexError { yield "index"; };
-                        yield "bad";
-                    };
-                    yield [text, original, inserted, deleted, failure, text[::-1]];
-                };
-                for text in result { printLine(text); };
-            """)
+            source.write_bytes(self.fixture("01-compile-string-update.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "가‍é!나\n가👩‍💻나\né!\n\nindex\n나!é‍가\n".encode())
             for invalid in (
-                b'let r = compile scope { let text = "a"; text[0] = "b"; yield text; };',
-                b'let r = compile scope { hold text = "a"; text[0] = 1; yield text; };',
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -720,27 +473,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "slice-length.schepf"
             program = directory / "slice-length"
-            source.write_text("""
-                let stride = compile 2;
-                let values = [10, 20, 30, 40];
-                let copy = values;
-                let wrapped = copy[3:2:stride];
-                let result: Integer32 = wrapped[-1];
-                printLine(result);
-                let reversed: String = ["가", "나"][::-1][0];
-                printLine(reversed);
-                let saved = compile [1, 2, 3];
-                let edge: Integer32 = saved[-1:99][0];
-                printLine(edge);
-                let empty = values[::0];
-                printLine(empty[0] !! 7);
-            """)
+            source.write_bytes(self.fixture("01-slice-length.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "20\n나\n3\n7\n".encode())
             for invalid in (
-                b"let value: Integer32 = [1][::0][0];",
-                b"let value: Integer32 = [1][1:1][0];",
-                b"hold step = compile 1; step = 0; let value: Integer32 = [1][::step][0];",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -753,30 +492,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-list-checks.schepf"
             program = directory / "nullable-list-checks"
-            source.write_text("""
-                let args = process::args() !! quit 8;
-                let fallback = function(): List<Integer32> {
-                    printLine(9);
-                    return [5];
-                };
-                let values: List<Integer32> | Null = if args.length > 0 then [] else null;
-                let selected = values ?? fallback();
-                printLine(selected.length);
-                printLine(values !== null && values.length === 0);
-                if null == values { printLine(-1); } else { printLine(values.length); };
-                let now: List<Integer32> = [];
-                printLine(now === null);
-                let checked = compile scope {
-                    let optional: List<Integer32> | Null = null;
-                    let replacement = optional ?? [7];
-                    yield optional === null && replacement[0] === 7;
-                };
-                printLine(checked);
-            """)
+            source.write_bytes(self.fixture("01-nullable-list-checks.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"9\n1\nfalse\n-1\nfalse\ntrue\n")
             self.assertEqual(self.run_checked(program, "present"), b"0\ntrue\n0\nfalse\ntrue\n")
-            invalid = b"let x = compile scope { let empty: List<Integer32> = []; yield empty[0] ?? 2; };"
+            invalid = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"error:", result.stderr)
@@ -788,33 +508,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "list-type-match.schepf"
             program = directory / "list-type-match"
-            source.write_text("""
-                let rows: List<List<Integer32>> = [[1], [2, 3]];
-                let count = match getType(rows) {
-                    List<List<Integer32>> then rows.length,
-                };
-                printLine(count);
-                let seen = compile scope {
-                    let maybe: List<Byte> | Null = [];
-                    yield match getType(maybe) {
-                        List<Byte> then maybe.length,
-                        Null then -1,
-                    };
-                };
-                printLine(seen);
-                let texts = process::args() !! quit 1;
-                let answer: List<Integer32> | Null = if texts.length > 0 then [10, 20] else null;
-                match getType(answer) {
-                    List<Integer32> { printLine(answer.length); },
-                    Null then printLine(-1),
-                };
-            """)
+            source.write_bytes(self.fixture("01-list-type-match.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"2\n0\n-1\n")
             self.assertEqual(self.run_checked(program, "present"), b"2\n0\n2\n")
             for invalid in (
-                b"let rows = [[1]]; match getType(rows) { List<List<Byte>> then 0, };",
-                b"let a: List<Byte> | Null = null; match getType(a) { List<Byte> then 0, };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -827,32 +527,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "list-type-values.schepf"
             program = directory / "list-type-values"
-            source.write_text("""
-                let actual = List<List<Integer32>>;
-                let groups: List<List<Integer32>> = [[], [1, 2]];
-                printLine(groups is List<List<Integer32>>);
-                printLine(groups !is List<List<Byte>>);
-                printLine(groups is actual);
-                printLine(getType(groups) === actual);
-                printLine(getType(groups) is (List<List<Integer32>> ! EmptyListError));
-                let check = compile scope {
-                    let inferred = [[true]];
-                    yield getType(inferred) === List<List<Boolean>>;
-                };
-                printLine(check);
-                let empty: List<Integer32> = [];
-                let unknown = empty[0];
-                printLine(unknown is (Integer32 ! EmptyListError));
-                printLine(unknown !is EmptyListError);
-                let input = process::args();
-                printLine(input is (List<String> ! InvalidUTF8Error));
-                let List = 3;
-                printLine(List < 4);
-            """)
+            source.write_bytes(self.fixture("01-list-type-values.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"true\n" * 10)
-            for invalid in (b"let t = getType(process::args());",
-                            b"let t = compile scope { let empty: List<Byte> = []; yield getType(empty[0]); };"):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(),
+                            self.fixture("03-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
@@ -864,31 +543,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nested-list-update.schepf"
             program = directory / "nested-list-update"
-            source.write_text("""
-                hold rows: *List<List<Integer32>> = [[1], [2, 3]];
-                let original = rows;
-                let replacement = (rows[-3] = [7, 8]) !! quit 1;
-                printLine(replacement.length);
-                for value in rows[1] !! quit 2 { printLine(value); };
-                for value in original[1] !! quit 4 { printLine(value); };
-                hold empty: *List<List<Integer32>> = [];
-                let fallback = (empty[0] = []) !! [9];
-                printLine(fallback[0] !! quit 3);
-                printLine(empty.length);
-                let folded = compile scope {
-                    hold values: *List<List<Boolean>> = [[true], [true, true]];
-                    let copy = values;
-                    let stored: List<Boolean> = values[0] = [false];
-                    yield [stored, values[0], copy[0]];
-                };
-                for group in folded {
-                    for flag in group { printLine(flag); };
-                };
-            """)
+            source.write_bytes(self.fixture("01-nested-list-update.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"2\n7\n8\n2\n3\n9\n0\nfalse\nfalse\ntrue\n")
-            for invalid in (b"let rows = [[1]]; rows[0] = [2];",
-                            b'hold rows = [[1]]; rows[0] = ["wrong"];'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(),
+                            self.fixture("03-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
@@ -900,26 +559,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "deep-list.schepf"
             program = directory / "deep-list"
-            source.write_text("""
-                let source: List<List<List<List<Integer32>>>> = compile [[], [[[], [5, 6]]]];
-                let outer: List<List<List<Integer32>>> = source[1];
-                let middle = outer[0] !! quit 1;
-                let row = middle[1] !! quit 2;
-                for number in row { printLine(number); };
-                let forward = function(values: List<List<List<Boolean>>>): List<List<Boolean>> ! EmptyListError {
-                    return values[0];
-                };
-                let flagRows = forward([[[], [true]]]) !! quit 3;
-                for flags in flagRows {
-                    for flag in flags { printLine(flag); };
-                };
-                let shift = 32 >> 2;
-                printLine(shift);
-            """)
+            source.write_bytes(self.fixture("01-deep-list.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"5\n6\ntrue\n8\n")
             for invalid in (
-                b"let values: List<List<Integer32>>> = [];",
+                self.fixture("02-stdin.schepf").read_bytes(),
                 b"let values: " + b"List<" * 129 + b"Byte" + b">" * 129 + b" = [];",
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -933,33 +577,10 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nested-list.schepf"
             program = directory / "nested-list"
-            source.write_text("""
-                let count = function(groups: List<List<Integer32>>): Integer32 {
-                    hold total = 0;
-                    for group: List<Integer32> in groups {
-                        for item in group { total = total + item; };
-                    };
-                    return total;
-                };
-                let groups: List<List<Integer32>> = [[], [1, 2], [3]];
-                printLine(count(groups[::-1]));
-                printLine(count([[], [7]]));
-                let selected: List<Integer32> = groups[-3];
-                printLine(selected.length);
-                let empty: List<List<Integer32>> = [];
-                let read = function(values: List<List<Integer32>>): List<Integer32> ! EmptyListError {
-                    return values[0];
-                };
-                let fallback: List<Integer32> = read(empty) !! [8];
-                printLine(fallback[0] !! quit 1);
-                let source: List<List<String>> = compile [[], ["가", "나"]];
-                for row in source {
-                    for text in row { printLine(text); };
-                };
-            """)
+            source.write_bytes(self.fixture("01-nested-list.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "6\n7\n0\n8\n가\n나\n".encode())
-            mismatch = b'let groups: List<List<Integer32>> = [["text"]];'
+            mismatch = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=mismatch, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"expected Integer32, got String", result.stderr)
@@ -971,31 +592,12 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "scalar-lists.schepf"
             program = directory / "scalar-lists"
-            source.write_text("""
-                let select = function(items: List<Byte>, index: Integer32): Byte ! EmptyListError {
-                    return items[index];
-                };
-                hold octets: *List<Byte> = [0, 255];
-                let copy = octets;
-                printLine((octets[-3] = 128) !! quit 1);
-                printLine(select(copy, -1) !! quit 2);
-                printLine(select([], 4) !! 9u8);
-                for value: Byte in octets[::-1] { printLine(value); };
-                let flags: List<Boolean> = compile scope {
-                    hold values = [true, false];
-                    let stored: Boolean = values[-1] = true;
-                    yield [values[1], stored, false][::-1];
-                };
-                for flag: Boolean in flags { printLine(flag); };
-                let absent: List<Boolean> = [];
-                let fallback: Boolean ! EmptyListError = absent[0];
-                printLine(fallback !! false);
-            """)
+            source.write_bytes(self.fixture("01-scalar-lists.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"128\n255\n9\n128\n0\nfalse\ntrue\ntrue\nfalse\n")
             for invalid, diagnostic in (
-                (b"let octets: List<Byte> = [256];", b"outside the Byte range"),
-                (b"let flags: List<Boolean> = [1];", b"expected Boolean, got Integer32"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"expected Boolean, got Integer32"),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -1008,31 +610,10 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-list-length.schepf"
             program = directory / "compile-list-length"
-            source.write_text("""
-                let number: Integer32 = compile [10, 20][-1];
-                let word: String = compile ["하나", "둘"][3];
-                let data: Bytes = compile [b"xyz"][0];
-                let stored: Integer32 = compile scope {
-                    hold values = [1];
-                    let result: Integer32 = values[0] = 19;
-                    yield result + values[0];
-                };
-                let recovered = compile scope {
-                    hold values: *List<Integer32> = [1];
-                    values = [];
-                    yield (values[0] = 99) !! 7;
-                };
-                let forwarded: Integer32 ! EmptyListError = compile [42][0];
-                printLine(number);
-                printLine(word);
-                printLine(data.length);
-                printLine(stored);
-                printLine(recovered);
-                printLine(forwarded !! quit 1);
-            """)
+            source.write_bytes(self.fixture("01-compile-list-length.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "20\n둘\n3\n38\n7\n42\n".encode())
-            invalid = b"let x: Integer32 = compile scope { let v: List<Integer32> = []; yield v[0]; };"
+            invalid = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"got Integer32 ! EmptyListError", result.stderr)
@@ -1044,26 +625,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "literal-facts.schepf"
             program = directory / "literal-facts"
-            source.write_text("""
-                let predefined = compile [8, 9];
-                let fromConstant = function(): Integer32 { return predefined[-1]; };
-                let direct: Integer32 = [10, 20][-1];
-                let original = ["가", "나"];
-                let alias = original;
-                let word: String = alias[2];
-                let compiled: List<Bytes> = compile [b"abc"];
-                let raw: Bytes = compiled[0];
-                printLine(fromConstant());
-                printLine(direct);
-                printLine(word);
-                printLine(raw.length);
-            """)
+            source.write_bytes(self.fixture("01-literal-facts.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "9\n20\n가\n3\n".encode())
             for invalid in (
-                b"let items: List<Integer32> = []; let x: Integer32 = items[0];",
-                b"hold items = [1]; items = []; let x: Integer32 = items[0];",
-                b"let items = [1]; let items: List<Integer32> = []; let x: Integer32 = items[0];",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -1076,27 +644,12 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-list-update.schepf"
             program = directory / "compile-list-update"
-            source.write_text("""
-                let result = compile scope {
-                    hold values: *List<Integer32> = [10, 20, 30];
-                    let copy = values;
-                    let reversed = values[::-1];
-                    hold order = 0;
-                    let stored = (values[scope { order = 1; yield -4; }] =
-                        scope { order = order * 10 + 2; yield 77; }) !! 0;
-                    hold empty: *List<Integer32> = [];
-                    let fallback = (empty[4] = scope { order = order * 10 + 3; yield 9; })
-                        handle (_: EmptyListError) { yield -1; };
-                    yield [stored, values[2] !! 0, copy[2] !! 0, reversed[0] !! 0,
-                           fallback, empty.length, order];
-                };
-                for value in result { printLine(value); };
-            """)
+            source.write_bytes(self.fixture("01-compile-list-update.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"77\n77\n30\n30\n-1\n0\n123\n")
             for invalid in (
-                b"let r = compile scope { let x = [1]; x[0] = 2; yield x; };",
-                b'let r = compile scope { hold x = [1]; x[0] = "wrong"; yield x; };',
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -1109,28 +662,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-string-slice.schepf"
             program = directory / "compile-string-slice"
-            source.write_text(r"""
-                let reversed = compile "가👩‍💻é"[::-1];
-                let wrapped = compile "가나다라"[3:2:2];
-                let escaped = compile "a\"\\\n"[::-1];
-                let short = compile "가나다"[::-2147483648];
-                let empty = compile "abc"[::0];
-                let proof = compile scope {
-                    let sliced = "가👩‍💻é"[1:-1:2];
-                    assert sliced === "👩💻" handle { yield 91; };
-                    let first = sliced[0] !! "bad";
-                    let selected = for item in sliced { break item; };
-                    yield first === selected && sliced.length === 2;
-                };
-                printLine(reversed);
-                printLine(wrapped);
-                printLine(escaped.length);
-                printLine(escaped);
-                printLine(short);
-                printLine(empty.length);
-                printLine(proof);
-                printLine((reversed[0] !! quit 1));
-            """)
+            source.write_bytes(self.fixture("01-compile-string-slice.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             expected = "́e💻‍👩가\n라나\n4\n\n" + chr(92) + '"a\n다\n0\ntrue\ń\n'
             self.assertEqual(self.run_checked(program), expected.encode())
@@ -1142,25 +674,10 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-slices.schepf"
             program = directory / "compile-slices"
-            source.write_text("""
-                let reversed = compile [10, 20, 30, 40][::-1];
-                let wrapped = compile ["a", "b", "c", "d"][3:2:2];
-                let subset = compile [b"ab", b"c", b"def"][-2:99][::-1];
-                let one = compile [10, 20, 30][::-2147483648];
-                let zero = compile [10, 20, 30][-99:99:0];
-                let typedEmpty: List<String> = compile [][::-1];
-                let runtimeEmpty: List<String> = [][::-1];
-                for number in reversed { printLine(number); };
-                for word in wrapped { printLine(word); };
-                for bytes in subset { printLine(bytes.length); };
-                for number in one { printLine(number); };
-                printLine(zero.length);
-                printLine(typedEmpty.length);
-                printLine(runtimeEmpty.length);
-            """)
+            source.write_bytes(self.fixture("01-compile-slices.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"40\n30\n20\n10\nd\nb\n3\n1\n30\n0\n0\n0\n")
-            invalid = b"let items = compile [1, 2][true:];"
+            invalid = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"expected Integer32, got Boolean", result.stderr)
@@ -1172,32 +689,10 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-list.schepf"
             program = directory / "compile-list"
-            source.write_text("""
-                let sum = compile scope {
-                    let numbers = [10, 20, 30];
-                    hold total: *Integer32 = numbers[-4] !! 0;
-                    for item: Integer32 in numbers { total = total + item; };
-                    yield total + numbers.length;
-                };
-                let text: List<String> = compile ["한", "é"];
-                let raw: List<Bytes> = compile [b"ab", b"c"];
-                let missing = compile scope {
-                    let empty: List<Integer32> = [];
-                    yield empty[0] handle (_: EmptyListError) { yield 42; };
-                };
-                let stored = compile scope {
-                    let empty: List<Integer32> = [];
-                    yield empty[0];
-                };
-                printLine(sum);
-                for word in text { printLine(word); };
-                printLine((raw[0] !! quit 1).length);
-                printLine(missing);
-                printLine(stored !! 9);
-            """)
+            source.write_bytes(self.fixture("01-compile-list.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "93\n한\né\n2\n42\n9\n".encode())
-            for invalid in (b"let x = compile [];", b'let x: List<Integer32> = compile ["text"];'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
@@ -1209,31 +704,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "integer-list-update.schepf"
             program = directory / "integer-list-update"
-            source.write_text("""
-                let index = function(): Integer32 { printLine(1); return -4; };
-                let value = function(): Integer32 { printLine(2); return 77; };
-                hold items: *List<Integer32> = [10, 20, 30];
-                let copy = items;
-                let reversed = items[::-1];
-                let stored = (items[index()] = value()) !! quit 1;
-                printLine(stored);
-                printLine(items[2] !! quit 2);
-                printLine(copy[2] !! quit 3);
-                printLine(reversed[0] !! quit 4);
-                hold empty: *List<Integer32> = [];
-                let fallback = (empty[1] = 11) handle (_: EmptyListError) { yield -1; };
-                printLine(fallback);
-                printLine(empty.length);
-                for number in items {
-                    if number === 10 { (items[1] = 55) !! quit 5; };
-                    printLine(number);
-                };
-                printLine(items[1] !! quit 6);
-            """)
+            source.write_bytes(self.fixture("01-integer-list-update.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"1\n2\n77\n77\n30\n30\n-1\n0\n10\n20\n77\n55\n")
-            for invalid in (b"let list = [1]; list[0] = 2;",
-                            b'hold list = [1]; list[0] = "wrong";'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(),
+                            self.fixture("03-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
@@ -1245,21 +720,10 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "integer-list.schepf"
             program = directory / "integer-list"
-            source.write_text("""
-                let pick = function(items: List<Integer32>, index: Integer32): Integer32 ! EmptyListError {
-                    return items[index];
-                };
-                let values: List<Integer32> = [10, -20, 30,];
-                for value: Integer32 in values[::-1] { printLine(value); };
-                printLine(pick(values, -4) !! quit 1);
-                printLine(pick([], 0) !! 42);
-                if values.length > 0 { printLine(values[4]); };
-                let promoted = function(): Integer32 ! EmptyListError { return -7; };
-                printLine(promoted() !! quit 2);
-            """)
+            source.write_bytes(self.fixture("01-integer-list.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"30\n-20\n10\n30\n42\n-20\n-7\n")
-            result = subprocess.run([compiler], input=b'let values: List<Integer32> = ["text"];',
+            result = subprocess.run([compiler], input=self.fixture("02-stdin.schepf").read_bytes(),
                                     capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"expected Integer32, got String", result.stderr)
@@ -1271,29 +735,12 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "list-literals.schepf"
             program = directory / "list-literals"
-            source.write_text("""
-                let size = function(values: List<String>): Integer32 {
-                    return values.length;
-                };
-                let tag = function(value: String): String {
-                    printLine(value);
-                    return value;
-                };
-                let letters = [tag("가"), tag("나"),];
-                for text in letters[::-1] { printLine(text); };
-                let raw: List<Bytes> = [b"a", b"bc"];
-                printLine((raw[3] !! quit 1).length);
-                printLine(size([]));
-                let empty: List<String> = [];
-                printLine(empty[0] !! "empty");
-                let fallback: List<String> ! InvalidUTF8Error = ["safe"];
-                for item in fallback !! quit 2 { printLine(item); };
-            """)
+            source.write_bytes(self.fixture("01-list-literals.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "가\n나\n나\n가\n2\n0\nempty\nsafe\n".encode())
             for invalid, diagnostic in (
-                (b"let x = [];", b"type mismatch"),
-                (b'let x: List<Bytes> = ["text"];', b"expected Bytes, got String"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"expected Bytes, got String"),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -1306,39 +753,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "list-contracts.schepf"
             program = directory / "list-contracts"
-            source.write_text("""
-                let reverse = function(items: List<Bytes>): List<Bytes> {
-                    return items[::-1];
-                };
-                let acquire = function(): List<String> ! InvalidUTF8Error {
-                    return process::args();
-                };
-                let forward = function(items: List<String> ! InvalidUTF8Error): List<String> ! InvalidUTF8Error {
-                    return items;
-                };
-                let raw: List<Bytes> = reverse(process::argsBytes());
-                for arg in raw { printLine(arg.length); };
-                let outcome: List<String> ! InvalidUTF8Error = forward(acquire());
-                hold args: *List<String> = outcome handle (e: InvalidUTF8Error) {
-                    printLine(e.argumentIndex ?? -1);
-                    quit 7;
-                };
-                args = args[::-1];
-                for arg in args { printLine(arg); };
-                let clean = forward(args) !! quit 9;
-                printLine(clean.length);
-            """)
+            source.write_bytes(self.fixture("01-list-contracts.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"0\n")
             self.assertEqual(self.run_checked(program, "a", "한"), "3\n1\n한\na\n2\n".encode())
             result = subprocess.run([bytes(program), b"a", bytes([255])], capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout, result.stderr), (7, b"1\n1\n1\n", b""))
 
-            source.write_text("""
-                let unused = function(items: List<String>): List<String> { return items[::-1]; };
-            """)
+            source.write_bytes(self.fixture("02-list-contracts.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
-            mismatch = b'let args: List<String> = process::argsBytes();'
+            mismatch = self.fixture("03-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=mismatch, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"expected List<String>, got List<Bytes>", result.stderr)
@@ -1350,19 +774,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "argument-slices.schepf"
             program = directory / "argument-slices"
-            source.write_text("""
-                let args = process::args() !! quit 8;
-                let backward = args[::-1];
-                printLine(backward.length);
-                for argument in backward { printLine(argument); };
-                for argument in args[3:2:2] { printLine(argument); };
-                for argument in args[1:3:-1] { printLine(argument); };
-                printLine(backward[-2:99][0] !! "empty");
-                printLine(args[::0].length);
-                let raw = process::argv()[1:][::-2];
-                for argument in raw { printLine(argument.length); };
-                printLine((raw[-1] handle (_: EmptyListError) { yield b""; }).length);
-            """)
+            source.write_bytes(self.fixture("01-argument-slices.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, "a", "bb", "한", ""),
                              "4\n\n한\nbb\na\n\nbb\na\n\nbb\n0\n0\n2\n2\n".encode())
@@ -1375,28 +787,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "argument-bounds.schepf"
             program = directory / "argument-bounds"
-            source.write_text("""
-                let minimum = compile 1 + 1;
-                let args = process::args() !! quit 8;
-                if args.length === 0x2 {
-                    printLine(args[0]);
-                };
-                if 0b10 <= args.length {
-                    printLine(args[-1]);
-                };
-                assert args.length !< minimum handle quit 0;
-                printLine(args[0]);
-            """)
+            source.write_bytes(self.fixture("01-argument-bounds.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"")
             self.assertEqual(self.run_checked(program, "one", "two"), b"one\ntwo\none\n")
             self.assertEqual(self.run_checked(program, "one", "two", "three"), b"three\none\n")
 
             for invalid in (
-                b"let args = process::argsBytes(); if args.length > -1 { let x: Bytes = args[0]; };",
-                b"let args = process::argsBytes(); if args.length !== 0x2 { let x: Bytes = args[0]; };",
-                b"let args = process::argsBytes(); hold n = compile 1; n = 0; "
-                b"if args.length >= n { let x: Bytes = args[0]; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -1409,27 +809,15 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nonempty-args.schepf"
             program = directory / "nonempty-args"
-            source.write_text("""
-                let args = process::args() !! quit 8;
-                let raw = process::argsBytes();
-                if args.length > 0 && args[0].length > 0 {
-                    printLine(args[-1]);
-                };
-                while 1 <= raw.length {
-                    printLine(raw[0].length);
-                    break;
-                };
-                if 0 === args.length { quit 0; };
-                printLine(args[0]);
-            """)
+            source.write_bytes(self.fixture("01-nonempty-args.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"")
             self.assertEqual(self.run_checked(program, "abc", "def"), b"def\n3\nabc\n")
 
             for invalid in (
-                b"let args = process::argsBytes(); if args.length === 0 { let x: Bytes = args[0]; };",
-                b"hold args = process::argsBytes(); if args.length > 0 { let x: Bytes = args[0]; };",
-                b"let args = process::argsBytes(); if args.length > 0 {}; let x: Bytes = args[0];",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -1442,30 +830,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "index-contract.schepf"
             program = directory / "index-contract"
-            source.write_text("""
-                let readRaw = function(index: Integer32): Bytes ! EmptyListError {
-                    return process::argsBytes()[index];
-                };
-                let forward = function(arg: Bytes ! EmptyListError): Bytes ! EmptyListError {
-                    return arg;
-                };
-                let readText = function(): String ! EmptyListError {
-                    let args = process::args() !! quit 9;
-                    return args[0];
-                };
-                let raw: Bytes ! EmptyListError = forward(readRaw(-1));
-                let clean = raw handle (_: EmptyListError) { yield b"fallback"; };
-                printLine(clean.length);
-                hold text: *String ! EmptyListError = readText();
-                printLine(text !! "fallback");
-                text = "ready";
-                printLine(text !! "wrong");
-                printLine((forward(b"ok") !! quit 8).length);
-            """)
+            source.write_bytes(self.fixture("01-index-contract.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"8\nfallback\nready\n2\n")
             self.assertEqual(self.run_checked(program, "hello"), b"5\nhello\nready\n2\n")
-            invalid = b'let f = function(): String ! EmptyListError { return "a"[0]; };'
+            invalid = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"expected String ! EmptyListError, got String ! IndexError", result.stderr)
@@ -1477,19 +846,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "process-index.schepf"
             program = directory / "process-index"
-            source.write_text("""
-                let argv = process::argv();
-                let invocation = argv[argv.length] !! quit 9;
-                for value in invocation { printLine(value); };
-                let args = process::args() !! quit 8;
-                let item = args[-5] handle (error: EmptyListError) {
-                    assert error is EmptyListError handle quit 7;
-                    yield "empty";
-                };
-                let raw = process::argsBytes()[4] handle (_: EmptyListError) { yield b""; };
-                printLine(raw.length);
-                printLine(item);
-            """)
+            source.write_bytes(self.fixture("01-process-index.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             for arguments, expected in (
                 ([b"a"], b"97\n0\nempty\n"),
@@ -1497,7 +854,7 @@ class BootstrapTests(unittest.TestCase):
             ):
                 result = subprocess.run(arguments, executable=program, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b""))
-            result = subprocess.run([compiler], input=b'let value: Bytes = process::argsBytes()[0];',
+            result = subprocess.run([compiler], input=self.fixture("02-stdin.schepf").read_bytes(),
                                     capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"got Bytes ! EmptyListError", result.stderr)
@@ -1510,15 +867,7 @@ class BootstrapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             source = directory / "with space.schepf"
-            source.write_text("""
-                for raw in process::argv() {
-                    for value in raw { printLine(value); };
-                    printLine(-1);
-                };
-                let args = process::args() !! quit 9;
-                printLine(args.length);
-                quit 5;
-            """)
+            source.write_bytes(self.fixture("01-with space.schepf").read_bytes())
             source_spelling = "./with space.schepf"
             args = ["--help", "--", "-x", "", "한"]
             result = subprocess.run([runner, source_spelling, *args], cwd=directory,
@@ -1536,22 +885,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "process-strings.schepf"
             program = directory / "process-strings"
-            source.write_text("""
-                let result = process::args();
-                let args = result handle (error: InvalidUTF8Error) {
-                    printLine(error.argumentIndex ?? -1);
-                    printLine(error.byteOffset);
-                    for raw in process::argsBytes() { printLine(raw.length); };
-                    quit 7;
-                };
-                printLine(args.length);
-                for argument: String in args {
-                    printLine(argument.length);
-                    printLine(argument);
-                };
-                let again = process::args() !! quit 8;
-                printLine(again.length);
-            """)
+            source.write_bytes(self.fixture("01-process-strings.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"0\n0\n")
             self.assertEqual(self.run_checked(program, "--", "한", ""),
@@ -1561,18 +895,11 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout, result.stderr),
                              (7, b"1\n1\n2\n2\n1\n", b""))
 
-            source.write_text("""
-                let line = inputLine() handle (error: InvalidUTF8Error) {
-                    printLine(error.argumentIndex ?? -1);
-                    printLine(error.byteOffset);
-                    quit 0;
-                };
-                printLine(line !! quit 9);
-            """)
+            source.write_bytes(self.fixture("02-process-strings.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"a" + bytes([255]) + b"\n"), b"-1\n1\n")
-            for invalid in (b"let args = compile process::args();",
-                            b"for arg in process::args() {};"):
+            for invalid in (self.fixture("03-stdin.schepf").read_bytes(),
+                            self.fixture("04-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
@@ -1584,18 +911,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "process-arguments.schepf"
             program = directory / "process-arguments"
-            source.write_text("""
-                let all = process::argv();
-                let args = process::argsBytes();
-                printLine(all.length);
-                printLine(args.length);
-                for arg: Bytes in all {
-                    for byte in arg { printLine(byte); };
-                    printLine(-1);
-                };
-                for arg in args { printLine(arg.length); };
-                for arg in process::argsBytes() { printLine(arg.length); };
-            """)
+            source.write_bytes(self.fixture("01-process-arguments.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             for arguments, expected in (
                 ([b"app"], b"1\n0\n97\n112\n112\n-1\n"),
@@ -1605,8 +921,8 @@ class BootstrapTests(unittest.TestCase):
             ):
                 result = subprocess.run(arguments, executable=program, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b""))
-            for invalid in (b"let args = compile process::argv();",
-                            b"let args = process::argsBytes(1);"):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(),
+                            self.fixture("03-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
@@ -1618,26 +934,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "bytes-for.schepf"
             program = directory / "bytes-for"
-            source.write_text(r"""
-                let data = b"A\nZ";
-                let first = for item: Byte in data { break item; };
-                printLine(first);
-                for item in data { printLine(item); };
-                hold count = 0;
-                for data do count = count + 1;
-                for b"" do quit 9;
-                printLine(count);
-                let computed = compile scope {
-                    hold last: *Byte = 0;
-                    for item: Byte in b"XY" { last = item; };
-                    yield last;
-                };
-                printLine(computed);
-            """)
+            source.write_bytes(self.fixture("01-bytes-for.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"65\n65\n10\n90\n3\n89\n")
             invalid = subprocess.run(
-                [compiler], input=b'for item: Integer32 in b"" {};',
+                [compiler], input=self.fixture("02-stdin.schepf").read_bytes(),
                 capture_output=True, timeout=30,
             )
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
@@ -1650,24 +951,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "string-for.schepf"
             program = directory / "string-for"
-            source.write_text("""
-                let word = "é👩‍💻";
-                let first = for scalar: String in word { break scalar; };
-                printLine(first ?? "");
-                for scalar in word {
-                    assert scalar.length === 1 handle quit 1;
-                    print(scalar) handle quit 2;
-                    print("|") handle quit 2;
-                };
-                printLine();
-                hold count = 0;
-                for "" do quit 3;
-                for word do count = count + 1;
-                printLine(count);
-                let text = inputLine() handle quit 4;
-                for scalar in text { print(scalar) handle quit 5; };
-                printLine(first ?? "");
-            """)
+            source.write_bytes(self.fixture("01-string-for.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             result = self.run_checked(program, input="é가\n".encode())
             self.assertEqual(result, "é\né|👩|‍|💻|\n4\né가\né\n".encode())
@@ -1679,25 +963,12 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "string-slice.schepf"
             program = directory / "string-slice"
-            source.write_text("""
-                let text = "가👩‍💻é";
-                let start = 5;
-                printLine(text[:]) handle quit 1;
-                printLine(text[::-1]) handle quit 1;
-                printLine(text[start::2]) handle quit 1;
-                printLine(text[5:2:2]) handle quit 1;
-                printLine(text[1:4:-2]) handle quit 1;
-                printLine(text[-2:99]) handle quit 1;
-                printLine(text[:-2:-1]) handle quit 1;
-                printLine(text[2:2]) handle quit 1;
-                printLine(text[::0]) handle quit 1;
-                printLine(""[::-1]) handle quit 1;
-            """)
+            source.write_bytes(self.fixture("01-string-slice.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program),
                              "가👩‍💻é\ńe💻‍👩가\ń\ń👩\n가e\né\ńe\n\n\n\n".encode())
-            for invalid in (b'let x = "a"[true:];',
-                            b'hold x = "a"; x[:] = "b";'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(),
+                            self.fixture("03-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
 
@@ -1708,33 +979,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "string-index.schepf"
             program = directory / "string-index"
-            source.write_text("""
-                let pick = function(text: String, index: Integer32): String ! IndexError {
-                    return text[index];
-                };
-                let text = "가👩‍💻é";
-                let joined: String ! IndexError = pick(text, 2);
-                assert joined !is IndexError handle quit 2;
-                assert joined is (String ! IndexError) handle quit 2;
-                printLine(joined !! quit 3) handle quit 4;
-                printLine(pick(text, 5) !! quit 3) handle quit 4;
-                let missing = pick(text, text.length) handle (error: IndexError) {
-                    assert error is IndexError handle quit 5;
-                    yield "end";
-                };
-                printLine(missing) handle quit 4;
-                printLine(text[-1] !! "wrong") handle quit 4;
-                printLine(text[-7] !! "negative") handle quit 4;
-                printLine(""[0] !! "empty") handle quit 4;
-                let line = inputLine() !! quit 6;
-                printLine(line[1] !! "short") handle quit 4;
-            """)
+            source.write_bytes(self.fixture("01-string-index.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input="x한\n".encode()),
                              "‍\ń\nend\ń\nnegative\nempty\n한\n".encode())
             for invalid in (
-                b'let s: String = "x"[0];',
-                b'let s: String ! ReadError = "x"[0];',
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -1747,25 +998,12 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "string-update.schepf"
             program = directory / "string-update"
-            source.write_text("""
-                hold text: *String = "가👩끝";
-                let old = text;
-                let written = (text[1] = "새🙂") !! quit 2;
-                printLine(written) handle quit 1;
-                printLine(text) handle quit 1;
-                let removed = (text[-1] = "") !! quit 2;
-                assert removed.length === 0 handle quit 3;
-                printLine(text) handle quit 1;
-                let recovered = (text[-4] = "bad") handle (_: IndexError) "preserved";
-                printLine(recovered) handle quit 1;
-                printLine(text) handle quit 1;
-                printLine(old) handle quit 1;
-            """)
+            source.write_bytes(self.fixture("01-string-update.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program),
                              "새🙂\n가새🙂끝\n가새🙂\npreserved\n가새🙂\n가👩끝\n".encode())
             invalid = subprocess.run(
-                [compiler], input=b'let text = "x"; text[0] = "y";',
+                [compiler], input=self.fixture("02-stdin.schepf").read_bytes(),
                 capture_output=True, timeout=30,
             )
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
@@ -1777,34 +1015,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-string-loop.schepf"
             program = directory / "compile-string-loop"
-            source.write_text(r"""
-                let result = compile scope {
-                    for scalar: String in "é👩‍💻" {
-                        if scalar === "💻" && scalar.length === 1 {
-                            for one in scalar { yield one; };
-                        };
-                    };
-                    yield "";
-                };
-                let escaped = compile scope named escapedResult {
-                    for scalar in "x\n" {
-                        match scalar {
-                            "\n" { yield scalar to escapedResult; },
-                            otherwise,
-                        };
-                    };
-                    yield "";
-                };
-                let count = compile scope {
-                    hold count = 0;
-                    for "" do count = count + 100;
-                    for "é👩‍💻" do count = count + 1;
-                    yield count;
-                };
-                printLine(result);
-                print(escaped);
-                printLine(count);
-            """)
+            source.write_bytes(self.fixture("01-compile-string-loop.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "💻\n\n5\n".encode())
 
@@ -1815,21 +1026,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-index.schepf"
             program = directory / "compile-index"
-            source.write_text(r"""
-                let scalar = compile ("가👩‍💻"[-3] !! "wrong");
-                let recovered = compile scope {
-                    let access: String ! IndexError = "é"[-3];
-                    yield access handle (error: IndexError) {
-                        yield if error is IndexError then "out" else "wrong";
-                    };
-                };
-                let lateFailure = compile ""[0];
-                let lateSuccess = compile "é"[1];
-                printLine(scalar);
-                printLine(recovered);
-                printLine(lateFailure !! "empty");
-                printLine(lateSuccess !! "wrong");
-            """)
+            source.write_bytes(self.fixture("01-compile-index.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "👩\nout\nempty\ń\n".encode())
 
@@ -1839,7 +1036,7 @@ class BootstrapTests(unittest.TestCase):
             compiler = directory / "schc"
             self.link_bootstrap(compiler)
             source = directory / "hello world.schepf"
-            source.write_text("printLine(42);\n")
+            source.write_bytes(self.fixture("01-hello world.schepf").read_bytes())
 
             def compile_file(*args):
                 return subprocess.run(
@@ -1870,7 +1067,7 @@ class BootstrapTests(unittest.TestCase):
             )
 
             broken = directory / "broken.schepf"
-            broken.write_text("printLine(42)\n")
+            broken.write_bytes(self.fixture("02-broken.schepf").read_bytes())
             result = compile_file(broken.name)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(self.run_checked(executable), b"42\n")
@@ -1884,55 +1081,7 @@ class BootstrapTests(unittest.TestCase):
             directory = Path(temp)
             compiler = directory / "schc"
             self.link_bootstrap(compiler)
-            source = b"""
-                hold remaining = 3;
-                while remaining > 0 do remaining = remaining - 1;
-                printLine(remaining);
-                let Counter = record { value: Integer32; };
-                let step = function(counter: &*Counter): Boolean {
-                    (*counter).value = (*counter).value + 1;
-                    return (*counter).value < 3;
-                };
-                hold counter: *Counter = Counter { value: 0 };
-                if step(&counter) then;
-                if step(&counter);
-                while step(&counter) do;
-                while false;
-                printLine(counter.value);
-
-                printLine(if false then 0 else 17);
-                printLine(if true then (if false then 18) else 19);
-                printLine(if true then (if false then 20 else 21));
-                printLine(if false then if true then 22);
-
-                let Present = record { value: Integer32; };
-                let Absent = record { reserved: Integer32; };
-                let Choice = Present | Absent;
-                let make = function(flag: Boolean): Choice {
-                    if flag { return Present { value: 23 }; };
-                    return Absent { reserved: 0 };
-                };
-                printLine(match getType(let choice = make(true)) {
-                    Present then choice.value,
-                    otherwise 24,
-                });
-                printLine(match getType(let choice = make(false)) {
-                    Present then { yield choice.value; },
-                    otherwise 25,
-                });
-                printLine(match getType(let choice = make(true)) {
-                    Present then,
-                    otherwise 26,
-                });
-                printLine(match getType(let choice = make(false)) {
-                    Present { yield choice.value; },
-                    otherwise,
-                });
-                printLine(compile match getType(let choice = make(false)) {
-                    Present then choice.value,
-                    otherwise 27,
-                });
-            """
+            source = self.fixture("01-stdin.schepf").read_bytes()
             ir = directory / "flow.ll"
             ir.write_bytes(self.run_checked(compiler, input=source))
             program = directory / "flow"
@@ -1946,8 +1095,8 @@ class BootstrapTests(unittest.TestCase):
                 let choice: Choice = Present { value: 1 };
             """
             for invalid in (
-                b"if true then if false then 1 else 2;",
-                b"if true then if false then 1\nelse 2;",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
                 union + b"match getType(choice) { Present, otherwise, };",
                 union + b"match getType(choice) { Present then 1, otherwise then 2, };",
                 union + b"match getType(choice) { otherwise 2, Present then 1, };",
@@ -1964,7 +1113,7 @@ class BootstrapTests(unittest.TestCase):
             compiler = directory / "schc"
             self.link_bootstrap(compiler)
             program = directory / "copy"
-            self.run_checked(compiler, "-o", program, ROOT / "examples/core1/copy-handle.schepf")
+            self.run_checked(compiler, "-o", program, self.fixture("01-copy-handle.schepf"))
             file_bytes = b"\x00\xffAB"
             pipe_bytes = b"\xff\x00CD"
             (directory / "input.bin").write_bytes(file_bytes)
@@ -1989,16 +1138,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((directory / "input.bin").read_bytes(), file_bytes)
 
             source = directory / "recover.schepf"
-            source.write_text("""
-                let value = io::stdin().readByte() handle (_: ReadError) {
-                    let fallback: Byte = 65;
-                    yield fallback;
-                };
-                if value == null { quit; };
-                if null !== value {
-                    io::stdout().writeByte(value) handle quit 8;
-                };
-            """)
+            source.write_bytes(self.fixture("02-recover.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             eof = subprocess.run([program], input=b"", capture_output=True, timeout=30)
             self.assertEqual((eof.returncode, eof.stdout, eof.stderr), (0, b"", b""))
@@ -2008,29 +1148,7 @@ class BootstrapTests(unittest.TestCase):
                 )
                 self.assertEqual((recovered.returncode, recovered.stdout, recovered.stderr), (0, b"A", b""))
 
-            source.write_text("""
-                let write = function(output: &Writable): Null ! WriteError {
-                    let byte: Byte = 65;
-                    return output.writeByte(byte);
-                };
-                let forward = function(result: Null ! ReadError, WriteError): Null ! ReadError, WriteError {
-                    return result;
-                };
-                let copyOne = function(input: &Readable, output: &Writable):
-                        Null ! WriteError, ReadError {
-                    input.readByte() handle (error: ReadError) { return error; };
-                    return forward(write(output));
-                };
-                hold raw: *Null ! ReadError, WriteError = null;
-                raw = null;
-                raw = copyOne(io::stdin(), io::stdout());
-                let result = forward(raw) handle (_: ReadError) {
-                    yield null;
-                };
-                result handle (_: WriteError) quit 8;
-                raw = null;
-                raw handle quit 9;
-            """)
+            source.write_bytes(self.fixture("03-recover.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             with (directory / "bad-input").open("wb") as bad_input:
                 recovered = subprocess.run(
@@ -2044,12 +1162,7 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual((failed.returncode, failed.stderr), (8, b""))
 
             undeclared = subprocess.run(
-                [compiler], input=b"""
-                    let copy = function(): Null ! ReadError {
-                        let value: Byte = 65;
-                        return io::stdout().writeByte(value);
-                    };
-                """, capture_output=True, timeout=30,
+                [compiler], input=self.fixture("04-stdin.schepf").read_bytes(), capture_output=True, timeout=30,
             )
             self.assertEqual((undeclared.returncode, undeclared.stdout), (1, b""))
             self.assertIn(b"error:", undeclared.stderr)
@@ -2061,29 +1174,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "coalesce.schepf"
             program = directory / "coalesce"
-            source.write_text("""
-                let mark = function(value: Integer32): Integer32 {
-                    printLine(value);
-                    return value;
-                };
-                printLine((if true then mark(11)) ?? mark(90));
-                printLine((if false then mark(91)) ?? mark(12));
-                printLine(null ?? null ?? 13);
-                printLine(false ?? false || true);
-                printLine(compile (null ?? 14));
-                printLine(compile (15 ?? (1 / 0)));
-                hold value = 0;
-                value = (if false then 1) ?? 16;
-                printLine(value);
-            """)
+            source.write_bytes(self.fixture("01-coalesce.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"11\n11\n12\n12\n13\nfalse\n14\n15\n16\n")
 
-            source.write_text("""
-                let input = io::stdin().readByte() handle (_: ReadError) quit 9;
-                let value: Byte = input ?? 65;
-                io::stdout().writeByte(value) handle quit 8;
-            """)
+            source.write_bytes(self.fixture("02-coalesce.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b""), b"A")
             self.assertEqual(self.run_checked(program, input=b"\x00"), b"\x00")
@@ -2123,12 +1218,7 @@ class BootstrapTests(unittest.TestCase):
                         )
                         self.assertEqual((recovered.returncode, recovered.stdout, recovered.stderr), (0, b"A", b"R"))
 
-            source.write_text("""
-                let byte = readByte() handle;
-                printLine(byte);
-                printLine(1 !! (1 / 0));
-                printLine(compile (2 !! (1 / 0)));
-            """)
+            source.write_bytes(self.fixture("03-recover.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b""), b"null\n1\n2\n")
             with (directory / "bad-input").open("wb") as bad_input:
@@ -2137,18 +1227,14 @@ class BootstrapTests(unittest.TestCase):
                 )
                 self.assertEqual((recovered.returncode, recovered.stdout, recovered.stderr), (0, b"null\n1\n2\n", b""))
 
-            source.write_text("""
-                let byte: Byte = 65;
-                io::stdout().writeByte(byte) !! null;
-                writeErrorByte(82);
-            """)
+            source.write_bytes(self.fixture("04-recover.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             with source.open("rb") as bad_output:
                 recovered = subprocess.run([program], stdout=bad_output, stderr=subprocess.PIPE, timeout=30)
                 self.assertEqual((recovered.returncode, recovered.stderr), (0, b"R"))
 
             invalid = subprocess.run(
-                [compiler], input=b"let byte = readByte() !! (_: ReadError) 65;",
+                [compiler], input=self.fixture("05-stdin.schepf").read_bytes(),
                 capture_output=True, timeout=30,
             )
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
@@ -2160,20 +1246,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "lines.schepf"
             program = directory / "lines"
-            source.write_text(r"""
-                printLine() handle quit 7;
-                printLine("한글\0😎") handle quit 7;
-                printLine(-2147483648) handle quit 7;
-                printLine(if false then true) handle quit 7;
-                printLine(false, stream: io::stderr()) handle quit 8;
-                printLine(stream: io::stderr(), content: "named",) handle quit 8;
-                printLine(stream: io::stderr(), "positional") handle quit 8;
-                printLine(stream: io::stderr()) handle quit 8;
-                scope {
-                    let file = File::openWrite("lines.txt") handle quit 1;
-                    printLine("file", file) handle quit 1;
-                } handle quit 1;
-            """)
+            source.write_bytes(self.fixture("01-lines.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             result = subprocess.run([program], cwd=directory, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0)
@@ -2186,10 +1259,10 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stderr), (7, b""))
 
             for invalid in (
-                b'printLine(content: "x", content: "y");',
-                b'printLine(stream: io::stdin());',
-                b'printLine("x", unknown: io::stdout());',
-                b'let result = compile printLine("x");',
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2203,25 +1276,14 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "print.schepf"
             program = directory / "print"
-            source.write_text(r"""
-                print("한") handle quit 7;
-                print("글\0") handle quit 7;
-                print(42) handle quit 7;
-                printLine() handle quit 7;
-                print(stream: io::stderr(), content: false) handle quit 8;
-                print("끝", io::stderr()) handle quit 8;
-                scope {
-                    let output = File::openWrite("text.bin") handle quit 1;
-                    print(content: "file", stream: output) handle quit 1;
-                } handle quit 1;
-            """)
+            source.write_bytes(self.fixture("01-print.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             result = subprocess.run([program], cwd=directory, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout, result.stderr),
                              (0, "한글\x0042\n".encode(), "false끝".encode()))
             self.assertEqual((directory / "text.bin").read_bytes(), b"file")
 
-            source.write_text('print("") handle quit 7; print("x") handle quit 8;\n')
+            source.write_bytes(self.fixture("02-print.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             with source.open("rb") as bad_output:
                 failed = subprocess.run(
@@ -2229,7 +1291,7 @@ class BootstrapTests(unittest.TestCase):
                 )
                 self.assertEqual((failed.returncode, failed.stderr), (8, b""))
 
-            for invalid in (b"print();", b"print(stream: io::stderr());"):
+            for invalid in (self.fixture("03-stdin.schepf").read_bytes(), self.fixture("04-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     rejected = subprocess.run(
                         [compiler], input=invalid, capture_output=True, timeout=30,
@@ -2244,17 +1306,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "line.schepf"
             program = directory / "line"
-            source.write_text("""
-                let first = inputLine()
-                    handle (_: InvalidUTF8Error) "[invalid]"
-                    handle (_: ReadError) quit 7;
-                print(first) handle quit 8;
-                let byte = io::stdin().readByte() handle quit 7;
-                printLine(byte) handle quit 8;
-                print(inputLine(stream: io::stdin()) !! "[fault]") handle quit 8;
-                print(inputLine() handle quit 7) handle quit 8;
-                print(inputLine() handle quit 7) handle quit 8;
-            """)
+            source.write_bytes(self.fixture("01-line.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             data = "한\0글\r\n".encode() + b"X\xff\nlast"
             self.assertEqual(self.run_checked(program, input=data),
@@ -2266,7 +1318,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((failed.returncode, failed.stdout, failed.stderr), (7, b"", b""))
 
             rejected = subprocess.run(
-                [compiler], input=b"inputLine(io::stdout());", capture_output=True, timeout=30,
+                [compiler], input=self.fixture("02-stdin.schepf").read_bytes(), capture_output=True, timeout=30,
             )
             self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
             self.assertIn(b"error:", rejected.stderr)
@@ -2278,19 +1330,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "line-contract.schepf"
             program = directory / "line-contract"
-            source.write_text("""
-                let read = function(): String ! InvalidUTF8Error, ReadError {
-                    return inputLine();
-                };
-                let recover = function(value: String ! ReadError, other: String): String {
-                    return value !! other;
-                };
-                let line: String ! ReadError = read() handle (_: InvalidUTF8Error) "invalid";
-                hold suffix: *String ! ReadError, InvalidUTF8Error;
-                suffix = "!";
-                print(recover(line, "unreadable")) handle quit 9;
-                print(suffix !! "?") handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-line-contract.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"hello\n"), b"hello\n!")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"invalid!")
@@ -2299,9 +1339,9 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"unreadable!", b""))
 
             for invalid in (
-                b"let read = function(): String ! ReadError { return inputLine(); };",
-                b"let line: String ! InvalidUTF8Error = inputLine();",
-                b"let line: String ! ReadError, ReadError = inputLine();",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2315,18 +1355,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "line-fallthrough.schepf"
             program = directory / "line-fallthrough"
-            source.write_text("""
-                let first = inputLine() handle;
-                print(first ?? "first-fault;") handle quit 9;
-                let second = inputLine() handle {
-                    print("handled;") handle quit 9;
-                };
-                print(second ?? "second-fault;") handle quit 9;
-                let third = inputLine()
-                    handle (_: ReadError) quit 7
-                    handle (_: InvalidUTF8Error) null;
-                print(third ?? "third-fault;") handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-line-fallthrough.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b""), b"")
             self.assertEqual(self.run_checked(program, input=b"one\ntwo\nthree"),
@@ -2341,14 +1370,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "partial-line-handler.schepf"
             program = directory / "partial-line-handler"
-            source.write_text("""
-                let first = inputLine() handle (_: InvalidUTF8Error);
-                let resolvedFirst = first handle (_: ReadError) "first-read;";
-                print(resolvedFirst ?? "first-null;") handle quit 9;
-                let second = inputLine() handle (_: ReadError) { yield null; };
-                let resolvedSecond = second handle (_: InvalidUTF8Error) "second-utf8;";
-                print(resolvedSecond ?? "second-null;") handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-partial-line-handler.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"one\ntwo"), b"one\ntwo")
             self.assertEqual(self.run_checked(program, input=b""), b"")
@@ -2366,20 +1388,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-line-contract.schepf"
             program = directory / "nullable-line-contract"
-            source.write_text("""
-                let read = function(): (String | Null) ! ReadError {
-                    return inputLine() handle (_: InvalidUTF8Error);
-                };
-                let recover = function(line: String | Null ! InvalidUTF8Error, ReadError,
-                        fallback: String): String {
-                    let filtered = line handle (_: InvalidUTF8Error) "utf8;";
-                    return (filtered handle (_: ReadError) "read;") ?? fallback;
-                };
-                let line: (String | Null) ! ReadError = read();
-                print(recover(line, "null;")) handle quit 9;
-                print(recover(null, "constant;")) handle quit 9;
-                print(recover(inputLine() handle, "handled;")) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-nullable-line-contract.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"line\n"), b"line\nconstant;")
             self.assertEqual(self.run_checked(program, input=b"\xff\n\xff\n"),
@@ -2390,9 +1399,8 @@ class BootstrapTests(unittest.TestCase):
                              (0, b"read;constant;handled;", b""))
 
             for invalid in (
-                b"let read = function(): String ! ReadError "
-                b"{ return inputLine() handle (_: InvalidUTF8Error); };",
-                b"let line: (String | Null) ! ReadError = inputLine();",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2406,30 +1414,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-string.schepf"
             program = directory / "nullable-string"
-            source.write_text("""
-                let read = function(): (String | Null) {
-                    return inputLine() handle;
-                };
-                let preserve = function(value: String | Null): String | Null {
-                    if value == null { return null; };
-                    return value;
-                };
-                let line: String | Null = read();
-                hold updated: *String | Null = null;
-                updated = preserve(line);
-                print(updated ?? "fault;") handle quit 9;
-                print(preserve("text;") ?? "?") handle quit 9;
-                print(preserve(null) ?? "null;") handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-nullable-string.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"one\n"), b"one\ntext;null;")
             self.assertEqual(self.run_checked(program, input=b""), b"text;null;")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"fault;text;null;")
 
             for invalid in (
-                b"let line: String | Null = inputLine();",
-                b"let line: String | Null = 42;",
-                b"let read = function(): String { return inputLine() handle; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2443,57 +1437,20 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-scalar-contracts.schepf"
             program = directory / "nullable-scalar-contracts"
-            source.write_text("""
-                let number = function(value: Integer32 | Null): (Integer32 | Null) { return value; };
-                let flag = function(present: Boolean): Boolean | Null {
-                    if present { return false; };
-                    return null;
-                };
-                let flip = function(value: (Boolean | Null)): Boolean | Null {
-                    return match getType(value) { Boolean then !value, Null then null, };
-                };
-                let byte = function(present: Boolean, value: Byte | Null): Byte | Null {
-                    return if present then value else null;
-                };
-                let literalByte = function(): Byte | Null { return 255; };
-                hold n: *Integer32 | Null;
-                n = number(null);
-                printLine(n) handle quit 9;
-                n = number(0);
-                printLine(n) handle quit 9;
-                n = number(n);
-                printLine(n ?? 42) handle quit 9;
-                let yes: Boolean | Null = true;
-                hold b: *(Boolean | Null) = flag(true);
-                printLine(match getType(b) { Boolean then b, Null then true, }) handle quit 9;
-                b = flag(false);
-                printLine(b) handle quit 9;
-                b = yes;
-                printLine(b) handle quit 9;
-                printLine(flip(b)) handle quit 9;
-                printLine(flip(null)) handle quit 9;
-                let max: Byte | Null = byte(true, 255);
-                hold result: *Byte | Null = byte(false, 0);
-                printLine(result) handle quit 9;
-                result = max;
-                printLine(result) handle quit 9;
-                result = 0;
-                printLine(match result { 0 then 8, null then 9, otherwise 7, }) handle quit 9;
-                printLine(literalByte()) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-nullable-scalar-contracts.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"null\n0\n0\nfalse\nnull\ntrue\nfalse\nnull\nnull\n255\n8\n255\n")
 
             for invalid, diagnostic in (
-                (b"let x: Byte | Null = 256;", b"outside the Byte range"),
-                (b"hold x: *Integer32 | Null; printLine(x);", b"variable may be uninitialized"),
-                (b"let x: Integer32 | Null = true;", b"type mismatch"),
-                (b"let x: Integer32 = 7; let y: Byte | Null = x;", b"type mismatch"),
-                (b"hold x: *Boolean | Null = true; x = 0;", b"type mismatch"),
-                (b"let f = function(): Boolean | Null { return 1; };", b"type mismatch"),
-                (b"let f = function(x: Boolean | Null): Null { return null; }; f(0);", b"type mismatch"),
-                (b"let f = function(x: Integer32 | Null): Integer32 { return x; };", b"type mismatch"),
-                (b"let R = record { x: Byte | Null; };", b"type mismatch"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"variable may be uninitialized"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("09-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("10-stdin.schepf").read_bytes(), b"type mismatch"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2507,67 +1464,15 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-nullable.schepf"
             program = directory / "compile-nullable"
-            source.write_text("""
-                let number = compile function(x: Integer32 | Null): Integer32 | Null {
-                    hold copy: *Integer32 | Null;
-                    copy = x;
-                    return copy;
-                };
-                let text = function(x: String | Null): String | Null { return x; };
-                let numberOr = compile function(x: Integer32 | Null): Integer32 {
-                    return x ?? (1 / 0);
-                };
-                let describe = compile function(x: Boolean | Null): Integer32 {
-                    return match getType(x) {
-                        Boolean then if x then 1 else 2,
-                        Null then 3,
-                    };
-                };
-                let absent: Integer32 | Null = compile number(null);
-                let zero = compile number(0);
-                let first = compile numberOr(zero);
-                let second = compile (absent ?? 7);
-                let empty = compile text("");
-                let absentText = compile text(null);
-                let textChecks = compile (empty === "" && absentText !== empty && absentText == null);
-                let typeChecks = compile (getType(zero) == Integer32 && getType(absent) == Null);
-                let valueCase = compile scope {
-                    let flag: Boolean | Null = false;
-                    yield match flag { true then 1, false then 2, null then 3, };
-                };
-                let snapshotCase = compile scope {
-                    hold current: *Integer32 | Null = 4;
-                    let snapshot = current;
-                    current = null;
-                    yield match getType(let result = snapshot) {
-                        Null then 10,
-                        otherwise result ?? 11,
-                    };
-                };
-                printLine(first) handle quit 9;
-                printLine(second) handle quit 9;
-                printLine(zero) handle quit 9;
-                printLine(absent) handle quit 9;
-                printLine(empty) handle quit 9;
-                printLine(absentText) handle quit 9;
-                printLine(textChecks) handle quit 9;
-                printLine(typeChecks) handle quit 9;
-                printLine(compile describe(false)) handle quit 9;
-                printLine(compile describe(null)) handle quit 9;
-                printLine(valueCase) handle quit 9;
-                printLine(snapshotCase) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-compile-nullable.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"0\n7\n0\nnull\n\nnull\ntrue\ntrue\n2\n3\n2\n4\n")
 
             for invalid, diagnostic in (
-                (b"let x: Boolean | Null = compile 1;", b"type mismatch"),
-                (b"let f = compile function(x: Integer32 | Null): Integer32 { return x; }; "
-                 b"let y = compile f(0);", b"type mismatch"),
-                (b"let x: Boolean | Null = compile true; "
-                 b"let y = compile match getType(x) { Boolean then 1, };", b"missing match branch"),
-                (b"let x: Boolean | Null = compile null; "
-                 b"let y = compile match getType(x) { Boolean then 1, Boolean then 2, Null then 3, };", b"type mismatch"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"missing match branch"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"type mismatch"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2581,51 +1486,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-nullable-byte.schepf"
             program = directory / "compile-nullable-byte"
-            source.write_text("""
-                let copy = compile function(value: Byte | Null): Byte | Null {
-                    hold result: *Byte | Null = 255;
-                    result = value;
-                    return result;
-                };
-                let pick = compile function(present: Boolean): Byte | Null {
-                    return if present then 255 else null;
-                };
-                let unwrap = compile function(value: Byte | Null): Byte {
-                    return match getType(value) { Byte then value, Null then 42, };
-                };
-                let zero = compile copy(0);
-                let missing = compile copy(null);
-                let maximum = compile pick(true);
-                let fromScope: Byte | Null = compile scope { yield 1; };
-                let ordinary: Byte = compile match true { true then 5, false then 6, };
-                let fallback = compile (missing ?? 7);
-                let notMissing = compile (zero ?? (1 / 0));
-                let strict = compile (zero === notMissing && zero !=== 0 && missing == null);
-                printLine(zero) handle quit 9;
-                printLine(missing) handle quit 9;
-                printLine(maximum) handle quit 9;
-                printLine(fromScope) handle quit 9;
-                printLine(ordinary) handle quit 9;
-                printLine(compile (getType(fallback) == Byte)) handle quit 9;
-                printLine(fallback) handle quit 9;
-                printLine(strict) handle quit 9;
-                printLine(compile unwrap(pick(false))) handle quit 9;
-                printLine(compile unwrap(maximum)) handle quit 9;
-                printLine(compile match zero { 0 then 8, null then 9, otherwise 10, }) handle quit 9;
-                let runtime = function(value: Byte | Null): Byte | Null { return value; };
-                printLine(runtime(maximum)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-compile-nullable-byte.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"0\nnull\n255\n1\n5\ntrue\n7\ntrue\n42\n255\n8\n255\n")
 
             for invalid, diagnostic in (
-                (b"let x: Byte | Null = compile 256;", b"outside the Byte range"),
-                (b"let f = compile function(x: Byte | Null): Byte | Null { return x; }; "
-                 b"let x = compile f(-1);", b"outside the Byte range"),
-                (b"let x: Integer32 = compile 7; let y: Byte | Null = compile x;", b"type mismatch"),
-                (b"let x: Byte | Null = compile (7 + 1);", b"type mismatch"),
-                (b"let f = compile function(): Byte | Null { hold x: *Byte | Null = null; "
-                 b"x = 256; return x; }; let y = compile f();", b"outside the Byte range"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"outside the Byte range"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2639,22 +1509,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-string-match.schepf"
             program = directory / "nullable-string-match"
-            source.write_text("""
-                let render = function(text: String): String { return text; };
-                hold line: *String | Null = inputLine() handle;
-                let result = match getType(line) {
-                    String {
-                        yield render(line);
-                    },
-                    Null then "fault;",
-                };
-                print(result) handle quit 9;
-                let fallback = match getType(let next = inputLine() handle) {
-                    String then render(next),
-                    otherwise "fallback;",
-                };
-                print(fallback) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-nullable-string-match.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"one\ntwo"), b"one\ntwo")
             self.assertEqual(self.run_checked(program, input=b""), b"")
@@ -2681,62 +1536,19 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "scalar-type-match.schepf"
             program = directory / "scalar-type-match"
-            source.write_text("""
-                let classify = function(present: Boolean, flag: Boolean): Integer32 {
-                    let value = if present then flag else null;
-                    return match getType(value) {
-                        Boolean then if value then 1 else 2,
-                        Null then 3,
-                    };
-                };
-                hold calls = 0;
-                let result = match getType(let snapshot = scope {
-                    calls = calls + 1;
-                    yield calls * 4;
-                }) {
-                    Integer32 { yield snapshot + 1; },
-                    otherwise "unreachable",
-                };
-                let flag: Byte = 255;
-                let asByte = match getType(flag) { Byte then flag, };
-                let onlyFallback = match getType(let text = "hi") { otherwise text.length, };
-                hold assigned: *Integer32;
-                match getType(let item = 8) { Integer32 { assigned = item + 1; }, };
-                let computed = compile match getType(let number = 6) { Integer32 then number + 1, };
-                let compileSize = compile match getType(let text = "한") { String then text.length, };
-                let bytesSize = match getType(let bytes = b"abc") { Bytes then bytes.length, };
-                let compiledBytes = compile match getType(let bytes = b"abc") { Bytes then bytes.length, };
-                let compileNull = compile match getType(let nothing = null) { Null then nothing, };
-                let compileFlag = compile match getType(let flag = false) { Boolean then !flag, };
-                printLine(classify(true, true)) handle quit 9;
-                printLine(classify(true, false)) handle quit 9;
-                printLine(classify(false, true)) handle quit 9;
-                printLine(result) handle quit 9;
-                printLine(calls) handle quit 9;
-                printLine(asByte) handle quit 9;
-                printLine(onlyFallback) handle quit 9;
-                printLine(assigned) handle quit 9;
-                printLine(computed) handle quit 9;
-                printLine(compileSize) handle quit 9;
-                printLine(bytesSize) handle quit 9;
-                printLine(compiledBytes) handle quit 9;
-                printLine(compileNull) handle quit 9;
-                printLine(compileFlag) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-scalar-type-match.schepf").read_bytes())
             built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
             self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
             self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 1)
             self.assertEqual(self.run_checked(program), b"1\n2\n3\n5\n1\n255\n2\n9\n7\n1\n3\n3\nnull\ntrue\n")
 
             for invalid, diagnostic in (
-                (b"match getType(let x = 0) {};", b"missing match branch"),
-                (b"match getType(let x = 0) { String then, otherwise, };", b"type mismatch"),
-                (b"let x = compile match getType(let y = null) { Null then, Null then, };", b"type mismatch"),
-                (b"let x = compile match getType(let y = false) {};", b"missing match branch"),
-                (b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
-                 b"return match getType(flag) { Boolean then, }; };", b"missing match branch"),
-                (b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
-                 b"return match getType(flag) { Boolean then, Boolean then, Null then, }; };", b"type mismatch"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"missing match branch"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"missing match branch"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"missing match branch"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"type mismatch"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2750,31 +1562,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-constant-type-match.schepf"
             program = directory / "nullable-constant-type-match"
-            source.write_text("""
-                let zero: Byte | Null = compile 0;
-                let text = compile function(value: String | Null): String | Null { return value; };
-                let describe = function(): Integer32 {
-                    let flag: Boolean | Null = compile false;
-                    hold assigned: *Integer32;
-                    match getType(flag) { Null then, Boolean { assigned = if flag then 9 else 2; }, };
-                    let byte: Byte = match getType(zero) { Byte then zero, Null then "unreachable", };
-                    let size: Integer32 = match getType(let snapshot = compile text("한")) {
-                        Null then "unreachable", String then snapshot.length, otherwise false,
-                    };
-                    let missing: Boolean | Null = compile null;
-                    let isNull: Boolean = match getType(missing) { Boolean then "unreachable", Null then missing == null, };
-                    printLine(byte) handle quit 9;
-                    printLine(isNull) handle quit 9;
-                    return assigned + size;
-                };
-                printLine(describe()) handle quit 9;
-                let missing: Integer32 | Null = compile null;
-                let fallback: Integer32 = match getType(missing) { Integer32 then false, otherwise missing ?? 42, };
-                printLine(fallback) handle quit 9;
-                hold mutable: *Byte | Null = compile 0;
-                mutable = null;
-                printLine(match getType(mutable) { Byte then 1, Null then 2, }) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-nullable-constant-type-match.schepf").read_bytes())
             built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
             self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
             self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 1)
@@ -2798,32 +1586,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "integer-match.schepf"
             program = directory / "integer-match"
-            source.write_text("""
-                hold a = 1;
-                match a = a + 1 {
-                    1 then a = 9,
-                    2 then a = 3,
-                    3 then a = 4,
-                    otherwise,
-                };
-                printLine(a) handle quit 9;
-                let result = match -2147483648 {
-                    -2147483648 { yield 5; },
-                    -2147483648 then "shadowed",
-                    otherwise 9,
-                };
-                printLine(result) handle quit 9;
-                printLine(compile match 2 { 2 then 7, otherwise 9, }) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-integer-match.schepf").read_bytes())
             built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
             self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
             self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 1)
             self.assertEqual(self.run_checked(program), b"3\n5\n7\n")
 
             for invalid in (
-                b"match 2 { 2 then, };",
-                b"match true { 1 then, otherwise, };",
-                b"match 2 { 2, otherwise, };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2837,22 +1609,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "integer-literals.schepf"
             program = directory / "integer-literals"
-            source.write_text("""
-                let _0x1 = 0128;
-                let _1 = 0__1;
-                let minimum = compile -0x_8000_0000;
-                let maximum: Integer32 = 0x7fFF_FfFF;
-                let octet: Byte | Null = compile 0x__FF;
-                let cells = buffer(0b_10);
-                cells[_1] = 1__0;
-                printLine(_0x1-0b_1000_0000) handle quit 9;
-                printLine(minimum) handle quit 9;
-                printLine(maximum) handle quit 9;
-                printLine(octet ?? 0) handle quit 9;
-                printLine(cells[0x1]) handle quit 9;
-                let chosen = compile match -0b1010 { -0xA then 1__0, otherwise 0, };
-                printLine(chosen) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-integer-literals.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"0\n-2147483648\n2147483647\n255\n10\n10\n")
 
@@ -2864,11 +1621,11 @@ class BootstrapTests(unittest.TestCase):
                     self.assertIn(b"error:", result.stderr)
 
             for invalid, diagnostic in (
-                (b"let x = 0x8000_0000;", b"out of range"),
-                (b"let x = compile -0x8000_0001;", b"out of range"),
-                (b"let x = compile 0b10000000000000000000000000000000;", b"out of range"),
-                (b"let x: Byte = 0b1_0000_0000;", b"outside the Byte range"),
-                (b"let x: Byte | Null = compile -0x1;", b"outside the Byte range"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"out of range"),
+                (self.fixture("09-stdin.schepf").read_bytes(), b"out of range"),
+                (self.fixture("10-stdin.schepf").read_bytes(), b"out of range"),
+                (self.fixture("11-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("12-stdin.schepf").read_bytes(), b"outside the Byte range"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2882,30 +1639,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "literal-suffixes.schepf"
             program = directory / "literal-suffixes"
-            source.write_text("""
-                let positive = +10;
-                let byte: Byte = +0xFFu8;
-                let hex = compile 0x10i32;
-                let binary: Byte = 0b1010_1010u8;
-                let decimal = 0128i32;
-                let negative = -0x10i32;
-                let minimum = compile -0x8000_0000i32;
-                let plusByte: Byte | Null = compile +0x7Fu8;
-                let chosen = compile match +10 { +10 then 3, otherwise 0, };
-                let octet: Byte = 0x0A;
-                let matched = match octet { +10u8 then 4, otherwise 0, };
-                printLine(positive) handle quit 9;
-                printLine(byte) handle quit 9;
-                printLine(hex) handle quit 9;
-                printLine(binary) handle quit 9;
-                printLine(decimal) handle quit 9;
-                printLine(negative) handle quit 9;
-                printLine(minimum) handle quit 9;
-                printLine(plusByte ?? 0) handle quit 9;
-                printLine(chosen) handle quit 9;
-                printLine(matched) handle quit 9;
-                printLine(+1) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-literal-suffixes.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(
                 self.run_checked(program),
@@ -2913,17 +1647,17 @@ class BootstrapTests(unittest.TestCase):
             )
 
             for invalid, diagnostic in (
-                (b"let x: Integer32 = 1u8;", b"type mismatch"),
-                (b"let x: Byte = 1i32;", b"type mismatch"),
-                (b"let x = +true;", b"type mismatch"),
-                (b"let x = 1i32 - 2u8;", b"type mismatch"),
-                (b"let x = 1i64;", b"type mismatch"),
-                (b"let x = match 1 { 1u8 then 2, otherwise 3, };", b"type mismatch"),
-                (b"let x: Byte = 256u8;", b"outside the Byte range"),
-                (b"let x = -1u8;", b"outside the Byte range"),
-                (b"let x: Byte = -1;", b"outside the Byte range"),
-                (b"let x = +0x8000_0000i32;", b"out of range"),
-                (b"let x = 1u;", b"expected ';'"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("09-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("10-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("11-stdin.schepf").read_bytes(), b"out of range"),
+                (self.fixture("12-stdin.schepf").read_bytes(), b"expected ';'"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -2937,44 +1671,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "fixed-width-arithmetic.schepf"
             program = directory / "fixed-width-arithmetic"
-            source.write_text("""
-                let max: Byte = 255;
-                let two: Byte = 2;
-                printLine(max + two) handle quit 9;
-                printLine(two - max) handle quit 9;
-                printLine(max * two) handle quit 9;
-                printLine(max / two) handle quit 9;
-                printLine(max % two) handle quit 9;
-                printLine(max == 255) handle quit 9;
-                printLine(two < max) handle quit 9;
-                printLine(max > 300) handle quit 9;
-                printLine(max !== -1) handle quit 9;
-                let signed: Integer32 = 300;
-                printLine(max < signed) handle quit 9;
-                printLine(signed > max) handle quit 9;
-                printLine(max == signed) handle quit 9;
-                printLine(signed == max) handle quit 9;
-                printLine(max + signed) handle quit 9;
-                printLine(signed + max) handle quit 9;
-                let negative: Integer32 = -1;
-                printLine(max + negative) handle quit 9;
-                printLine(negative + max) handle quit 9;
-                printLine(max === 255) handle quit 9;
-                printLine(max === 255u8) handle quit 9;
-                let foldedByte = compile (255u8 + 2u8);
-                let foldedMixed = compile (255u8 + 1i32);
-                let foldedOrder = compile (1i32 + 255u8);
-                let foldedCompare = compile (2u8 < 255i32);
-                printLine(foldedByte) handle quit 9;
-                printLine(foldedMixed) handle quit 9;
-                printLine(foldedOrder) handle quit 9;
-                printLine(foldedCompare) handle quit 9;
-                if 2u8 < 255i32 {
-                    printLine(1) handle quit 9;
-                } else {
-                    printLine(0) handle quit 9;
-                };
-            """)
+            source.write_bytes(self.fixture("01-fixed-width-arithmetic.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(
                 self.run_checked(program),
@@ -2983,13 +1680,13 @@ class BootstrapTests(unittest.TestCase):
             )
 
             for invalid, diagnostic in (
-                (b"let x = 1i32 - 2u8;", b"type mismatch"),
-                (b"let x = 1i32 * 2u8;", b"type mismatch"),
-                (b"let x = 1i32 / 2u8;", b"type mismatch"),
-                (b"let x: Byte = 1 + 2;", b"type mismatch"),
-                (b"let x: Integer32 = 1u8 + 2u8;", b"type mismatch"),
-                (b"let b: Byte = 1; let x = b == \"1\";", b"type mismatch"),
-                (b"let b: Byte = 1; let x = b + true;", b"type mismatch"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"type mismatch"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3003,72 +1700,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "fixed-width-bitwise.schepf"
             program = directory / "fixed-width-bitwise"
-            source.write_text("""
-                let b: Byte = 0xA5;
-                let min: Integer32 = -2147483648;
-                let max: Integer32 = 2147483647;
-                let neg: Integer32 = -1;
-                printLine(~b) handle quit 9;
-                printLine(~0u8) handle quit 9;
-                printLine(~neg) handle quit 9;
-                printLine(~0i32) handle quit 9;
-                printLine(~min) handle quit 9;
-                printLine(b & 0x0Fu8) handle quit 9;
-                printLine(b | 0x0Fu8) handle quit 9;
-                printLine(b ^ 0xFFu8) handle quit 9;
-                printLine(neg & 0xFFi32) handle quit 9;
-                printLine(1u8 << 7u8) handle quit 9;
-                printLine(255u8 << 1u8) handle quit 9;
-                printLine(0x80u8 >> 1u8) handle quit 9;
-                printLine(0x80u8 >>> 0u8) handle quit 9;
-                printLine(-2i32 >> 1i32) handle quit 9;
-                printLine(-2i32 >>> 1i32) handle quit 9;
-                printLine(min >> 31i32) handle quit 9;
-                printLine(min >>> 31i32) handle quit 9;
-                printLine(min >>> 1i32) handle quit 9;
-                printLine(max << 1i32) handle quit 9;
-                printLine(1u8 << 8u8) handle quit 9;
-                printLine(1u8 >>> 8u8) handle quit 9;
-                printLine(neg >> 32i32) handle quit 9;
-                printLine(0i32 >> 99i32) handle quit 9;
-                printLine(neg >>> 32i32) handle quit 9;
-                printLine(0x80u8 << neg) handle quit 9;
-                printLine(-2i32 << (-8i32)) handle quit 9;
-                printLine(16i32 >> (-2i32)) handle quit 9;
-                printLine(16i32 >>> (-2i32)) handle quit 9;
-                printLine(-2i32 << min) handle quit 9;
-                printLine(1u8 << 2u8 + 1u8) handle quit 9;
-                printLine(1u8 + 2u8 << 1u8) handle quit 9;
-                printLine(1u8 << 2u8 << 1u8) handle quit 9;
-                printLine(1u8 | 2u8 ^ 3u8 & 1u8) handle quit 9;
-                printLine((0x80u8 & 0xFFu8) == 0x80u8) handle quit 9;
-                let c1 = compile ~0xA5u8;
-                let c2 = compile ~0i32;
-                let c3 = compile (0xA5u8 & 0x0Fu8);
-                let c4 = compile (-2i32 >> 1i32);
-                let c5 = compile (-1i32 >>> 1i32);
-                let c6 = compile (1u8 << 8u8);
-                let c7 = compile (0x80u8 >> 1u8);
-                let c8 = compile (-2i32 << (-8i32));
-                let c9 = compile (0x80u8 << (-1i32));
-                let c10 = compile (-2i32 >>> (-1i32));
-                let c11 = compile (-0x8000_0000i32 >> 31i32);
-                let c12 = compile (-0x8000_0000i32 >>> 31i32);
-                let c13 = compile (~0x7FFFFFFFi32);
-                printLine(c1) handle quit 9;
-                printLine(c2) handle quit 9;
-                printLine(c3) handle quit 9;
-                printLine(c4) handle quit 9;
-                printLine(c5) handle quit 9;
-                printLine(c6) handle quit 9;
-                printLine(c7) handle quit 9;
-                printLine(c8) handle quit 9;
-                printLine(c9) handle quit 9;
-                printLine(c10) handle quit 9;
-                printLine(c11) handle quit 9;
-                printLine(c12) handle quit 9;
-                printLine(c13) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-fixed-width-bitwise.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(
                 self.run_checked(program),
@@ -3079,17 +1711,17 @@ class BootstrapTests(unittest.TestCase):
             )
 
             for invalid, diagnostic in (
-                (b"let x = 1u8 & 1i32;", b"type mismatch"),
-                (b"let x = 1i32 | 2u8;", b"type mismatch"),
-                (b"let x = 1i32 ^ 2u8;", b"type mismatch"),
-                (b"let x = ~true;", b"type mismatch"),
-                (b"let x = 1u8 << true;", b"type mismatch"),
-                (b"let x = true >> 1u8;", b"type mismatch"),
-                (b"let x = 1u8 & (2u8 == 2u8);", b"type mismatch"),
-                (b"let x = 1u8 & 2u8 == 2u8;", b"type mismatch"),
-                (b"let x: Integer32 = 1u8 << 2u8;", b"type mismatch"),
-                (b"let x = compile (1u8 & 1i32);", b"type mismatch"),
-                (b"let x = compile (~true);", b"type mismatch"),
+                (self.fixture("02-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("09-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("10-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("11-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("12-stdin.schepf").read_bytes(), b"type mismatch"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3128,11 +1760,11 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program), b"0\n1\n7\n255\n8\n")
 
             for invalid in (
-                b"match true { true then, };",
-                b"match false { 0 then, otherwise, };",
-                b"let byte: Byte = 0; match byte { 256 then, otherwise, };",
-                b"let byte: Byte = 0; match byte { -1 then, otherwise, };",
-                b"let byte: Byte = 0; match byte { 0 then, };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3188,14 +1820,11 @@ class BootstrapTests(unittest.TestCase):
                                      b"0\n1\n2\n3\n4\n5\n255\n256\n" + classified + b"\nseen:10\n11\n")
 
             for invalid in (
-                b"match true { null then, otherwise, };",
-                b"match null { true then, otherwise, };",
-                b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
-                b"return match flag { false then, true then, }; };",
-                b"let f = function(present: Boolean): Null { let flag = if present then false else null; "
-                b"return match flag { true then, null then, }; };",
-                b"let f = function(present: Boolean): Null { let value: Byte = 255; "
-                b"let opt = if present then value else null; return match opt { 256 then, otherwise, }; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3209,42 +1838,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "nullable-constant-match.schepf"
             program = directory / "nullable-constant-match"
-            source.write_text(r"""
-                let byte = compile function(value: Byte | Null): Byte | Null { return value; };
-                let present: Byte | Null = compile 0;
-                let absent: Integer32 | Null = compile null;
-                let text: String | Null = compile "한\0";
-                let classify = function(): Integer32 {
-                    let flag: Boolean | Null = compile false;
-                    hold assigned: *Integer32;
-                    match flag { true then, false { assigned = 8; }, null then, };
-                    let fromNull: Integer32 = match absent { 0 then "unreachable", null then 3, otherwise false, };
-                    let fromByte: Integer32 = match present { null then "unreachable", 0 then 4, otherwise false, };
-                    let fallback: Integer32 = match (compile byte(255)) { 0 then false, null then "unreachable", otherwise 5, };
-                    let decoded: Integer32 = match text {
-                        "" then false, null then "unreachable", "\xED\x95\x9C\x00" then 6, otherwise false,
-                    };
-                    return assigned + fromNull + fromByte + fallback + decoded;
-                };
-                let classifyArgument = function(present: Byte | Null): Integer32 {
-                    return match present { 0 then 1, null then 2, otherwise 3, };
-                };
-                printLine(classify()) handle quit 9;
-                hold mutable: *Byte | Null = compile 0;
-                mutable = null;
-                printLine(match mutable { 0 then 1, null then 2, otherwise 3, }) handle quit 9;
-                printLine(classifyArgument(255)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-nullable-constant-match.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"26\n2\n3\n")
 
             for invalid, diagnostic in (
-                (b"let flag: Boolean | Null = compile false; match flag { false then, null then, };",
+                (self.fixture("02-stdin.schepf").read_bytes(),
                  b"missing match branch"),
-                (b"let byte: Byte | Null = compile null; match byte { null then, 256 then, otherwise, };",
+                (self.fixture("03-stdin.schepf").read_bytes(),
                  b"outside the Byte range"),
-                (b"let flag: Boolean | Null = compile false; hold value: *Integer32; "
-                 b"match flag { false then, true { value = 1; }, null { value = 2; }, }; printLine(value);",
+                (self.fixture("04-stdin.schepf").read_bytes(),
                  b"variable may be uninitialized"),
             ):
                 with self.subTest(source=invalid):
@@ -3259,20 +1862,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "string-match.schepf"
             program = directory / "string-match"
-            source.write_text(r"""
-                let classify = function(line: String): Integer32 {
-                    return match line {
-                        "" then 0,
-                        "한\0😎\n" then 1,
-                        "\xED\x95\x9C\x00😎\n" then "shadowed",
-                        "한\0😏\n" then 2,
-                        otherwise 3,
-                    };
-                };
-                let line = inputLine() !! "fault";
-                printLine(classify(line)) handle quit 9;
-                printLine(compile match "한\x00" { "한\0" then 7, otherwise 8, }) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-string-match.schepf").read_bytes())
             built = subprocess.run([compiler, "-o", program, source], capture_output=True, timeout=30)
             self.assertEqual((built.returncode, built.stdout), (0, b""), built.stderr)
             self.assertEqual(built.stderr.count(b"warning: unreachable match branch"), 1)
@@ -3282,9 +1872,9 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program, input="한\0a\n".encode()), b"3\n7\n")
 
             for invalid in (
-                b'match "x" { "x" then, };',
-                b'match "x" { 1 then, otherwise, };',
-                b'match 1 { "x" then, otherwise, };',
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3298,18 +1888,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "string-equality.schepf"
             program = directory / "string-equality"
-            source.write_text(r"""
-                let line: String | Null = inputLine() handle;
-                let absent: String | Null = null;
-                let expected: String | Null = "한\0😎\n";
-                printLine(line == expected) handle quit 9;
-                printLine(line !== expected) handle quit 9;
-                printLine(line == absent) handle quit 9;
-                printLine(line == "") handle quit 9;
-                printLine("한\x00😎" == "한\0😎") handle quit 9;
-                printLine(compile ("한\x00😎" == "한\0😎")) handle quit 9;
-                printLine(compile ("한\0😎" !== "한\0😏")) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-string-equality.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input="한\0😎\n".encode()),
                              b"true\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\n")
@@ -3320,7 +1899,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program, input="한\0😏\n".encode()),
                              b"false\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\n")
 
-            for invalid in (b'"x" == 1;', b'"x" < "y";', b'inputLine() == "x";'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes(), self.fixture("04-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -3333,23 +1912,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "strict-equality.schepf"
             program = directory / "strict-equality"
-            source.write_text(r"""
-                let narrow: Byte = 65;
-                let wide: Integer32 = 65;
-                let letter = io::stdin().readByte() handle quit 9;
-                let line: String | Null = inputLine() handle;
-                let absent: String | Null = null;
-                printLine(narrow === wide) handle quit 9;
-                printLine(narrow !=== wide) handle quit 9;
-                printLine(letter === narrow) handle quit 9;
-                printLine(letter === wide) handle quit 9;
-                printLine(letter === absent) handle quit 9;
-                printLine(line === absent) handle quit 9;
-                printLine(line === "") handle quit 9;
-                printLine(line === "한\0\n") handle quit 9;
-                printLine(compile ("한\x00" === "한\0")) handle quit 9;
-                printLine(compile (null === null && true !=== 1)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-strict-equality.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input="A한\0\n".encode()),
                              b"false\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\n")
@@ -3358,7 +1921,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program, input=b"A\xff\n"),
                              b"false\ntrue\ntrue\nfalse\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\n")
 
-            for invalid in (b'inputLine() === "x";', b'1 ==== 1;', b'1 !==== 1;'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes(), self.fixture("04-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -3371,23 +1934,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "null-narrowing.schepf"
             program = directory / "null-narrowing"
-            source.write_text(r"""
-                let render = function(text: String): String { return text; };
-                let showNull = function(value: Null): String { return "null;"; };
-                let withByte = function(byte: Byte): Byte { return byte; };
-                let byte = io::stdin().readByte() handle quit 9;
-                let text: String | Null = inputLine() handle;
-                if byte !=== null { printLine(withByte(byte)) handle quit 9; };
-                if text !== null && render(text) == "ok\n" {
-                    print(render(text)) handle quit 9;
-                };
-                if null === text then print(showNull(text)) handle quit 9
-                    else print(render(text)) handle quit 9;
-                if !(text == null) { print(render(text)) handle quit 9; };
-                if text == null || render(text) == "ok\n" {
-                    print("or;") handle quit 9;
-                };
-            """)
+            source.write_bytes(self.fixture("01-null-narrowing.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"Aok\n"), b"65\nok\nok\nok\nor;")
             self.assertEqual(self.run_checked(program, input=b"A\xff\n"), b"65\nnull;or;")
@@ -3410,26 +1957,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "strict-narrowing.schepf"
             program = directory / "strict-narrowing"
-            source.write_text(r"""
-                let asByte = function(value: Byte): Byte { return value; };
-                let asText = function(value: String): String { return value; };
-                let expected: Byte = 65;
-                let byte = io::stdin().readByte() handle quit 9;
-                let text: String | Null = inputLine() handle;
-                if expected === byte { printLine(asByte(byte)) handle quit 9; };
-                if byte !=== expected {} else { printLine(asByte(byte)) handle quit 9; };
-                if text === "ok\n" && asText(text) == "ok\n" {
-                    print(asText(text)) handle quit 9;
-                };
-                while null !== text {
-                    print(asText(text)) handle quit 9;
-                    break;
-                };
-                while text === "ok\n" {
-                    print(asText(text)) handle quit 9;
-                    break;
-                };
-            """)
+            source.write_bytes(self.fixture("01-strict-narrowing.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"Aok\n"), b"65\n65\nok\nok\nok\n")
             self.assertEqual(self.run_checked(program, input=b"Bother\n"), b"other\n")
@@ -3456,22 +1984,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "guard-narrowing.schepf"
             program = directory / "guard-narrowing"
-            source.write_text("""
-                let unwrap = function(value: String | Null): String {
-                    if value === null { return "recovered;"; };
-                    return value;
-                };
-                let reverse = function(value: String | Null): String {
-                    if value !== null {} else { return "recovered;"; };
-                    return value;
-                };
-                let text: String | Null = inputLine() handle;
-                print(unwrap(text)) handle quit 8;
-                print(reverse(text)) handle quit 8;
-                let byte = io::stdin().readByte() handle quit 8;
-                if byte === null { quit 7; };
-                io::stdout().writeByte(byte) handle quit 8;
-            """)
+            source.write_bytes(self.fixture("01-guard-narrowing.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"hello\nX"), b"hello\nhello\nX")
             recovered = subprocess.run(
@@ -3481,9 +1994,8 @@ class BootstrapTests(unittest.TestCase):
                              (7, b"recovered;recovered;", b""))
 
             for invalid in (
-                b'let f = function(v: String | Null): String { if v === null {} else {}; return v; };',
-                b'let f = function(v: String | Null): String { '
-                b'scope { if v === null { yield null; }; }; return v; };',
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3497,22 +2009,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "value-type-test.schepf"
             program = directory / "value-type-test"
-            source.write_text("""
-                let byte: Byte = 7;
-                let text: String | Null = inputLine() handle;
-                let Person = record { number: Integer32; };
-                let p = Person { number: 1 };
-                printLine(byte is Byte && byte !is Integer32) handle quit 9;
-                printLine(text is String | Null) handle quit 9;
-                printLine(text is (String | Null)) handle quit 9;
-                printLine(text is String) handle quit 9;
-                printLine(text is Null) handle quit 9;
-                if text !== null { printLine(text is String) handle quit 9; };
-                printLine(p is Person) handle quit 9;
-                printLine(compile (42 is Integer32 && true !is Byte)) handle quit 9;
-                let result = inputLine();
-                printLine(result is String ! InvalidUTF8Error, ReadError && result !is String) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-value-type-test.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"ok\n"),
                              b"true\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n")
@@ -3520,10 +2017,10 @@ class BootstrapTests(unittest.TestCase):
                              b"true\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\n")
 
             for invalid in (
-                b"let value = 1 isnot Boolean;",
-                b"let value = 1 !isnot Boolean;",
-                b"let value = 1 is null;",
-                b"let value = 1 is MissingType;",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3537,37 +2034,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "actual-type.schepf"
             program = directory / "actual-type"
-            source.write_text("""
-                let Readable = interface { let read: Method<Self> = method(): Integer32; };
-                let Counter = class @ Readable {
-                    public let read = method(): Integer32 { return 7; };
-                };
-                let Left = record { value: Integer32; };
-                let Right = record { value: Integer32; };
-                let Choice = Left | Right;
-                let pick = function(first: Boolean): Choice {
-                    if first { return Left { value: 1 }; };
-                    return Right { value: 2 };
-                };
-                let counter = Counter();
-                let line: String | Null = inputLine() handle;
-                let selected = pick(line !== null);
-                printLine(counter !is Readable && getType(counter) is Readable) handle quit 9;
-                printLine(getType(counter) is Counter) handle quit 9;
-                printLine(getType(line) is String) handle quit 9;
-                printLine(getType(line) is Null) handle quit 9;
-                printLine(getType(line) is (String | Null)) handle quit 9;
-                printLine(selected !is Left && getType(selected) is Left) handle quit 9;
-                printLine(getType(selected) !is Right) handle quit 9;
-                printLine(getType(selected) is Choice) handle quit 9;
-                printLine(compile (getType(42) is Integer32)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-actual-type.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"line\n"),
                              b"true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"),
                              b"true\ntrue\nfalse\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\n")
-            for invalid in (b'getType(42) + 1;', b'getType(inputLine()) is String;'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -3580,21 +2053,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "stored-type.schepf"
             program = directory / "stored-type"
-            source.write_text("""
-                let text: String | Null = inputLine() handle;
-                let original = getType(text);
-                let stringType = getType("");
-                let nullType = getType(null);
-                hold current = original;
-                printLine(current == stringType) handle quit 9;
-                printLine(current !== nullType) handle quit 9;
-                printLine(current is String | Null) handle quit 9;
-                current = nullType;
-                printLine(current === getType(null)) handle quit 9;
-                printLine(current !=== original) handle quit 9;
-                printLine(compile (getType(42) == getType(7))) handle quit 9;
-                printLine(compile (getType(42) !== getType(true))) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-stored-type.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"text\n"),
                              b"true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
@@ -3608,33 +2067,14 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "type-names.schepf"
             program = directory / "type-names"
-            source.write_text("""
-                let Readable = interface { let read: Method<Self> = method(): Integer32; };
-                let Counter = class @ Readable {
-                    public let read = method(): Integer32 { return 7; };
-                };
-                let Left = record { value: Integer32; };
-                let Right = record { value: Integer32; };
-                let Choice = Left | Right;
-                let left = Left { value: 1 };
-                let counter = Counter();
-                let name = String;
-                let input = inputLine() handle;
-                printLine(getType(input) == String) handle quit 9;
-                printLine(getType(input) == Null) handle quit 9;
-                printLine(name === String) handle quit 9;
-                printLine(getType(left) == Left && Left !== Right) handle quit 9;
-                printLine(getType(left) is Choice && Left !== Choice) handle quit 9;
-                printLine(getType(counter) is Readable && Counter !== Readable) handle quit 9;
-                printLine(compile (getType(42) === Integer32 && Integer32 !is Byte)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-type-names.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"line\n"),
                              b"true\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"),
                              b"false\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
 
-            for invalid in (b"String + 1;", b"String == 1;", b"let name = MissingType;"):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes(), self.fixture("04-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -3647,33 +2087,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "type-target.schepf"
             program = directory / "type-target"
-            source.write_text("""
-                let Readable = interface { let read: Method<Self> = method(): Integer32; };
-                let Counter = class @ Readable {
-                    public let read = method(): Integer32 { return 7; };
-                };
-                let Left = record { value: Integer32; };
-                let Right = record { value: Integer32; };
-                let Either = Left | Right;
-                let contract = Readable;
-                let unionType = Either;
-                let counter = Counter();
-                let line = inputLine() handle;
-                hold target = String;
-                if line == null { target = Null; };
-                printLine(getType(line) is target) handle quit 9;
-                printLine("name" is target) handle quit 9;
-                printLine(getType(counter) is contract && counter !is contract) handle quit 9;
-                printLine(Left is unionType && Left !== unionType) handle quit 9;
-                let alias = compile Integer32;
-                printLine(compile (7 is alias)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-type-target.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"line\n"), b"true\ntrue\ntrue\ntrue\ntrue\n")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), b"true\nfalse\ntrue\ntrue\ntrue\n")
 
             rejected = subprocess.run(
-                [compiler], input=b"let target = 7; 1 is target;", capture_output=True, timeout=30,
+                [compiler], input=self.fixture("02-stdin.schepf").read_bytes(), capture_output=True, timeout=30,
             )
             self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
             self.assertIn(b"error:", rejected.stderr)
@@ -3685,28 +2105,13 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "type-expression.schepf"
             program = directory / "type-expression"
-            source.write_text("""
-                let left = function(): String {
-                    print("L") handle quit 9;
-                    return "text";
-                };
-                let right = function(): String {
-                    print("R") handle quit 9;
-                    return "another";
-                };
-                printLine((left()) !is (getType(right()))) handle quit 9;
-                printLine("text" is getType("")) handle quit 9;
-                let line = inputLine() handle;
-                printLine(getType(line) is (if line == null then Null else String)) handle quit 9;
-                printLine(compile (42 is (if true then Integer32 else Byte))) handle quit 9;
-                printLine(line is (String | Null)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-type-expression.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             expected = b"LRfalse\ntrue\ntrue\ntrue\ntrue\n"
             self.assertEqual(self.run_checked(program, input=b"text\n"), expected)
             self.assertEqual(self.run_checked(program, input=b"\xff\n"), expected)
 
-            for invalid in (b'1 is (1 + 2);', b'1 !is (if true then 1 else 2);'):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -3719,21 +2124,7 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "assert.schepf"
             program = directory / "assert"
-            source.write_text("""
-                let unwrap = function(text: String | Null): String {
-                    assert text !== null handle { return "fallback;"; };
-                    return text;
-                };
-                let condition = function(value: Boolean): Boolean {
-                    print("check;") handle quit 9;
-                    return value;
-                };
-                let text = inputLine() handle;
-                print(unwrap(text)) handle quit 9;
-                assert condition(text !== null) handle quit 7;
-                assert false handle { print("handled;") handle quit 9; };
-                assert false handle quit;
-            """)
+            source.write_bytes(self.fixture("01-assert.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"line\n"), b"line\ncheck;handled;")
             failed = subprocess.run([program], input=b"\xff\n", capture_output=True, timeout=30)
@@ -3741,10 +2132,9 @@ class BootstrapTests(unittest.TestCase):
                              (7, b"fallback;check;", b""))
 
             for invalid in (
-                b"assert 1 handle quit 1;",
-                b"assert false handle quit 256;",
-                b"let f = function(text: String | Null): String { "
-                b"assert text !== null handle {}; return text; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3758,26 +2148,11 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "reachable-if.schepf"
             program = directory / "reachable-if"
-            source.write_text("""
-                let ready = compile (3 == 3);
-                let checked: Integer32 = scope {
-                    if 1 > 2 { yield "unreachable"; };
-                    if !(1 === 1) { yield "also unreachable"; };
-                    if ready { yield 7; } else { yield "unreachable"; };
-                };
-                let selected: Integer32 = if compile (2 > 1) then 8 else "unreachable";
-                let literal: Integer32 = if false then "unreachable" else 9;
-                let initialized: *Integer32;
-                if true { initialized = 10; };
-                printLine(checked) handle quit 9;
-                printLine(selected) handle quit 9;
-                printLine(literal) handle quit 9;
-                printLine(initialized) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-reachable-if.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"7\n8\n9\n10\n")
 
-            invalid = b"let f = function(ready: Boolean): Integer32 { return if ready then 1 else null; };"
+            invalid = self.fixture("02-stdin.schepf").read_bytes()
             result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"error:", result.stderr)
@@ -3789,42 +2164,14 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "reachable-match.schepf"
             program = directory / "reachable-match"
-            source.write_text(r"""
-                let subject = compile (1 + 1);
-                let number: Integer32 = match subject {
-                    1 then "unreachable",
-                    2 then 7,
-                    otherwise false,
-                };
-                let text: Integer32 = match "한\x00" {
-                    "한" then "unreachable",
-                    "한\0" { yield 8; },
-                    otherwise false,
-                };
-                let fallback: Integer32 = match "other" {
-                    "known" then "unreachable",
-                    otherwise 9,
-                };
-                let boolean: Integer32 = match true {
-                    true then 10,
-                    false then "unreachable",
-                };
-                hold value: *Integer32;
-                match 1 { 1 then value = 11, otherwise, };
-                printLine(number) handle quit 9;
-                printLine(text) handle quit 9;
-                printLine(fallback) handle quit 9;
-                printLine(boolean) handle quit 9;
-                printLine(value) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-reachable-match.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"7\n8\n9\n10\n11\n")
 
             for invalid in (
-                b'match 1 { 1 then, };',
-                b'match 1 { 1 then, "wrong type" then, otherwise, };',
-                b'let f = function(flag: Boolean): Integer32 { '
-                b'return match flag { true then 1, false then "still reachable", }; };',
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3838,29 +2185,14 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "while-value.schepf"
             program = directory / "while-value"
-            source.write_text("""
-                let result: Integer32 = while true {
-                    let inner: Integer32 = while true { break 3; };
-                    break inner + 4;
-                };
-                let line: String | Null = inputLine() handle;
-                let recovered = while line !== null { break line; };
-                let unreachable: Null = while 2 < 1 { break "unreachable"; };
-                let empty = while true { break; };
-                printLine(result) handle quit 9;
-                print(recovered ?? "fallback;") handle quit 9;
-                printLine(unreachable) handle quit 9;
-                printLine(empty) handle quit 9;
-                while true { break print("evaluated;") handle quit 9; };
-                printLine(compile while true { break 11; }) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-while-value.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"line\n"),
                              b"7\nline\nnull\nnull\nevaluated;11\n")
             self.assertEqual(self.run_checked(program, input=b"\xff\n"),
                              b"7\nfallback;null\nnull\nevaluated;11\n")
 
-            for invalid in (b"break 7;", b"while true { continue 7; };"):
+            for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -3873,31 +2205,15 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "named-while.schepf"
             program = directory / "named-while"
-            source.write_text("""
-                hold count = 0;
-                let outer = 42;
-                let result: Integer32 = while true named outer {
-                    count = count + 1;
-                    while true named inner {
-                        if count < 3 { continue to outer; };
-                        break outer to outer;
-                    };
-                };
-                let empty = while true named outer {
-                    while true { break to outer; };
-                };
-                printLine(result) handle quit 9;
-                printLine(count) handle quit 9;
-                printLine(empty) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-named-while.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"42\n3\nnull\n")
 
             for invalid in (
-                b"while true named outer { break to unknown; };",
-                b"while true named outer { while true named outer { break; }; break; };",
-                b"while true named first { break; }; while true { continue to first; };",
-                b"while true named outer { printLine(outer); break; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3911,49 +2227,16 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             source = directory / "compile-named-while.schepf"
             program = directory / "compile-named-while"
-            source.write_text("""
-                let result = compile scope {
-                    hold count = 0;
-                    let outer = 40;
-                    let value = while true named outer {
-                        count = count + 1;
-                        while true named inner {
-                            if count < 3 { continue to outer; };
-                            break (count = count + 1) + outer to outer;
-                        };
-                    };
-                    yield value + count * 100;
-                };
-                let empty = compile while true named outer {
-                    while true { break to outer; };
-                };
-                let exhausted = compile while false named outer {};
-                let countDown = compile function(n: Integer32): Integer32 {
-                    let value = while true named outer {
-                        while true named inner {
-                            if n == 0 { break 1 to outer; };
-                            let next = countDown(n - 1);
-                            break next + 1 to outer;
-                        };
-                    };
-                    return value;
-                };
-                printLine(result) handle quit 9;
-                printLine(empty) handle quit 9;
-                printLine(exhausted) handle quit 9;
-                printLine(compile countDown(3)) handle quit 9;
-            """)
+            source.write_bytes(self.fixture("01-compile-named-while.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"444\nnull\nnull\n4\n")
 
             for invalid in (
-                b"let x = compile while true named outer { break to unknown; };",
-                b"let x = compile while true named outer { while false named outer {}; break; };",
-                b"let x = compile scope { while true named first { break; }; "
-                b"while true { continue to first; }; };",
-                b"let stop = compile function(): Null { break to outer; }; "
-                b"let x = compile while true named outer { stop(); break; };",
-                b"while true named outer { let x = compile scope { break to outer; }; break; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
@@ -3998,25 +2281,7 @@ printLine(999);
             # Read the untouched marker from each descriptor at cleanup, then
             # verify that POSIX actually closed that descriptor.
             probe = directory / "probe.c"
-            probe.write_text(r"""
-#include <errno.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-
-int observe_close(int fd) {
-    char marker;
-    if (read(fd, &marker, 1) != 1 || close(fd) != 0) _Exit(97);
-    if (fcntl(fd, F_GETFD) != -1 || errno != EBADF) _Exit(98);
-    printf("%c\n", marker);
-    if (marker == 'B' && getenv("SCHEPFUNG_TEST_CLOSE_FAILURE")) {
-        errno = EIO;
-        return -1;
-    }
-    return 0;
-}
-""")
+            probe.write_bytes(self.fixture("probe-01.c").read_bytes())
             runtime = directory / "file.o"
             self.run_checked("clang", "-Dclose=observe_close", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
             program = directory / "read-file"
@@ -4141,26 +2406,7 @@ printLine(999);
             self.assertIn(b"return type does not declare ScopeExit<CloseError>", rejected.stderr)
 
             probe = directory / "probe.c"
-            probe.write_text("""
-#include <errno.h>
-#include <fcntl.h>
-#include <stdlib.h>
-#include <unistd.h>
-
-int sch_file_open_error_reason(int code);
-
-int observe_close(int fd) {
-    if (sch_file_open_error_reason(EACCES) != 2 || sch_file_open_error_reason(EPERM) != 2 ||
-        sch_file_open_error_reason(EEXIST) != 0)
-        _Exit(96);
-    char marker;
-    if (read(fd, &marker, 1) != 1 || close(fd) != 0) _Exit(97);
-    if (fcntl(fd, F_GETFD) != -1 || errno != EBADF) _Exit(98);
-    if (!getenv("SCHEPFUNG_TEST_CLOSE_FAILURE")) return 0;
-    errno = marker == 'B' ? EIO : ENOSPC;
-    return -1;
-}
-""")
+            probe.write_bytes(self.fixture("probe-01.c").read_bytes())
             runtime = directory / "file.o"
             self.run_checked("clang", "-Dclose=observe_close", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
             program = directory / "file-errors"
@@ -4237,29 +2483,7 @@ printLine(c);
             generated = self.run_checked(compiler, input=source)
             ir.write_bytes(generated)
             probe = directory / "probe.c"
-            probe.write_text("""
-#include <errno.h>
-#include <fcntl.h>
-#include <stdlib.h>
-#include <unistd.h>
-
-ssize_t observe_read(int fd, void *byte, size_t count) {
-    if (getenv("SCHEPFUNG_TEST_READ_FAILURE")) {
-        errno = EIO;
-        return -1;
-    }
-    return read(fd, byte, count);
-}
-
-int observe_close(int fd) {
-    if (close(fd) != 0 || fcntl(fd, F_GETFD) != -1 || errno != EBADF) _Exit(98);
-    if (getenv("SCHEPFUNG_TEST_CLOSE_FAILURE")) {
-        errno = ENOSPC;
-        return -1;
-    }
-    return 0;
-}
-""")
+            probe.write_bytes(self.fixture("probe-01.c").read_bytes())
             runtime = directory / "file.o"
             self.run_checked("clang", "-Dclose=observe_close", "-Dread=observe_read", "-c", ROOT / "runtime" / "file.c", "-o", runtime)
             program = directory / "effects"
@@ -4428,16 +2652,7 @@ match getType(before) {
             self.assertEqual(destination.read_bytes(), b"\xff")
 
             probe = directory / "write-error.c"
-            probe.write_text("""
-#include <errno.h>
-#include <unistd.h>
-
-ssize_t observe_write(int fd, const void *bytes, size_t length) {
-    if (fd == STDOUT_FILENO || fd == STDERR_FILENO) return write(fd, bytes, length);
-    errno = ENOSPC;
-    return -1;
-}
-""")
+            probe.write_bytes(self.fixture("probe-01.c").read_bytes())
             runtime = directory / "write-error.o"
             self.run_checked("clang", "-Dwrite=observe_write", "-c", runtime_file, "-o", runtime)
             caught = """
@@ -4506,18 +2721,7 @@ copy(io::stdin(), io::stdout());
             self.assertEqual(rejected.stdout, b"")
             self.assertIn(b"error:", rejected.stderr)
 
-            broken_pipe = b"""
-let next = io::stdin().readByte();
-match getType(next) {
-    Byte {
-        io::stdout().writeByte(next) handle (_: WriteError) {
-            io::stderr().writeByte(next) handle quit 1;
-        };
-    },
-    Null { quit 1; },
-    ReadError { quit 1; },
-};
-"""
+            broken_pipe = self.fixture("03-stdin.schepf").read_bytes()
             ir.write_bytes(self.run_checked(compiler, input=broken_pipe))
             self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
             read_end, write_end = os.pipe()
@@ -4529,11 +2733,7 @@ match getType(next) {
                 os.close(write_end)
             self.assertEqual((result.returncode, result.stderr), (0, b"Z"))
 
-            relay = b"""
-let relay = function(output: &Writable, byte: Byte): Null ! WriteError {
-    return output.writeByte(byte);
-};
-"""
+            relay = self.fixture("04-stdin.schepf").read_bytes()
             ir.write_bytes(self.run_checked(compiler, input=relay))
             self.run_checked("clang", "-Wno-override-module", ir, runtime, "-o", program)
             self.assertEqual(self.run_checked(program), b"")
@@ -4546,12 +2746,12 @@ let relay = function(output: &Writable, byte: Byte): Null ! WriteError {
             ir = directory / "quit.ll"
             program = directory / "quit"
             for source, expected in (
-                (b"quit;", 0),
-                (b"quit 0;", 0),
-                (b"quit 1;", 1),
-                (b"quit 255;", 255),
-                (b"let status: Byte = 17; quit status;", 17),
-                (b"let end = function(status: Byte): Null { quit status; }; end(19);", 19),
+                (self.fixture("01-stdin.schepf").read_bytes(), 0),
+                (self.fixture("02-stdin.schepf").read_bytes(), 0),
+                (self.fixture("03-stdin.schepf").read_bytes(), 1),
+                (self.fixture("04-stdin.schepf").read_bytes(), 255),
+                (self.fixture("05-stdin.schepf").read_bytes(), 17),
+                (self.fixture("06-stdin.schepf").read_bytes(), 19),
             ):
                 with self.subTest(source=source):
                     ir.write_bytes(self.run_checked(compiler, input=source))
@@ -4560,9 +2760,9 @@ let relay = function(output: &Writable, byte: Byte): Null ! WriteError {
                     self.assertEqual((result.returncode, result.stdout, result.stderr), (expected, b"", b""))
 
             for source, diagnostic in (
-                (b"quit 256;", b"outside the Byte range"),
-                (b"let status: Integer32 = 1; quit status;", b"type mismatch"),
-                (b"fail();", b"unknown name"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"outside the Byte range"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("09-stdin.schepf").read_bytes(), b"unknown name"),
             ):
                 with self.subTest(source=source):
                     rejected = subprocess.run([compiler], input=source, capture_output=True, check=False, timeout=30)
@@ -4589,17 +2789,7 @@ scope {{
             self.link_bootstrap(compiler)
             ir = directory / "read.ll"
             program = directory / "read"
-            source = b"""
-let read = function(): (Integer32 | Null) ! ReadError {
-    return readByte();
-};
-let next: (Integer32 | Null) ! ReadError = read();
-match getType(next) {
-    Integer32 { printLine(next); },
-    Null { printLine(null); },
-    ReadError { quit 1; },
-};
-"""
+            source = self.fixture("01-stdin.schepf").read_bytes()
             ir.write_bytes(self.run_checked(compiler, input=source))
             self.link(ir, program)
             self.assertEqual(self.run_checked(program, input=b"\xff"), b"255\n")
@@ -4613,11 +2803,11 @@ match getType(next) {
                 self.assertIn(b"could not read source from standard input", failed.stderr)
 
             for rejected_source in (
-                b"let value: Integer32 = readByte();",
-                b"let read = function(): Integer32 { return readByte(); };",
-                b"printLine(readByte() + 1);",
-                b"match getType(let value = readByte()) { Integer32 {}, Null {}, };",
-                b"let Record = record { value: (Integer32 | Null) ! ReadError; };",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=rejected_source):
                     rejected = subprocess.run(
@@ -4633,37 +2823,7 @@ match getType(next) {
             self.link_bootstrap(compiler)
             ir = directory / "operators.ll"
             program = directory / "operators"
-            source = b"""
-                let describe = function(value: Integer32): Integer32 {
-                    if value !> 0 {
-                        return 0;
-                    } else if value !>= 10 {
-                        return 1;
-                    } else {
-                        return 2;
-                    };
-                };
-                printLine(describe(-1));
-                printLine(describe(5));
-                printLine(describe(10));
-                printLine(compile true !== false);
-                let check = function(): Boolean { printLine(99); return false; };
-                printLine(false !&& check());
-                printLine(true !|| check());
-                printLine(true !&& check());
-                printLine(false !|| check());
-                printLine(compile false !&& check());
-                printLine(compile true !|| check());
-                printLine(compile true !&& false);
-                printLine(compile false !|| true);
-                printLine(4 !< 3 && 3 !<= 2 && 1 !> 1 && 1 !>= 2);
-                printLine(compile 4 !< 3 && 3 !<= 2 && 1 !> 1 && 1 !>= 2);
-                printLine(3 < 5 !== false);
-                printLine(true == false);
-                printLine(true !&& true && false);
-                printLine(false !|| true && false);
-                printLine(if false 1 else if true 2 else 3);
-            """
+            source = self.fixture("01-stdin.schepf").read_bytes()
             ir.write_bytes(self.run_checked(compiler, input=source))
             self.link(ir, program)
             self.assertEqual(
@@ -4671,7 +2831,7 @@ match getType(next) {
                 b"0\n1\n2\ntrue\ntrue\nfalse\n99\ntrue\n99\ntrue\n"
                 b"true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\n2\n",
             )
-            for source in (b"printLine(1 != 2);", b"printLine(1 !!= 2);"):
+            for source in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes()):
                 with self.subTest(source=source):
                     rejected = subprocess.run(
                         [compiler], input=source, capture_output=True, check=False, timeout=30,
@@ -4679,7 +2839,7 @@ match getType(next) {
                     self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
                     self.assertIn(b"invalid character", rejected.stderr)
             rejected = subprocess.run(
-                [compiler], input=b"printLine(!!true);", capture_output=True, check=False, timeout=30,
+                [compiler], input=self.fixture("04-stdin.schepf").read_bytes(), capture_output=True, check=False, timeout=30,
             )
             self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
             self.assertIn(b"syntax error", rejected.stderr)
@@ -4689,49 +2849,7 @@ match getType(next) {
             directory = Path(temp)
             compiler = directory / "schc"
             self.link_bootstrap(compiler)
-            source = b"""
-                hold counter = 0;
-                let bump = function(value: Integer32): Integer32 {
-                    printLine(value);
-                    return value;
-                };
-                2 + bump(1);
-                let cells = buffer(1);
-                &cells;
-                let result = (let added: Integer32 = if true 2 else 0);
-                printLine(result + added);
-                if false {
-                    bump(99);
-                } else if true {
-                    scope {
-                        if true { counter = counter + 1; };
-                        yield 7;
-                    };
-                } else {
-                    bump(98);
-                };
-                printLine(while counter < 4 {
-                    counter = counter + 1;
-                    if counter == 2 { continue; };
-                    if counter == 3 { break; };
-                });
-                printLine(counter);
-                let value = readByte();
-                match getType(value) {
-                    Integer32 { bump(value); },
-                    Null { bump(0); },
-                    ReadError { quit 1; },
-                };
-                printLine(if true { bump(5); } else { bump(6); });
-                printLine(if false 9);
-                printLine(compile (let folded = 6) + folded);
-                printLine(compile while false {});
-                printLine(compile scope {
-                    let flag = true;
-                    while (let flag = false) {};
-                    yield flag;
-                });
-            """
+            source = self.fixture("01-stdin.schepf").read_bytes()
             ir = directory / "statements.ll"
             ir.write_bytes(self.run_checked(compiler, input=source))
             program = directory / "statements"
@@ -4742,22 +2860,22 @@ match getType(next) {
             )
 
             for invalid in (
-                b"1 + 2",
-                b"let x = 1",
-                b"let x: *Integer32",
-                b"if true { printLine(1); }",
-                b"if true {} else {}",
-                b"if false {} else if false {} else {}",
-                b"if true { if false {} };",
-                b"while false {}",
-                b"while true { break };",
-                b"while true { continue };",
-                b"scope { yield 1 };",
-                b"let f = function(): Null { return null };",
-                b"scope {}",
-                b"let x = readByte(); match getType(x) { Integer32 {}, Null {}, ReadError {}, }",
-                b"quit",
-                b"if true {}; else {};",
+                self.fixture("02-stdin.schepf").read_bytes(),
+                self.fixture("03-stdin.schepf").read_bytes(),
+                self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
+                self.fixture("07-stdin.schepf").read_bytes(),
+                self.fixture("08-stdin.schepf").read_bytes(),
+                self.fixture("09-stdin.schepf").read_bytes(),
+                self.fixture("10-stdin.schepf").read_bytes(),
+                self.fixture("11-stdin.schepf").read_bytes(),
+                self.fixture("12-stdin.schepf").read_bytes(),
+                self.fixture("13-stdin.schepf").read_bytes(),
+                self.fixture("14-stdin.schepf").read_bytes(),
+                self.fixture("15-stdin.schepf").read_bytes(),
+                self.fixture("16-stdin.schepf").read_bytes(),
+                self.fixture("17-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(source=invalid):
                     rejected = subprocess.run(
@@ -4794,11 +2912,7 @@ match getType(next) {
             driver = driver_scripts / "emit-llvm.sh"
             driver.write_bytes((ROOT / "scripts" / driver.name).read_bytes())
             source = directory / "optimized.schepf"
-            source.write_text("""
-                hold value = 1;
-                if true then value = value + 2;
-                printLine(value) handle quit 1;
-            """)
+            source.write_bytes(self.fixture("01-optimized.schepf").read_bytes())
             optimized_ir = directory / "optimized.ll"
             optimized_ir.write_bytes(self.run_checked("sh", driver, source))
             self.assertNotIn(b"alloca", optimized_ir.read_bytes())
@@ -4807,7 +2921,7 @@ match getType(next) {
             self.assertEqual(self.run_checked(optimized_program), b"3\n")
 
             invalid_source = directory / "invalid.schepf"
-            invalid_source.write_bytes(b"print(1)")
+            invalid_source.write_bytes(self.fixture("02-invalid.schepf").read_bytes())
             rejected = subprocess.run(
                 ["sh", driver, invalid_source], cwd=ROOT, capture_output=True, timeout=30, check=False,
             )
@@ -4816,13 +2930,13 @@ match getType(next) {
             self.assertEqual(rejected.stderr, b"1:9: error: expected ';'\n")
 
             invalid_strings = (
-                (rb'let text = "\xC0\xAF";', b"invalid character"),
-                (rb'let text = "\xED\xA0\x80";', b"invalid character"),
-                (rb'let text = "\xF4\x90\x80\x80";', b"invalid character"),
-                (b'let text = "\xf0\x9f";', b"invalid character"),
-                (b'let text = "unfinished', b"invalid character"),
-                (b'let text: Bytes = "text";', b"type mismatch"),
-                (b'let text: String = b"text";', b"type mismatch"),
+                (self.fixture("03-stdin.schepf").read_bytes(), b"invalid character"),
+                (self.fixture("04-stdin.schepf").read_bytes(), b"invalid character"),
+                (self.fixture("05-stdin.schepf").read_bytes(), b"invalid character"),
+                (self.fixture("06-stdin.schepf").read_bytes(), b"invalid character"),
+                (self.fixture("07-stdin.schepf").read_bytes(), b"invalid character"),
+                (self.fixture("08-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("09-stdin.schepf").read_bytes(), b"type mismatch"),
             )
             for program, diagnostic in invalid_strings:
                 with self.subTest(program=program):
@@ -4838,9 +2952,9 @@ match getType(next) {
                 readable + b"let Counter = class @ Readable {};",
                 readable + b"let Counter = class @ Readable { public let read = method(x: Integer32): Integer32 { return x; }; };",
                 readable + b"let Counter = class @ Readable { let read = method(n: Integer32): Integer32 { return n; }; };",
-                b"let Counter = class { let count: Integer32 = 1; }; printLine(Counter().count);",
-                b"let Counter = class { public let add: Method<*Self> = method(): Integer32 { return 1; }; }; printLine(Counter().add());",
-                b"let Counter = class { public let count: Integer32 = 1; }; let c: *Counter = Counter(); c.count = 2;",
+                self.fixture("13-stdin.schepf").read_bytes(),
+                self.fixture("14-stdin.schepf").read_bytes(),
+                self.fixture("15-stdin.schepf").read_bytes(),
             )
             for program in invalid_objects:
                 with self.subTest(program=program):
@@ -4851,13 +2965,7 @@ match getType(next) {
                     self.assertEqual(rejected.stdout, b"")
                     self.assertIn(b"type mismatch", rejected.stderr)
 
-            comparisons = b"""
-                printLine(1 + 2 == 3);
-                printLine(!(-2147483648 !== -2147483648));
-                printLine(2147483647 !== -2147483648 && 0 == 0);
-                printLine(2 == 3);
-                printLine(3 !== 3);
-            """
+            comparisons = self.fixture("16-stdin.schepf").read_bytes()
             comparison_ir = directory / "comparisons.ll"
             comparison_ir.write_bytes(self.run_checked(compiler_two, input=comparisons))
             comparison_program = directory / "comparisons"
@@ -4866,12 +2974,7 @@ match getType(next) {
                 self.run_checked(comparison_program), b"true\ntrue\ntrue\nfalse\nfalse\n",
             )
 
-            literals = rb"""
-                let cells = buffer(6);
-                cells[0] = b'X';
-                cells[5] = b'Y';
-                let end = copyBytes(&cells, 1, b'A');
-            """
+            literals = self.fixture("17-stdin.schepf").read_bytes()
             # The third argument must be a byte sequence, even for one byte.
             literal_error = subprocess.run(
                 [compiler_two], input=literals, capture_output=True, timeout=30, check=False,
@@ -4880,22 +2983,7 @@ match getType(next) {
             self.assertEqual(literal_error.stdout, b"")
             self.assertRegex(literal_error.stderr, rb"^\d+:\d+: error: type mismatch or invalid operation: expected Bytes, got Integer32\n$")
 
-            literals = rb"""
-                let cells = buffer(6);
-                cells[0] = b'X';
-                cells[5] = b'Y';
-                printLine(copyBytes(&cells, 1, b"A\xFF\0\n"));
-                printLine(copyBytes(&cells, 6, b""));
-                let index: *Integer32 = 0;
-                while index < 6 {
-                    writeByte(cells[index]);
-                    index = index + 1;
-                };
-                printLine(-2147483648 / -1);
-                printLine(-2147483648 % -1);
-                printLine(20 / 3 % 4);
-                printLine(27 % -10);
-            """
+            literals = self.fixture("18-stdin.schepf").read_bytes()
             literal_ir = directory / "literals.ll"
             literal_ir.write_bytes(self.run_checked(compiler_two, input=literals))
             literal_program = directory / "literals"
@@ -4930,11 +3018,11 @@ match getType(next) {
                     self.assertEqual(result.stdout, output)
 
             for source in (
-                b"printLine(1 / 0);",
-                b"printLine(1 % 0);",
-                b'let cells = buffer(2); copyBytes(&cells, -1, b"A"); printLine(65);',
-                b'let cells = buffer(2); copyBytes(&cells, 1, b"AB"); printLine(65);',
-                b'let cells = buffer(2); copyBytes(&cells, 3, b""); printLine(65);',
+                self.fixture("23-stdin.schepf").read_bytes(),
+                self.fixture("24-stdin.schepf").read_bytes(),
+                self.fixture("25-stdin.schepf").read_bytes(),
+                self.fixture("26-stdin.schepf").read_bytes(),
+                self.fixture("27-stdin.schepf").read_bytes(),
             ):
                 with self.subTest(runtime_failure=source):
                     failure_ir = directory / "failure.ll"
@@ -5000,59 +3088,14 @@ match getType(next) {
             self.link(mutable_ir, mutable_program)
             self.assertEqual(self.run_checked(mutable_program), b"7\n42\nfalse\n7\n42\nfalse\n")
 
-            copy_order = b"""
-                let overwrite = function(cells: &Buffer): Integer32 {
-                    cells[0] = 42;
-                    return 0;
-                };
-                let read = function(cells: Buffer, ignored: Integer32): Integer32 {
-                    return cells[0];
-                };
-                let cells = buffer(65536);
-                cells[0] = 7;
-                printLine(read(cells, overwrite(&cells)));
-                printLine(cells[0]);
-                let iteration: *Integer32 = 0;
-                while iteration < 100 {
-                    read(cells, 0);
-                    iteration = iteration + 1;
-                };
-            """
+            copy_order = self.fixture("30-stdin.schepf").read_bytes()
             copy_ir = directory / "copy_order.ll"
             copy_ir.write_bytes(self.run_checked(compiler_two, input=copy_order))
             copy_program = directory / "copy_order"
             self.link(copy_ir, copy_program)
             self.assertEqual(self.run_checked(copy_program), b"7\n42\n")
 
-            grow_behavior = rb"""
-                let expand = function(values: &GrowBuffer<Integer32>): Integer32 {
-                    appendBytes(&values, b"0123456789\xff\0");
-                    return 99;
-                };
-                let read = function(values: GrowBuffer<Integer32>, ignored: Integer32): Integer32 {
-                    return values.length;
-                };
-                let values = growBuffer<Integer32>();
-                printLine(values.length);
-                printLine(appendBytes(&values, b""));
-                printLine(append(&values, 7));
-                printLine(read(values, expand(&values)));
-                printLine(values.length);
-                printLine(values[11]);
-                printLine(values[12]);
-                values[0] = expand(&values);
-                printLine(values[0]);
-                printLine(values.length);
-                let index: *Integer32 = 0;
-                while index < 1000 {
-                    let local = growBuffer<Integer32>();
-                    append(&local, index);
-                    index = index + 1;
-                    if index < 1000 { continue; };
-                    break;
-                };
-                printLine(index);
-            """
+            grow_behavior = self.fixture("31-stdin.schepf").read_bytes()
             grow_ir = directory / "grow.ll"
             grow_ir.write_bytes(self.run_checked(compiler_two, input=grow_behavior))
             grow_program = directory / "grow"
@@ -5095,7 +3138,7 @@ match getType(next) {
             self.link(bytes_ir, bytes_program)
             self.assertEqual(self.run_checked(bytes_program), b"3\n0\n0\n2\n0\n255\n108\n")
 
-            for source in (b'printLine(b""[0]);', b'printLine(b"A"[-1]);', b'printLine(b"A"[1]);'):
+            for source in (self.fixture("36-stdin.schepf").read_bytes(), self.fixture("37-stdin.schepf").read_bytes(), self.fixture("38-stdin.schepf").read_bytes()):
                 with self.subTest(bytes_bounds=source):
                     bounds_ir = directory / "bytes_bounds.ll"
                     bounds_ir.write_bytes(self.run_checked(compiler_two, input=source))
@@ -5107,34 +3150,7 @@ match getType(next) {
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, b"")
 
-            returns_source = rb"""
-                let Value = record { count: Integer32; };
-                let Empty = record { reserved: Integer32; };
-                let Result = Value | Empty;
-                let snapshot = function(value: &*Value): Value {
-                    let saved = *value;
-                    (*value).count = 42;
-                    return saved;
-                };
-                let choose = function(count: Integer32): Result {
-                    if count > 0 { return choose(count - 1); };
-                    let result: Result = Value { count: 17 };
-                    return result;
-                };
-                let bytes = function(): Bytes {
-                    let payload = b"\0\xFF";
-                    return payload;
-                };
-                let value: *Value = Value { count: 9 };
-                printLine(snapshot(&value).count);
-                printLine(value.count);
-                match getType(let result = choose(1)) {
-                    Value { printLine(result.count); },
-                    Empty { printLine(result.reserved); },
-                };
-                printLine(bytes().length);
-                printLine(bytes()[1]);
-            """
+            returns_source = self.fixture("39-stdin.schepf").read_bytes()
             returns_ir = directory / "returns.ll"
             returns_ir.write_bytes(self.run_checked(compiler_two, input=returns_source))
             returns_program = directory / "returns"
@@ -5177,109 +3193,21 @@ match getType(next) {
             self.link(match_ir, match_program)
             self.assertEqual(self.run_checked(match_program), b"7\n41\n42\n43\n")
 
-            scope_values = b"""
-                let select = function(firstFlag: Boolean, secondFlag: Boolean): Integer32 {
-                    return if firstFlag 1 else if secondFlag scope {
-                        yield 2;
-                    } else 3;
-                };
-                printLine(select(true, true));
-                printLine(select(false, true));
-                printLine(select(false, false));
-                let show = function(flag: Boolean): Integer32 {
-                    let value = scope {
-                        if flag { yield -3; };
-                    };
-                    printLine(value);
-                    return 0;
-                };
-                show(true);
-                show(false);
-                let value = scope {
-                    let inner = scope { yield 8; };
-                    yield if true inner + 1 else 0;
-                };
-                printLine(value);
-                while true {
-                    scope { break; };
-                };
-                scope { yield 10; };
-                if true 11 else 12;
-                printLine(null);
-            """
+            scope_values = self.fixture("41-stdin.schepf").read_bytes()
             scope_ir = directory / "scope_values.ll"
             scope_ir.write_bytes(self.run_checked(compiler_two, input=scope_values))
             scope_program = directory / "scope_values"
             self.link(scope_ir, scope_program)
             self.assertEqual(self.run_checked(scope_program), b"1\n2\n3\n-3\nnull\n9\nnull\n")
 
-            constants = b"""
-                let BUFFER_SIZE: Integer32 = compile 3;
-                let OFFSET = compile -2;
-                let read = function(): Integer32 {
-                    let cells = buffer(BUFFER_SIZE);
-                    cells[2] = OFFSET;
-                    let BUFFER_SIZE = 10;
-                    return BUFFER_SIZE + cells[2];
-                };
-                let items = buffer(BUFFER_SIZE);
-                items[2] = BUFFER_SIZE;
-                printLine(read());
-                printLine(items[2]);
-                let lowerCaseConstant = compile 5;
-                let readLowerCase = function(): Integer32 { return lowerCaseConstant; };
-                printLine(readLowerCase());
-            """
+            constants = self.fixture("42-stdin.schepf").read_bytes()
             constants_ir = directory / "constants.ll"
             constants_ir.write_bytes(self.run_checked(compiler_two, input=constants))
             constants_program = directory / "constants"
             self.link(constants_ir, constants_program)
             self.assertEqual(self.run_checked(constants_program), b"8\n3\n5\n")
 
-            compile_time = b"""
-                let Empty = record { reserved: Integer32; };
-                let Item = record { value: Integer32; };
-                let Row = Empty | Item;
-                let sum = compile function(count: Integer32): Integer32 {
-                    if count == 0 { return 0; };
-                    return count + sum(count - 1);
-                };
-                let change = compile function(row: &*Item): Integer32 {
-                    (*row).value = (*row).value + 1;
-                    return (*row).value;
-                };
-                let calculate = compile function(): Row {
-                    hold item = Item { value: sum(5) };
-                    change(&item);
-                    let scratch = growBuffer<Integer32>();
-                    append(&scratch, item.value);
-                    appendBytes(&scratch, b"A");
-                    let cells = buffer(2);
-                    copyBytes(&cells, 0, b"B");
-                    cells[1] = scratch[0];
-                    hold i = 0;
-                    hold total = 0;
-                    while i < 2 {
-                        total = total + cells[i];
-                        i = i + 1;
-                    };
-                    return Item { value: total + scratch[1] };
-                };
-                let computed: Row = compile calculate();
-                printLine(match getType(computed) {
-                    Empty { yield computed.reserved; },
-                    Item { yield computed.value; },
-                });
-                printLine(compile match getType(computed) {
-                    Empty { yield readByte(); },
-                    Item { yield computed.value + 1; },
-                });
-                let payload = compile scope { yield b"xyz"; };
-                printLine(payload[1]);
-                let local = compile 4;
-                printLine(compile local * 2);
-                printLine(compile scope {});
-            """
+            compile_time = self.fixture("43-stdin.schepf").read_bytes()
             compile_ir = directory / "compile_time.ll"
             compile_ir.write_bytes(self.run_checked(compiler_two, input=compile_time))
             self.assertNotRegex(compile_ir.read_bytes(), rb"@f[0-9]+\(")
@@ -5395,13 +3323,13 @@ match getType(next) {
             )
 
             exact_diagnostics = (
-                (b"print(1)", b"1:9: error: expected ';'\n"),
-                (b"// heading\nprint(1)\nprint(2);\n", b"2:9: error: expected ';'\n"),
-                (b"let value = 1;\r\n\tprint(value)\r\n", b"2:14: error: expected ';'\n"),
-                (b"print((3);\n", b"1:10: error: expected ')'\n"),
-                (b"print(scope { yield 2 });\n", b"1:22: error: expected ';'\n"),
-                (b"// heading\nprint(missing);\n", b"2:7: error: unknown name 'missing'\n"),
-                (b"hold count: *Integer32;\nprint(count);\n", b"2:7: error: variable may be uninitialized\n"),
+                (self.fixture("02-invalid.schepf").read_bytes(), b"1:9: error: expected ';'\n"),
+                (self.fixture("46-stdin.schepf").read_bytes(), b"2:9: error: expected ';'\n"),
+                (self.fixture("47-stdin.schepf").read_bytes(), b"2:14: error: expected ';'\n"),
+                (self.fixture("48-stdin.schepf").read_bytes(), b"1:10: error: expected ')'\n"),
+                (self.fixture("49-stdin.schepf").read_bytes(), b"1:22: error: expected ';'\n"),
+                (self.fixture("50-stdin.schepf").read_bytes(), b"2:7: error: unknown name 'missing'\n"),
+                (self.fixture("51-stdin.schepf").read_bytes(), b"2:7: error: variable may be uninitialized\n"),
             )
             for source, expected in exact_diagnostics:
                 with self.subTest(source=source):
@@ -5413,34 +3341,27 @@ match getType(next) {
                     self.assertEqual(result.stderr, expected)
 
             for invalid, diagnostic in (
-                (b"let number: Integer32 = ;", rb"(?:syntax error|expected [^\n]+)"),
-                (b"let number: Integer32 = true;", rb"type mismatch or invalid operation"),
-                (b"printLine(missing);", rb"unknown name '[^'\n]+'"),
-                (b"break;", rb"invalid control flow"),
-                (b"let A = record { value: Integer32; }; let B = record { value: Integer32; }; "
-                 b"let get = function(): A { return B { value: 1 }; };", rb"type mismatch or invalid operation"),
-                (b"let A = record { value: Integer32; }; let B = record { value: Integer32; }; "
-                 b"let C = record { value: Integer32; }; let AB = A | B; "
-                 b"let get = function(): AB { return C { value: 1 }; };", rb"type mismatch or invalid operation"),
-                (b"let Value = record { value: Integer32; }; "
-                 b"let get = function(flag: Boolean): Value { if flag { return Value { value: 1 }; }; };", rb"invalid control flow"),
-                (b"let get = function(): Bytes { return 1; };", rb"type mismatch or invalid operation"),
-                (b'let get = function(): Integer32 { return b"x"; };', rb"type mismatch or invalid operation"),
-                (b"let get = function(): Missing { return 0; };", rb"unknown name '[^'\n]+'"),
-                (b"let get = function(): Buffer { let values = buffer(1); return values; };", rb"(?:syntax error|expected [^\n]+)"),
-                (b"let values = growBuffer<Integer32>(); append(values, 1);", rb"type mismatch or invalid operation"),
-                (b"let values = growBuffer<Integer32>(); append(&values, true);", rb"type mismatch or invalid operation"),
-                (b"let values = growBuffer<Integer32>(); values.length = 1;", rb"type mismatch or invalid operation"),
-                (b"let values = growBuffer<Integer32>(); printLine(values.capacity);", rb"type mismatch or invalid operation"),
-                (b"let values = growBuffer<Integer32>(1);", rb"type mismatch or invalid operation"),
-                (b"let Entry = record { count: Integer32; }; let values = growBuffer<Entry>(); "
-                 b'appendBytes(&values, b"abc");', rb"type mismatch or invalid operation"),
-                (b"let share = function(cells: &Buffer): Integer32 { return cells[0]; }; "
-                 b"let cells = buffer(1); printLine(share(cells));", rb"type mismatch or invalid operation"),
-                (b"let copy = function(cells: Buffer): Integer32 { return cells[0]; }; "
-                 b"let cells = buffer(1); printLine(copy(&cells));", rb"type mismatch or invalid operation"),
-                (b'let cells = buffer(1); copyBytes(cells, 0, b"A");', rb"type mismatch or invalid operation"),
-                (b"let cells = buffer(1); let reference = &cells;", rb"type mismatch or invalid operation"),
+                (self.fixture("52-stdin.schepf").read_bytes(), rb"(?:syntax error|expected [^\n]+)"),
+                (self.fixture("53-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("54-stdin.schepf").read_bytes(), rb"unknown name '[^'\n]+'"),
+                (self.fixture("55-stdin.schepf").read_bytes(), rb"invalid control flow"),
+                (self.fixture("56-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("57-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("58-stdin.schepf").read_bytes(), rb"invalid control flow"),
+                (self.fixture("59-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("60-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("61-stdin.schepf").read_bytes(), rb"unknown name '[^'\n]+'"),
+                (self.fixture("62-stdin.schepf").read_bytes(), rb"(?:syntax error|expected [^\n]+)"),
+                (self.fixture("63-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("64-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("65-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("66-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("67-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("68-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("69-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("70-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("71-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("72-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
                 (borrow + b"let state = State { count: 1, readyFlag: false }; state.count = 2;", rb"type mismatch or invalid operation"),
                 (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.count = true;", rb"type mismatch or invalid operation"),
                 (borrow + b"let state: *State = State { count: 1, readyFlag: false }; state.missing = 2;", rb"type mismatch or invalid operation"),
@@ -5454,7 +3375,7 @@ match getType(next) {
                  b"let other: *Other = Other { count: 1, readyFlag: false }; printLine(read(&other));", rb"type mismatch or invalid operation"),
                 (borrow + b"let escape = function(state: &*State): Integer32 { return state; };", rb"type mismatch or invalid operation"),
                 (borrow + b"let value = buffer<State>(1); value[0].count = 2;", rb"type mismatch or invalid operation"),
-                (b"let number: *Integer32 = 0; printLine(*number);", rb"type mismatch or invalid operation"),
+                (self.fixture("82-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
                 (union + b"let rows = buffer<Row>(1);", rb"type mismatch or invalid operation"),
                 (union + b"let rows = buffer<Row>(1, 42);", rb"type mismatch or invalid operation"),
                 (union + b"let rows = buffer<Row>(1, Item { value: 1 }, Item { value: 2 });", rb"type mismatch or invalid operation"),
@@ -5475,38 +3396,33 @@ match getType(next) {
                  b"let result: Integer32 = match getType(row) { Item { yield row.value; }, Empty {}, };", rb"type mismatch or invalid operation"),
                 (union + b"let row: Row = Item { value: 1 }; "
                  b"let result = match getType(row) { Item { yield row.value; }, Empty { yield false; }, };", rb"type mismatch or invalid operation"),
-                (b"yield 1;", rb"invalid control flow"),
-                (b"let value: Integer32 = scope {};", rb"type mismatch or invalid operation"),
-                (b"let ORDINARY = 3; let read = function(): Integer32 { return ORDINARY; };", rb"unknown name '[^'\n]+'"),
-                (b"let ORDINARY = 3; let values = buffer(ORDINARY);", rb"type mismatch or invalid operation"),
-                (b"let INPUT = compile readByte();", rb"compile expression depends on runtime data or I/O"),
-                (b"let input = readByte(); let CAPACITY = compile input + 1;",
+                (self.fixture("95-stdin.schepf").read_bytes(), rb"invalid control flow"),
+                (self.fixture("96-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("97-stdin.schepf").read_bytes(), rb"unknown name '[^'\n]+'"),
+                (self.fixture("98-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("99-stdin.schepf").read_bytes(), rb"compile expression depends on runtime data or I/O"),
+                (self.fixture("100-stdin.schepf").read_bytes(),
                  rb"compile expression depends on runtime data or I/O"),
-                (b"let read = compile function(): Integer32 { return readByte(); }; "
-                 b"let VALUE = compile read();", rb"compile expression depends on runtime data or I/O"),
-                (b"let only = compile function(): Integer32 { return 2; }; printLine(only());",
+                (self.fixture("101-stdin.schepf").read_bytes(), rb"compile expression depends on runtime data or I/O"),
+                (self.fixture("102-stdin.schepf").read_bytes(),
                  rb"compile function must be called in a compile expression"),
-                (b"let VALUE = compile 1 / 0;", rb"division by zero during compile-time evaluation"),
-                (b"let VALUE = compile scope { while true {}; yield 0; };",
+                (self.fixture("103-stdin.schepf").read_bytes(), rb"division by zero during compile-time evaluation"),
+                (self.fixture("104-stdin.schepf").read_bytes(),
                  rb"compile-time evaluation limit exceeded"),
-                (b"let SIZE = compile 3; let read = function(SIZE: Integer32): Integer32 { "
-                 b"let values = buffer(SIZE); return 0; };", rb"type mismatch or invalid operation"),
-                (b"let uninitialized: Integer32;", rb"(?:syntax error|expected [^\n]+)"),
-                (b"hold rejected: Integer32 = 3;", rb"hold requires a mutable type annotation[^\n]+"),
-                (b"let fixed = 3; fixed = 4;", rb"type mismatch or invalid operation"),
-                (b"hold uninitialized: *Integer32; printLine(uninitialized);", rb"variable may be uninitialized"),
+                (self.fixture("105-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("106-stdin.schepf").read_bytes(), rb"(?:syntax error|expected [^\n]+)"),
+                (self.fixture("107-stdin.schepf").read_bytes(), rb"hold requires a mutable type annotation[^\n]+"),
+                (self.fixture("108-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("109-stdin.schepf").read_bytes(), rb"variable may be uninitialized"),
                 (record + b"hold uninitialized: *Entry; printLine(uninitialized.count);", rb"variable may be uninitialized"),
-                (b"hold maybe: *Boolean; let flag = false && (maybe = true); printLine(maybe);", rb"variable may be uninitialized"),
-                (b"let result: *Integer32; let flag = false; "
-                 b"if flag { result = 1; }; printLine(result);", rb"variable may be uninitialized"),
-                (b"let result: *Integer32; let flag = false; "
-                 b"if flag { hold result = 1; } else { result = 2; }; printLine(result);", rb"variable may be uninitialized"),
-                (b"hold result: *Integer32; let flag = false; "
-                 b"while flag { result = 1; }; printLine(result);", rb"variable may be uninitialized"),
+                (self.fixture("111-stdin.schepf").read_bytes(), rb"variable may be uninitialized"),
+                (self.fixture("112-stdin.schepf").read_bytes(), rb"variable may be uninitialized"),
+                (self.fixture("113-stdin.schepf").read_bytes(), rb"variable may be uninitialized"),
+                (self.fixture("114-stdin.schepf").read_bytes(), rb"variable may be uninitialized"),
                 (union + b"let Bad = Item | Item;", rb"type mismatch or invalid operation"),
                 (union + b"let Bad = Row | Item;", rb"type mismatch or invalid operation"),
-                (b"let Empty = record {};", rb"type mismatch or invalid operation"),
-                (b"let Entry = record { count: Integer32; count: Boolean; };", rb"type mismatch or invalid operation"),
+                (self.fixture("117-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("118-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
                 (record + b"let row = Entry { count: 1 };", rb"type mismatch or invalid operation"),
                 (record + b"let row = Entry { count: 1, count: 2 };", rb"type mismatch or invalid operation"),
                 (record + b"let row = Entry { count: true, readyFlag: false };", rb"type mismatch or invalid operation"),
@@ -5519,22 +3435,22 @@ match getType(next) {
                 (record + b"let Other = record { count: Integer32; readyFlag: Boolean; }; "
                  b"let read = function(rows: Buffer<Entry>): Integer32 { return rows[0].count; }; "
                  b"let other = buffer<Other>(1); printLine(read(other));", rb"type mismatch or invalid operation"),
-                (b"let rows = buffer<Missing>(1);", rb"unknown name '[^'\n]+'"),
-                (b"printLine(true < false);", rb"type mismatch or invalid operation"),
-                (b"printLine(1 !== true);", rb"type mismatch or invalid operation"),
-                (b"printLine(1 < 2 == 3);", rb"type mismatch or invalid operation"),
-                (b"printLine(true / 2);", rb"type mismatch or invalid operation"),
-                (b"printLine(2 % false);", rb"type mismatch or invalid operation"),
-                (b"printLine(b'');", rb"invalid character or byte literal"),
-                (b"printLine(b'AB');", rb"invalid character or byte literal"),
-                (rb"printLine(b'\xG0');", rb"invalid character or byte literal"),
-                (b'let bytes = b"unterminated;', rb"invalid character or byte literal"),
-                (b'let bytes = b"standalone"; bytes[0] = 1;', rb"type mismatch or invalid operation"),
-                (b'let bytes = b"abc"; printLine(bytes.capacity);', rb"type mismatch or invalid operation"),
-                (b'let value: Bytes = 3;', rb"type mismatch or invalid operation"),
-                (b'let get = function(value: Bytes): Integer32 { return value.length; }; printLine(get(3));', rb"type mismatch or invalid operation"),
-                (b'let cells = growBuffer<Integer32>(); appendBytes(&cells, 3);', rb"type mismatch or invalid operation"),
-                (b'let cells = buffer(2); copyBytes(&cells, true, b"A");', rb"type mismatch or invalid operation"),
+                (self.fixture("128-stdin.schepf").read_bytes(), rb"unknown name '[^'\n]+'"),
+                (self.fixture("129-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("130-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("131-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("132-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("133-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("134-stdin.schepf").read_bytes(), rb"invalid character or byte literal"),
+                (self.fixture("135-stdin.schepf").read_bytes(), rb"invalid character or byte literal"),
+                (self.fixture("136-stdin.schepf").read_bytes(), rb"invalid character or byte literal"),
+                (self.fixture("137-stdin.schepf").read_bytes(), rb"invalid character or byte literal"),
+                (self.fixture("138-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("139-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("140-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("141-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("142-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
+                (self.fixture("143-stdin.schepf").read_bytes(), rb"type mismatch or invalid operation"),
             ):
                 with self.subTest(invalid=invalid):
                     result = subprocess.run(

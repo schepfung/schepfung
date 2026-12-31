@@ -1,0 +1,1 @@
+scope a { scope named a { yield 1; }; };

@@ -1,0 +1,1 @@
+hold result: *Integer32; let flag = false; while flag { result = 1; }; printLine(result);

@@ -1,0 +1,44 @@
+
+                let Empty = record { reserved: Integer32; };
+                let Item = record { value: Integer32; };
+                let Row = Empty | Item;
+                let sum = compile function(count: Integer32): Integer32 {
+                    if count == 0 { return 0; };
+                    return count + sum(count - 1);
+                };
+                let change = compile function(row: &*Item): Integer32 {
+                    (*row).value = (*row).value + 1;
+                    return (*row).value;
+                };
+                let calculate = compile function(): Row {
+                    hold item = Item { value: sum(5) };
+                    change(&item);
+                    let scratch = growBuffer<Integer32>();
+                    append(&scratch, item.value);
+                    appendBytes(&scratch, b"A");
+                    let cells = buffer(2);
+                    copyBytes(&cells, 0, b"B");
+                    cells[1] = scratch[0];
+                    hold i = 0;
+                    hold total = 0;
+                    while i < 2 {
+                        total = total + cells[i];
+                        i = i + 1;
+                    };
+                    return Item { value: total + scratch[1] };
+                };
+                let computed: Row = compile calculate();
+                printLine(match getType(computed) {
+                    Empty { yield computed.reserved; },
+                    Item { yield computed.value; },
+                });
+                printLine(compile match getType(computed) {
+                    Empty { yield readByte(); },
+                    Item { yield computed.value + 1; },
+                });
+                let payload = compile scope { yield b"xyz"; };
+                printLine(payload[1]);
+                let local = compile 4;
+                printLine(compile local * 2);
+                printLine(compile scope {});
+            

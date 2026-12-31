@@ -1,0 +1,1 @@
+let byte: Byte | Null = compile +1i32;

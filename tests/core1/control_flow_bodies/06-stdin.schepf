@@ -1,0 +1,6 @@
+
+                let Present = record { value: Integer32; };
+                let Absent = record { reserved: Integer32; };
+                let Choice = Present | Absent;
+                let choice: Choice = Present { value: 1 };
+            match getType(choice) { otherwise 2, Present then 1, };

@@ -1,0 +1,1 @@
+let x = compile scope { while true named first { break; }; while true { continue to first; }; };

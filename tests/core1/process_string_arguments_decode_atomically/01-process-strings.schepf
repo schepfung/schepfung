@@ -1,0 +1,16 @@
+
+                let result = process::args();
+                let args = result handle (error: InvalidUTF8Error) {
+                    printLine(error.argumentIndex ?? -1);
+                    printLine(error.byteOffset);
+                    for raw in process::argsBytes() { printLine(raw.length); };
+                    quit 7;
+                };
+                printLine(args.length);
+                for argument: String in args {
+                    printLine(argument.length);
+                    printLine(argument);
+                };
+                let again = process::args() !! quit 8;
+                printLine(again.length);
+            

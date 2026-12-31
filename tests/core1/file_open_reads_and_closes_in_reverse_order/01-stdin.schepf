@@ -1,0 +1,22 @@
+
+let printFirst = function(file: &File): Null {
+    let next = file.readByte();
+    match getType(next) {
+        Byte { printLine(next); },
+        Null { quit 1; },
+        ReadError { quit 1; },
+    };
+    return null;
+};
+scope {
+    let first = File::open("./첫 파일") handle (_: OpenError) quit 1;
+    let second = File::open("./second") handle quit 1;
+    printFirst(&first);
+    let nextSecond = second.readByte();
+    match getType(nextSecond) {
+        Byte { printLine(nextSecond); },
+        Null { quit 1; },
+        ReadError { quit 1; },
+    };
+} handle (_: ScopeExit<CloseError>) quit 1;
+printLine(999);

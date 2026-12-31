@@ -1,0 +1,2 @@
+hold count: *Integer32;
+print(count);

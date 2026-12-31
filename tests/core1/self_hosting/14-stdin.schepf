@@ -1,0 +1,1 @@
+let Counter = class { public let add: Method<*Self> = method(): Integer32 { return 1; }; }; printLine(Counter().add());

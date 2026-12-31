@@ -1,0 +1,16 @@
+
+                let data = b"A\nZ";
+                let first = for item: Byte in data { break item; };
+                printLine(first);
+                for item in data { printLine(item); };
+                hold count = 0;
+                for data do count = count + 1;
+                for b"" do quit 9;
+                printLine(count);
+                let computed = compile scope {
+                    hold last: *Byte = 0;
+                    for item: Byte in b"XY" { last = item; };
+                    yield last;
+                };
+                printLine(computed);
+            

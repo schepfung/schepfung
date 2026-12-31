@@ -1,0 +1,1 @@
+let State = record { count: Integer32; readyFlag: Boolean; }; let value = buffer<State>(1); value[0].count = 2;

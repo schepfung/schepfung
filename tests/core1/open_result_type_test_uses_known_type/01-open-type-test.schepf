@@ -1,0 +1,6 @@
+
+                let result = File::open("input.txt");
+                let errorType = OpenError;
+                assert result !is OpenError handle quit 1;
+                assert result !is errorType handle quit 2;
+            

@@ -1,0 +1,12 @@
+
+                print("한") handle quit 7;
+                print("글\0") handle quit 7;
+                print(42) handle quit 7;
+                printLine() handle quit 7;
+                print(stream: io::stderr(), content: false) handle quit 8;
+                print("끝", io::stderr()) handle quit 8;
+                scope {
+                    let output = File::openWrite("text.bin") handle quit 1;
+                    print(content: "file", stream: output) handle quit 1;
+                } handle quit 1;
+            

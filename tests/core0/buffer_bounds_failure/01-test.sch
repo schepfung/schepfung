@@ -1,0 +1,1 @@
+let cells = buffer(2); print(cells[-1]); let marker: Integer32 = 42; print(marker);

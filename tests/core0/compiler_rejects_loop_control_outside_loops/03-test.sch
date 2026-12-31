@@ -1,0 +1,1 @@
+let bad = function(): Integer32 { if true { break; } return 0; };

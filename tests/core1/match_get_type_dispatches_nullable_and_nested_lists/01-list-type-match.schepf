@@ -1,0 +1,21 @@
+
+                let rows: List<List<Integer32>> = [[1], [2, 3]];
+                let count = match getType(rows) {
+                    List<List<Integer32>> then rows.length,
+                };
+                printLine(count);
+                let seen = compile scope {
+                    let maybe: List<Byte> | Null = [];
+                    yield match getType(maybe) {
+                        List<Byte> then maybe.length,
+                        Null then -1,
+                    };
+                };
+                printLine(seen);
+                let texts = process::args() !! quit 1;
+                let answer: List<Integer32> | Null = if texts.length > 0 then [10, 20] else null;
+                match getType(answer) {
+                    List<Integer32> { printLine(answer.length); },
+                    Null then printLine(-1),
+                };
+            

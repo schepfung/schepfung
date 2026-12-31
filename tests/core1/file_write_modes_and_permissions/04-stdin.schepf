@@ -1,0 +1,19 @@
+
+scope {
+    let input = File::open("./source") handle quit 1;
+    let output = File::openReadWrite("./destination", File::FLAGS::OPEN_EXISTING, File::FLAGS::APPEND) handle quit 1;
+    
+let before = output.readByte();
+match getType(before) {
+    Byte { printLine(before); },
+    Null { quit 1; },
+    ReadError { quit 1; },
+};
+
+    let next = input.readByte();
+    match getType(next) {
+        Byte { output.writeByte(next) handle quit 1; },
+        Null { quit 1; },
+        ReadError { quit 1; },
+    };
+} handle quit 1;

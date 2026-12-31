@@ -1,0 +1,23 @@
+let Empty = record { reserved: Integer32; }; let Item = record { value: Integer32; }; let Row = Empty | Item; 
+                let create = function(): Integer32 { printLine(99); return 7; };
+                let set = function(rows: &Buffer<Row>): Integer32 {
+                    rows[0] = Empty { reserved: 13 };
+                    return 0;
+                };
+                let rows = buffer<Row>(2, Item { value: create() });
+                let snapshot: Row = rows[0];
+                set(&rows);
+                match getType(let row = rows[0]) {
+                    Empty { printLine(row.reserved); },
+                    Item { printLine(row.value); },
+                };
+                match getType(snapshot) {
+                    Item { printLine(snapshot.value); },
+                    Empty { printLine(snapshot.reserved); },
+                };
+                rows[1] = snapshot;
+                match getType(let row = rows[1]) {
+                    Empty { printLine(row.reserved); },
+                    Item { printLine(row.value); },
+                };
+            

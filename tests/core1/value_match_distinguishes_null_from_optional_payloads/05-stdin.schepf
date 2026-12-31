@@ -1,0 +1,1 @@
+let f = function(present: Boolean): Null { let flag = if present then false else null; return match flag { true then, null then, }; };

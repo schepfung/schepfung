@@ -1,0 +1,23 @@
+
+                let sum = compile scope {
+                    let numbers = [10, 20, 30];
+                    hold total: *Integer32 = numbers[-4] !! 0;
+                    for item: Integer32 in numbers { total = total + item; };
+                    yield total + numbers.length;
+                };
+                let text: List<String> = compile ["한", "é"];
+                let raw: List<Bytes> = compile [b"ab", b"c"];
+                let missing = compile scope {
+                    let empty: List<Integer32> = [];
+                    yield empty[0] handle (_: EmptyListError) { yield 42; };
+                };
+                let stored = compile scope {
+                    let empty: List<Integer32> = [];
+                    yield empty[0];
+                };
+                printLine(sum);
+                for word in text { printLine(word); };
+                printLine((raw[0] !! quit 1).length);
+                printLine(missing);
+                printLine(stored !! 9);
+            

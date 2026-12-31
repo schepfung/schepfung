@@ -1,0 +1,14 @@
+
+                let result = compile scope {
+                    hold text = "가👩‍💻나";
+                    let original = text;
+                    let inserted = (text[-2] = "é!") !! "bad";
+                    let deleted = (text[1] = "") !! "bad";
+                    let failure = (text[99] = "missing") handle (e: IndexError) {
+                        if e is IndexError { yield "index"; };
+                        yield "bad";
+                    };
+                    yield [text, original, inserted, deleted, failure, text[::-1]];
+                };
+                for text in result { printLine(text); };
+            

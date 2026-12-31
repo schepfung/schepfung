@@ -1,0 +1,1 @@
+let render = function(value: String): String { return value; }; let text: String | Null = null; if text !== null {}; render(text);

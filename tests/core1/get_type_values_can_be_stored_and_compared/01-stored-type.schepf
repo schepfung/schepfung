@@ -1,0 +1,15 @@
+
+                let text: String | Null = inputLine() handle;
+                let original = getType(text);
+                let stringType = getType("");
+                let nullType = getType(null);
+                hold current = original;
+                printLine(current == stringType) handle quit 9;
+                printLine(current !== nullType) handle quit 9;
+                printLine(current is String | Null) handle quit 9;
+                current = nullType;
+                printLine(current === getType(null)) handle quit 9;
+                printLine(current !=== original) handle quit 9;
+                printLine(compile (getType(42) == getType(7))) handle quit 9;
+                printLine(compile (getType(42) !== getType(true))) handle quit 9;
+            

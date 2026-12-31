@@ -1,0 +1,1 @@
+let result: *Integer32; let flag = false; if flag { result = 1; }; printLine(result);

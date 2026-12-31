@@ -1,0 +1,38 @@
+
+                hold values = rangeTo(2147483647);
+                let first = for i: Integer32 in values { break i; };
+                let second = for i in values { break i; };
+                printLine(first);
+                printLine(second);
+                hold independent = values;
+                printLine(for i in independent { break i; });
+                printLine(for i in values { break i; });
+                scope { independent = range(9, 10); };
+                printLine(for i in independent { break i; });
+
+                for i in range(5, 0, step: -2) { printLine(i); };
+                for i in inclusiveRange(2147483646, 2147483647, step: 2) { printLine(i); };
+                for i in inclusiveRange(-2147483647, -2147483648, step: -2) { printLine(i); };
+                for rangeTo(4, step: 0) do quit 10;
+                for rangeTo(2) do;
+                let done = for inclusiveRangeTo(2) {};
+                printLine(done);
+                let jumped = for i in rangeTo(3) named outer {
+                    for j in rangeTo(3) {
+                        if j === 0 { continue; };
+                        if i === 0 { continue to outer; };
+                        break j to outer;
+                    };
+                };
+                printLine(jumped);
+
+                let computed = compile scope {
+                    hold digits = rangeTo(2147483647);
+                    for digits { break; };
+                    hold copied = digits;
+                    for copied { break; };
+                    for digit: Integer32 in digits { yield digit; };
+                    yield 99;
+                };
+                printLine(computed);
+            

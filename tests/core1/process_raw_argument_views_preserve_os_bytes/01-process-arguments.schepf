@@ -1,0 +1,12 @@
+
+                let all = process::argv();
+                let args = process::argsBytes();
+                printLine(all.length);
+                printLine(args.length);
+                for arg: Bytes in all {
+                    for byte in arg { printLine(byte); };
+                    printLine(-1);
+                };
+                for arg in args { printLine(arg.length); };
+                for arg in process::argsBytes() { printLine(arg.length); };
+            

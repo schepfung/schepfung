@@ -1,0 +1,17 @@
+
+                hold count = 0;
+                let outer = 42;
+                let result: Integer32 = while true named outer {
+                    count = count + 1;
+                    while true named inner {
+                        if count < 3 { continue to outer; };
+                        break outer to outer;
+                    };
+                };
+                let empty = while true named outer {
+                    while true { break to outer; };
+                };
+                printLine(result) handle quit 9;
+                printLine(count) handle quit 9;
+                printLine(empty) handle quit 9;
+            

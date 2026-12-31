@@ -1,0 +1,38 @@
+
+                let max: Byte = 255;
+                let two: Byte = 2;
+                printLine(max + two) handle quit 9;
+                printLine(two - max) handle quit 9;
+                printLine(max * two) handle quit 9;
+                printLine(max / two) handle quit 9;
+                printLine(max % two) handle quit 9;
+                printLine(max == 255) handle quit 9;
+                printLine(two < max) handle quit 9;
+                printLine(max > 300) handle quit 9;
+                printLine(max !== -1) handle quit 9;
+                let signed: Integer32 = 300;
+                printLine(max < signed) handle quit 9;
+                printLine(signed > max) handle quit 9;
+                printLine(max == signed) handle quit 9;
+                printLine(signed == max) handle quit 9;
+                printLine(max + signed) handle quit 9;
+                printLine(signed + max) handle quit 9;
+                let negative: Integer32 = -1;
+                printLine(max + negative) handle quit 9;
+                printLine(negative + max) handle quit 9;
+                printLine(max === 255) handle quit 9;
+                printLine(max === 255u8) handle quit 9;
+                let foldedByte = compile (255u8 + 2u8);
+                let foldedMixed = compile (255u8 + 1i32);
+                let foldedOrder = compile (1i32 + 255u8);
+                let foldedCompare = compile (2u8 < 255i32);
+                printLine(foldedByte) handle quit 9;
+                printLine(foldedMixed) handle quit 9;
+                printLine(foldedOrder) handle quit 9;
+                printLine(foldedCompare) handle quit 9;
+                if 2u8 < 255i32 {
+                    printLine(1) handle quit 9;
+                } else {
+                    printLine(0) handle quit 9;
+                };
+            

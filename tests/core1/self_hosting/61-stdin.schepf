@@ -1,0 +1,1 @@
+let get = function(): Missing { return 0; };

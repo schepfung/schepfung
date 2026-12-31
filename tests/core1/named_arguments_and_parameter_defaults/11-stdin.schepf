@@ -1,0 +1,1 @@
+let add = compile function(a: Integer32): Integer32 { return a; }; let r = compile add(z: 1);

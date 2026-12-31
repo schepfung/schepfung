@@ -1,0 +1,14 @@
+
+                let byteResult = function(value: Byte | Null): Byte | Null ! ReadError {
+                    return value;
+                };
+                let intResult = function(value: Integer32 | Null ! ReadError): Integer32 | Null ! ReadError {
+                    return value;
+                };
+                let byte: Byte | Null = io::stdin().readByte() handle quit 7;
+                let integer: Integer32 | Null = readByte() handle quit 7;
+                let widened: Byte | Null ! ReadError = byte;
+                io::stdout().writeByte((widened handle quit 8) ?? 42u8) handle quit 9;
+                io::stdout().writeByte((byteResult(byte) handle quit 8) ?? 42u8) handle quit 9;
+                printLine((intResult(integer) handle quit 8) ?? 42) handle quit 9;
+            

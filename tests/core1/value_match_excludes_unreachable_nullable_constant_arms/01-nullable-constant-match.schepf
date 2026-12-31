@@ -1,0 +1,26 @@
+
+                let byte = compile function(value: Byte | Null): Byte | Null { return value; };
+                let present: Byte | Null = compile 0;
+                let absent: Integer32 | Null = compile null;
+                let text: String | Null = compile "한\0";
+                let classify = function(): Integer32 {
+                    let flag: Boolean | Null = compile false;
+                    hold assigned: *Integer32;
+                    match flag { true then, false { assigned = 8; }, null then, };
+                    let fromNull: Integer32 = match absent { 0 then "unreachable", null then 3, otherwise false, };
+                    let fromByte: Integer32 = match present { null then "unreachable", 0 then 4, otherwise false, };
+                    let fallback: Integer32 = match (compile byte(255)) { 0 then false, null then "unreachable", otherwise 5, };
+                    let decoded: Integer32 = match text {
+                        "" then false, null then "unreachable", "\xED\x95\x9C\x00" then 6, otherwise false,
+                    };
+                    return assigned + fromNull + fromByte + fallback + decoded;
+                };
+                let classifyArgument = function(present: Byte | Null): Integer32 {
+                    return match present { 0 then 1, null then 2, otherwise 3, };
+                };
+                printLine(classify()) handle quit 9;
+                hold mutable: *Byte | Null = compile 0;
+                mutable = null;
+                printLine(match mutable { 0 then 1, null then 2, otherwise 3, }) handle quit 9;
+                printLine(classifyArgument(255)) handle quit 9;
+            

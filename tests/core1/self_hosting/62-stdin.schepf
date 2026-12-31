@@ -1,0 +1,1 @@
+let get = function(): Buffer { let values = buffer(1); return values; };

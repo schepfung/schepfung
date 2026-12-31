@@ -1,0 +1,11 @@
+
+                let twice = function(value: Integer32,): Integer32 { return value + value; };
+                let Counter = class {
+                    public let add = method(left: Integer32, right: Integer32,): Integer32 {
+                        return left + right;
+                    };
+                };
+                let counter = Counter();
+                printLine(counter.add(twice(3,), 1,),);
+                io::stdout().writeByte(65u8,) handle quit 4;
+            

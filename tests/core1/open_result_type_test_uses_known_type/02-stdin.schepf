@@ -1,0 +1,1 @@
+let result = File::open("input.txt"); let copy = result;

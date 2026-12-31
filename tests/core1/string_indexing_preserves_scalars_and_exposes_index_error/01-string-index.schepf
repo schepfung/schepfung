@@ -1,0 +1,21 @@
+
+                let pick = function(text: String, index: Integer32): String ! IndexError {
+                    return text[index];
+                };
+                let text = "가👩‍💻é";
+                let joined: String ! IndexError = pick(text, 2);
+                assert joined !is IndexError handle quit 2;
+                assert joined is (String ! IndexError) handle quit 2;
+                printLine(joined !! quit 3) handle quit 4;
+                printLine(pick(text, 5) !! quit 3) handle quit 4;
+                let missing = pick(text, text.length) handle (error: IndexError) {
+                    assert error is IndexError handle quit 5;
+                    yield "end";
+                };
+                printLine(missing) handle quit 4;
+                printLine(text[-1] !! "wrong") handle quit 4;
+                printLine(text[-7] !! "negative") handle quit 4;
+                printLine(""[0] !! "empty") handle quit 4;
+                let line = inputLine() !! quit 6;
+                printLine(line[1] !! "short") handle quit 4;
+            

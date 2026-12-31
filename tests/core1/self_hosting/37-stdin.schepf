@@ -1,0 +1,1 @@
+printLine(b"A"[-1]);

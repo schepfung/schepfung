@@ -1,0 +1,10 @@
+
+                let outer = 3;
+                let result: Integer32 = scope outer {
+                    scope named inner { yield outer to outer; };
+                    yield "unreachable";
+                };
+                let local = scope named outer { yield 5 to outer; };
+                printLine(result) handle quit 9;
+                printLine(local) handle quit 9;
+            

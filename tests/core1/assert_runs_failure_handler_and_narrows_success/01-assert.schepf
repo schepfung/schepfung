@@ -1,0 +1,15 @@
+
+                let unwrap = function(text: String | Null): String {
+                    assert text !== null handle { return "fallback;"; };
+                    return text;
+                };
+                let condition = function(value: Boolean): Boolean {
+                    print("check;") handle quit 9;
+                    return value;
+                };
+                let text = inputLine() handle;
+                print(unwrap(text)) handle quit 9;
+                assert condition(text !== null) handle quit 7;
+                assert false handle { print("handled;") handle quit 9; };
+                assert false handle quit;
+            

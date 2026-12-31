@@ -1,0 +1,16 @@
+
+                let result: Integer32 = while true {
+                    let inner: Integer32 = while true { break 3; };
+                    break inner + 4;
+                };
+                let line: String | Null = inputLine() handle;
+                let recovered = while line !== null { break line; };
+                let unreachable: Null = while 2 < 1 { break "unreachable"; };
+                let empty = while true { break; };
+                printLine(result) handle quit 9;
+                print(recovered ?? "fallback;") handle quit 9;
+                printLine(unreachable) handle quit 9;
+                printLine(empty) handle quit 9;
+                while true { break print("evaluated;") handle quit 9; };
+                printLine(compile while true { break 11; }) handle quit 9;
+            

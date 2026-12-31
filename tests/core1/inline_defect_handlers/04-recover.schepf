@@ -1,0 +1,5 @@
+
+                let byte: Byte = 65;
+                io::stdout().writeByte(byte) !! null;
+                writeErrorByte(82);
+            

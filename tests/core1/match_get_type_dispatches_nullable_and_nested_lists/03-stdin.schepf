@@ -1,0 +1,1 @@
+let a: List<Byte> | Null = null; match getType(a) { List<Byte> then 0, };

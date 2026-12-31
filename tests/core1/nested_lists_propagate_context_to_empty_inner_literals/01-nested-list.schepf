@@ -1,0 +1,24 @@
+
+                let count = function(groups: List<List<Integer32>>): Integer32 {
+                    hold total = 0;
+                    for group: List<Integer32> in groups {
+                        for item in group { total = total + item; };
+                    };
+                    return total;
+                };
+                let groups: List<List<Integer32>> = [[], [1, 2], [3]];
+                printLine(count(groups[::-1]));
+                printLine(count([[], [7]]));
+                let selected: List<Integer32> = groups[-3];
+                printLine(selected.length);
+                let empty: List<List<Integer32>> = [];
+                let read = function(values: List<List<Integer32>>): List<Integer32> ! EmptyListError {
+                    return values[0];
+                };
+                let fallback: List<Integer32> = read(empty) !! [8];
+                printLine(fallback[0] !! quit 1);
+                let source: List<List<String>> = compile [[], ["가", "나"]];
+                for row in source {
+                    for text in row { printLine(text); };
+                };
+            

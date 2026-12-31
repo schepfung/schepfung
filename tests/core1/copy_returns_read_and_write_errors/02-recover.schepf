@@ -1,0 +1,10 @@
+
+                let value = io::stdin().readByte() handle (_: ReadError) {
+                    let fallback: Byte = 65;
+                    yield fallback;
+                };
+                if value == null { quit; };
+                if null !== value {
+                    io::stdout().writeByte(value) handle quit 8;
+                };
+            

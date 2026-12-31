@@ -1,0 +1,9 @@
+
+                for raw in process::argv() {
+                    for value in raw { printLine(value); };
+                    printLine(-1);
+                };
+                let args = process::args() !! quit 9;
+                printLine(args.length);
+                quit 5;
+            

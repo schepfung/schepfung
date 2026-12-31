@@ -1,0 +1,1 @@
+let share = function(cells: &Buffer): Integer32 { return cells[0]; }; let cells = buffer(1); printLine(share(cells));

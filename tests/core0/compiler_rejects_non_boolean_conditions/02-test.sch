@@ -1,0 +1,1 @@
+let n: Integer32 = 1; while n {}

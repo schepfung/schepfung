@@ -1,0 +1,28 @@
+
+                let Value = record { count: Integer32; };
+                let Empty = record { reserved: Integer32; };
+                let Result = Value | Empty;
+                let snapshot = function(value: &*Value): Value {
+                    let saved = *value;
+                    (*value).count = 42;
+                    return saved;
+                };
+                let choose = function(count: Integer32): Result {
+                    if count > 0 { return choose(count - 1); };
+                    let result: Result = Value { count: 17 };
+                    return result;
+                };
+                let bytes = function(): Bytes {
+                    let payload = b"\0\xFF";
+                    return payload;
+                };
+                let value: *Value = Value { count: 9 };
+                printLine(snapshot(&value).count);
+                printLine(value.count);
+                match getType(let result = choose(1)) {
+                    Value { printLine(result.count); },
+                    Empty { printLine(result.reserved); },
+                };
+                printLine(bytes().length);
+                printLine(bytes()[1]);
+            

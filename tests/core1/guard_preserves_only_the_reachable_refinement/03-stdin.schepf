@@ -1,0 +1,1 @@
+let f = function(v: String | Null): String { scope { if v === null { yield null; }; }; return v; };

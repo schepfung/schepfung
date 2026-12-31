@@ -1,0 +1,24 @@
+
+                let positive = +10;
+                let byte: Byte = +0xFFu8;
+                let hex = compile 0x10i32;
+                let binary: Byte = 0b1010_1010u8;
+                let decimal = 0128i32;
+                let negative = -0x10i32;
+                let minimum = compile -0x8000_0000i32;
+                let plusByte: Byte | Null = compile +0x7Fu8;
+                let chosen = compile match +10 { +10 then 3, otherwise 0, };
+                let octet: Byte = 0x0A;
+                let matched = match octet { +10u8 then 4, otherwise 0, };
+                printLine(positive) handle quit 9;
+                printLine(byte) handle quit 9;
+                printLine(hex) handle quit 9;
+                printLine(binary) handle quit 9;
+                printLine(decimal) handle quit 9;
+                printLine(negative) handle quit 9;
+                printLine(minimum) handle quit 9;
+                printLine(plusByte ?? 0) handle quit 9;
+                printLine(chosen) handle quit 9;
+                printLine(matched) handle quit 9;
+                printLine(+1) handle quit 9;
+            

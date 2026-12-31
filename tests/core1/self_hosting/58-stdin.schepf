@@ -1,0 +1,1 @@
+let Value = record { value: Integer32; }; let get = function(flag: Boolean): Value { if flag { return Value { value: 1 }; }; };

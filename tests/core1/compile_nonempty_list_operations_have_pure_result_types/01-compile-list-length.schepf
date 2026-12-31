@@ -1,0 +1,22 @@
+
+                let number: Integer32 = compile [10, 20][-1];
+                let word: String = compile ["하나", "둘"][3];
+                let data: Bytes = compile [b"xyz"][0];
+                let stored: Integer32 = compile scope {
+                    hold values = [1];
+                    let result: Integer32 = values[0] = 19;
+                    yield result + values[0];
+                };
+                let recovered = compile scope {
+                    hold values: *List<Integer32> = [1];
+                    values = [];
+                    yield (values[0] = 99) !! 7;
+                };
+                let forwarded: Integer32 ! EmptyListError = compile [42][0];
+                printLine(number);
+                printLine(word);
+                printLine(data.length);
+                printLine(stored);
+                printLine(recovered);
+                printLine(forwarded !! quit 1);
+            

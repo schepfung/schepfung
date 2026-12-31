@@ -1,0 +1,4 @@
+
+let relay = function(output: &Writable, byte: Byte): Null ! WriteError {
+    return output.writeByte(byte);
+};

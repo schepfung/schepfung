@@ -1,0 +1,12 @@
+
+                let line: String | Null = inputLine() handle;
+                let absent: String | Null = null;
+                let expected: String | Null = "한\0😎\n";
+                printLine(line == expected) handle quit 9;
+                printLine(line !== expected) handle quit 9;
+                printLine(line == absent) handle quit 9;
+                printLine(line == "") handle quit 9;
+                printLine("한\x00😎" == "한\0😎") handle quit 9;
+                printLine(compile ("한\x00😎" == "한\0😎")) handle quit 9;
+                printLine(compile ("한\0😎" !== "한\0😏")) handle quit 9;
+            

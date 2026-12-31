@@ -1,0 +1,50 @@
+
+                let number = compile function(x: Integer32 | Null): Integer32 | Null {
+                    hold copy: *Integer32 | Null;
+                    copy = x;
+                    return copy;
+                };
+                let text = function(x: String | Null): String | Null { return x; };
+                let numberOr = compile function(x: Integer32 | Null): Integer32 {
+                    return x ?? (1 / 0);
+                };
+                let describe = compile function(x: Boolean | Null): Integer32 {
+                    return match getType(x) {
+                        Boolean then if x then 1 else 2,
+                        Null then 3,
+                    };
+                };
+                let absent: Integer32 | Null = compile number(null);
+                let zero = compile number(0);
+                let first = compile numberOr(zero);
+                let second = compile (absent ?? 7);
+                let empty = compile text("");
+                let absentText = compile text(null);
+                let textChecks = compile (empty === "" && absentText !== empty && absentText == null);
+                let typeChecks = compile (getType(zero) == Integer32 && getType(absent) == Null);
+                let valueCase = compile scope {
+                    let flag: Boolean | Null = false;
+                    yield match flag { true then 1, false then 2, null then 3, };
+                };
+                let snapshotCase = compile scope {
+                    hold current: *Integer32 | Null = 4;
+                    let snapshot = current;
+                    current = null;
+                    yield match getType(let result = snapshot) {
+                        Null then 10,
+                        otherwise result ?? 11,
+                    };
+                };
+                printLine(first) handle quit 9;
+                printLine(second) handle quit 9;
+                printLine(zero) handle quit 9;
+                printLine(absent) handle quit 9;
+                printLine(empty) handle quit 9;
+                printLine(absentText) handle quit 9;
+                printLine(textChecks) handle quit 9;
+                printLine(typeChecks) handle quit 9;
+                printLine(compile describe(false)) handle quit 9;
+                printLine(compile describe(null)) handle quit 9;
+                printLine(valueCase) handle quit 9;
+                printLine(snapshotCase) handle quit 9;
+            

@@ -1,0 +1,15 @@
+
+                let stride = compile 2;
+                let values = [10, 20, 30, 40];
+                let copy = values;
+                let wrapped = copy[3:2:stride];
+                let result: Integer32 = wrapped[-1];
+                printLine(result);
+                let reversed: String = ["가", "나"][::-1][0];
+                printLine(reversed);
+                let saved = compile [1, 2, 3];
+                let edge: Integer32 = saved[-1:99][0];
+                printLine(edge);
+                let empty = values[::0];
+                printLine(empty[0] !! 7);
+            

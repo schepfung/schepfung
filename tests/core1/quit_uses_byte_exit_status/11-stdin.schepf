@@ -1,0 +1,4 @@
+
+scope {
+    let file = File::open("./missing") handle quit 1;
+} handle quit 1;

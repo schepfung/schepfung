@@ -1,0 +1,1 @@
+let n: Integer32 | Null = 1; let result: Byte | Null ! ReadError = n;

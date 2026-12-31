@@ -1,0 +1,1 @@
+let bytes = b"standalone"; bytes[0] = 1;

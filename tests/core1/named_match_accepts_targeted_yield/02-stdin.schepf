@@ -1,0 +1,1 @@
+scope same { match 1 named same { otherwise, }; };

@@ -1,0 +1,1 @@
+let items = [1]; let items: List<Integer32> = []; let x: Integer32 = items[0];

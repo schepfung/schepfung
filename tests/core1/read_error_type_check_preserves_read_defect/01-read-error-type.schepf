@@ -1,0 +1,9 @@
+
+                let result = io::stdin().readByte();
+                assert result is Byte | Null ! ReadError handle quit 6;
+                assert result !is ReadError handle quit 7;
+                assert (ReadError is ReadError) handle quit 8;
+                assert (compile (1 !is ReadError)) handle quit 9;
+                let value = result handle (_: ReadError) quit 10;
+                io::stdout().writeByte(value ?? 42u8) handle quit 11;
+            

@@ -1,0 +1,1 @@
+let f = function(flag: Boolean): Integer32 { return match flag { true then 1, false then "still reachable", }; };

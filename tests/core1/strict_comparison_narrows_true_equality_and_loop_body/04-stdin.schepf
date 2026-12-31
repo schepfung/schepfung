@@ -1,0 +1,1 @@
+let text: String | Null = inputLine() handle; let asText = function(value: String): String { return value; }; while text === "ok\n" { break; }; asText(text);

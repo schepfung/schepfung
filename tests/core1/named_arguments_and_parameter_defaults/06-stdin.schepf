@@ -1,0 +1,1 @@
+let f = function(a: Integer32, b: Integer32): Integer32 { return a; }; printLine(f(1));

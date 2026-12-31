@@ -1,0 +1,17 @@
+
+                let BUFFER_SIZE: Integer32 = compile 3;
+                let OFFSET = compile -2;
+                let read = function(): Integer32 {
+                    let cells = buffer(BUFFER_SIZE);
+                    cells[2] = OFFSET;
+                    let BUFFER_SIZE = 10;
+                    return BUFFER_SIZE + cells[2];
+                };
+                let items = buffer(BUFFER_SIZE);
+                items[2] = BUFFER_SIZE;
+                printLine(read());
+                printLine(items[2]);
+                let lowerCaseConstant = compile 5;
+                let readLowerCase = function(): Integer32 { return lowerCaseConstant; };
+                printLine(readLowerCase());
+            

@@ -1,0 +1,11 @@
+
+                let read = function(): Byte | Null ! ReadError {
+                    return io::stdin().readByte();
+                };
+                let forward = function(value: (Byte | Null) ! ReadError): Byte | Null ! ReadError {
+                    return value;
+                };
+                let raw: (Byte | Null) ! ReadError = read();
+                let value = forward(raw) handle quit 7;
+                io::stdout().writeByte(value ?? 42u8) handle quit 8;
+            

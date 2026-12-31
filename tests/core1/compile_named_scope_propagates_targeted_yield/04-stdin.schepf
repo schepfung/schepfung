@@ -1,0 +1,1 @@
+let value = compile scope a { while true named a { break; }; };

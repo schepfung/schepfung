@@ -1,0 +1,12 @@
+
+                let pick = function(items: List<Integer32>, index: Integer32): Integer32 ! EmptyListError {
+                    return items[index];
+                };
+                let values: List<Integer32> = [10, -20, 30,];
+                for value: Integer32 in values[::-1] { printLine(value); };
+                printLine(pick(values, -4) !! quit 1);
+                printLine(pick([], 0) !! 42);
+                if values.length > 0 { printLine(values[4]); };
+                let promoted = function(): Integer32 ! EmptyListError { return -7; };
+                printLine(promoted() !! quit 2);
+            

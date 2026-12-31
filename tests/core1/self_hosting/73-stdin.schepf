@@ -1,0 +1,1 @@
+let State = record { count: Integer32; readyFlag: Boolean; }; let state = State { count: 1, readyFlag: false }; state.count = 2;

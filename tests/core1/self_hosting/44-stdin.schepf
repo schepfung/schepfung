@@ -1,0 +1,45 @@
+let Empty = record { reserved: Integer32; }; let Item = record { value: Integer32; }; let Row = Empty | Item; 
+                let choose = function(flag: Boolean): Integer32 {
+                    let result: *Integer32;
+                    if flag { return 3; } else { result = 4; };
+                    return result;
+                };
+                let afterLoop = function(flag: Boolean): Integer32 {
+                    hold result: *Integer32;
+                    while true {
+                        if flag { result = 5; break; };
+                        result = 6;
+                        break;
+                    };
+                    return result;
+                };
+                let afterScope = function(flag: Boolean): Integer32 {
+                    hold result: *Integer32;
+                    scope {
+                        if flag { result = 7; yield 0; };
+                        result = 8;
+                    };
+                    return result;
+                };
+                let afterMatch = function(row: Row): Integer32 {
+                    hold result: *Integer32;
+                    match getType(row) {
+                        Empty { result = row.reserved; },
+                        Item { result = row.value; },
+                    };
+                    return result;
+                };
+                printLine(choose(true));
+                printLine(choose(false));
+                printLine(afterLoop(true));
+                printLine(afterLoop(false));
+                printLine(afterScope(true));
+                printLine(afterScope(false));
+                printLine(afterMatch(Item { value: 9 }));
+                hold entry = Item { value: 10 };
+                entry = Item { value: 11 };
+                printLine(entry.value);
+                hold bytes: *Bytes;
+                bytes = b"ok";
+                printLine(bytes.length);
+            

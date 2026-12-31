@@ -1,0 +1,1 @@
+writeErrorByte(true);

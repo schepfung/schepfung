@@ -1,0 +1,14 @@
+
+                let line = inputLine() handle;
+                let present = line !== null;
+                let value = match present named chosen {
+                    true { scope inner { yield 7 to chosen; }; },
+                    false then 8,
+                };
+                let classified = match getType(line) named chosen {
+                    String { scope named inner { yield 9 to chosen; }; },
+                    Null then 10,
+                };
+                printLine(value) handle quit 4;
+                printLine(classified) handle quit 4;
+            

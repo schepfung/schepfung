@@ -1,0 +1,1 @@
+hold x: *Boolean | Null = true; x = 0;

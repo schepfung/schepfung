@@ -1,0 +1,15 @@
+let State = record { count: Integer32; readyFlag: Boolean; }; 
+                let inspect = function(state: &*State): Integer32 {
+                    let old = *state;
+                    *state = State { count: 42, readyFlag: true };
+                    return old.count;
+                };
+                let index: *Integer32 = 0;
+                while index < 2 {
+                    let value: *State = State { count: 7, readyFlag: false };
+                    printLine(inspect(&value));
+                    printLine(value.count);
+                    printLine(value.readyFlag = false);
+                    index = index + 1;
+                };
+            

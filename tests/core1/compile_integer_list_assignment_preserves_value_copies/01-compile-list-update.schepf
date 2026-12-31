@@ -1,0 +1,16 @@
+
+                let result = compile scope {
+                    hold values: *List<Integer32> = [10, 20, 30];
+                    let copy = values;
+                    let reversed = values[::-1];
+                    hold order = 0;
+                    let stored = (values[scope { order = 1; yield -4; }] =
+                        scope { order = order * 10 + 2; yield 77; }) !! 0;
+                    hold empty: *List<Integer32> = [];
+                    let fallback = (empty[4] = scope { order = order * 10 + 3; yield 9; })
+                        handle (_: EmptyListError) { yield -1; };
+                    yield [stored, values[2] !! 0, copy[2] !! 0, reversed[0] !! 0,
+                           fallback, empty.length, order];
+                };
+                for value in result { printLine(value); };
+            

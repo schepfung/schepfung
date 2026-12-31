@@ -1,0 +1,2 @@
+let file = File::openWrite("a.txt");
+printLine("Hello", file) !! quit 1;

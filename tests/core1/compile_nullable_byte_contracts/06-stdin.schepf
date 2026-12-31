@@ -1,0 +1,1 @@
+let f = compile function(): Byte | Null { hold x: *Byte | Null = null; x = 256; return x; }; let y = compile f();

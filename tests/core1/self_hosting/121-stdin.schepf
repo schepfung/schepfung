@@ -1,0 +1,1 @@
+let Entry = record { count: Integer32; readyFlag: Boolean; }; let row = Entry { count: true, readyFlag: false };

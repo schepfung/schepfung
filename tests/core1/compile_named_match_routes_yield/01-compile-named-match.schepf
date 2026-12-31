@@ -1,0 +1,14 @@
+
+                let value: Byte = compile match 1 named chosen {
+                    1 { scope inner { yield 255 to chosen; }; },
+                    otherwise 0,
+                };
+                let result = compile scope outer {
+                    match getType(let item = 7) named chosen {
+                        Integer32 { yield item to outer; },
+                    };
+                    yield 0;
+                };
+                printLine(value) handle quit 9;
+                printLine(result) handle quit 9;
+            

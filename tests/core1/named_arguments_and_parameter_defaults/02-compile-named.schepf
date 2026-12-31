@@ -1,0 +1,9 @@
+
+                let add = compile function(a: Integer32, b: Integer32 = 10, c: Integer32 ?= 100): Integer32 { return a + b + c; };
+                let r1 = compile add(1);
+                let r2 = compile add(c: 3, a: 1);
+                let r3 = compile add(1, 2);
+                printLine(r1);
+                printLine(r2);
+                printLine(r3);
+            

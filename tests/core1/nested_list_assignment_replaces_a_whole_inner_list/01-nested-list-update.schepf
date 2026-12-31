@@ -1,0 +1,21 @@
+
+                hold rows: *List<List<Integer32>> = [[1], [2, 3]];
+                let original = rows;
+                let replacement = (rows[-3] = [7, 8]) !! quit 1;
+                printLine(replacement.length);
+                for value in rows[1] !! quit 2 { printLine(value); };
+                for value in original[1] !! quit 4 { printLine(value); };
+                hold empty: *List<List<Integer32>> = [];
+                let fallback = (empty[0] = []) !! [9];
+                printLine(fallback[0] !! quit 3);
+                printLine(empty.length);
+                let folded = compile scope {
+                    hold values: *List<List<Boolean>> = [[true], [true, true]];
+                    let copy = values;
+                    let stored: List<Boolean> = values[0] = [false];
+                    yield [stored, values[0], copy[0]];
+                };
+                for group in folded {
+                    for flag in group { printLine(flag); };
+                };
+            

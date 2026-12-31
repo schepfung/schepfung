@@ -1,0 +1,13 @@
+
+                let read = function(): String ! ReadError, InvalidUTF8Error {
+                    return inputLine();
+                };
+                let result = read();
+                assert result is String ! InvalidUTF8Error, ReadError handle quit 6;
+                assert result !is InvalidUTF8Error handle quit 7;
+                assert (InvalidUTF8Error !is ReadError) handle quit 8;
+                assert (compile (InvalidUTF8Error is InvalidUTF8Error)) handle quit 9;
+                let line = result handle (_: InvalidUTF8Error) quit 10
+                    handle (_: ReadError) quit 11;
+                print(line) handle quit 12;
+            

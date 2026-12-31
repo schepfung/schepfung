@@ -1,0 +1,13 @@
+
+                let args = process::args() !! quit 8;
+                let backward = args[::-1];
+                printLine(backward.length);
+                for argument in backward { printLine(argument); };
+                for argument in args[3:2:2] { printLine(argument); };
+                for argument in args[1:3:-1] { printLine(argument); };
+                printLine(backward[-2:99][0] !! "empty");
+                printLine(args[::0].length);
+                let raw = process::argv()[1:][::-2];
+                for argument in raw { printLine(argument.length); };
+                printLine((raw[-1] handle (_: EmptyListError) { yield b""; }).length);
+            

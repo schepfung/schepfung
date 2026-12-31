@@ -1,0 +1,1 @@
+let number: Integer32 = 5; print(number[0]);

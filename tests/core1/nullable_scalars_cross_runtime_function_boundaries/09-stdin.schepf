@@ -1,0 +1,1 @@
+let f = function(x: Integer32 | Null): Integer32 { return x; };

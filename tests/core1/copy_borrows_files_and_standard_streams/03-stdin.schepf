@@ -1,0 +1,11 @@
+
+let next = io::stdin().readByte();
+match getType(next) {
+    Byte {
+        io::stdout().writeByte(next) handle (_: WriteError) {
+            io::stderr().writeByte(next) handle quit 1;
+        };
+    },
+    Null { quit 1; },
+    ReadError { quit 1; },
+};

@@ -1,0 +1,17 @@
+
+                let narrow: Byte = 65;
+                let wide: Integer32 = 65;
+                let letter = io::stdin().readByte() handle quit 9;
+                let line: String | Null = inputLine() handle;
+                let absent: String | Null = null;
+                printLine(narrow === wide) handle quit 9;
+                printLine(narrow !=== wide) handle quit 9;
+                printLine(letter === narrow) handle quit 9;
+                printLine(letter === wide) handle quit 9;
+                printLine(letter === absent) handle quit 9;
+                printLine(line === absent) handle quit 9;
+                printLine(line === "") handle quit 9;
+                printLine(line === "한\0\n") handle quit 9;
+                printLine(compile ("한\x00" === "한\0")) handle quit 9;
+                printLine(compile (null === null && true !=== 1)) handle quit 9;
+            

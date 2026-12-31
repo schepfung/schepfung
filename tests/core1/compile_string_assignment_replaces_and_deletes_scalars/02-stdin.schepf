@@ -1,0 +1,1 @@
+let r = compile scope { let text = "a"; text[0] = "b"; yield text; };

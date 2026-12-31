@@ -1,0 +1,43 @@
+
+                hold counter = 0;
+                let bump = function(value: Integer32): Integer32 {
+                    printLine(value);
+                    return value;
+                };
+                2 + bump(1);
+                let cells = buffer(1);
+                &cells;
+                let result = (let added: Integer32 = if true 2 else 0);
+                printLine(result + added);
+                if false {
+                    bump(99);
+                } else if true {
+                    scope {
+                        if true { counter = counter + 1; };
+                        yield 7;
+                    };
+                } else {
+                    bump(98);
+                };
+                printLine(while counter < 4 {
+                    counter = counter + 1;
+                    if counter == 2 { continue; };
+                    if counter == 3 { break; };
+                });
+                printLine(counter);
+                let value = readByte();
+                match getType(value) {
+                    Integer32 { bump(value); },
+                    Null { bump(0); },
+                    ReadError { quit 1; },
+                };
+                printLine(if true { bump(5); } else { bump(6); });
+                printLine(if false 9);
+                printLine(compile (let folded = 6) + folded);
+                printLine(compile while false {});
+                printLine(compile scope {
+                    let flag = true;
+                    while (let flag = false) {};
+                    yield flag;
+                });
+            

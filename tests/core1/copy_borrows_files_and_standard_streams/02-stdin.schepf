@@ -1,0 +1,30 @@
+
+let copy = function(input: &Readable, output: &Writable): Null {
+    while true {
+        let next = input.readByte();
+        match getType(next) {
+            Byte { output.writeByte(next) handle quit 1; },
+            Null { return null; },
+            ReadError { quit 1; },
+        };
+    };
+};
+printLine(9);
+scope {
+    let output = io::stdout();
+    copy(io::stdout(), io::stdin());
+};
+scope {
+    let input = File::open("./input") handle quit 1;
+    let output = File::openReadWrite("./output") handle quit 1;
+    copy(&input, &output);
+} handle quit 1;
+scope {
+    let input = File::open("./input") handle quit 1;
+    copy(&input, io::stderr());
+} handle quit 1;
+scope {
+    let input = File::open("./input") handle quit 1;
+    copy(&input, io::stdout());
+} handle quit 1;
+copy(io::stdin(), io::stdout());

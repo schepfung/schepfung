@@ -1,0 +1,1 @@
+let r = compile scope { hold text = "a"; text[0] = 1; yield text; };

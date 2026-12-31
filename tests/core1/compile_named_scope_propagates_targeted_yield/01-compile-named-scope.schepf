@@ -1,0 +1,15 @@
+
+                let value: Byte = compile scope named outer {
+                    while true {
+                        match 1 {
+                            1 { scope inner { yield 255 to outer; }; },
+                            otherwise,
+                        };
+                        break;
+                    };
+                    yield 0;
+                };
+                let local = compile scope outer { yield 7 to outer; };
+                printLine(value) handle quit 9;
+                printLine(local) handle quit 9;
+            

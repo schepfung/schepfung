@@ -1,0 +1,6 @@
+
+scope {
+    let first = File::open("./첫 파일") handle quit 1;
+    let second = File::open("./second") handle quit 1;
+    quit 3;
+} handle quit 1;

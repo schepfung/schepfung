@@ -1,0 +1,1 @@
+let x = compile (1u8 & 1i32);

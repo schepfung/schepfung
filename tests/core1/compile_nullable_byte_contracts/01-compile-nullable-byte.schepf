@@ -1,0 +1,34 @@
+
+                let copy = compile function(value: Byte | Null): Byte | Null {
+                    hold result: *Byte | Null = 255;
+                    result = value;
+                    return result;
+                };
+                let pick = compile function(present: Boolean): Byte | Null {
+                    return if present then 255 else null;
+                };
+                let unwrap = compile function(value: Byte | Null): Byte {
+                    return match getType(value) { Byte then value, Null then 42, };
+                };
+                let zero = compile copy(0);
+                let missing = compile copy(null);
+                let maximum = compile pick(true);
+                let fromScope: Byte | Null = compile scope { yield 1; };
+                let ordinary: Byte = compile match true { true then 5, false then 6, };
+                let fallback = compile (missing ?? 7);
+                let notMissing = compile (zero ?? (1 / 0));
+                let strict = compile (zero === notMissing && zero !=== 0 && missing == null);
+                printLine(zero) handle quit 9;
+                printLine(missing) handle quit 9;
+                printLine(maximum) handle quit 9;
+                printLine(fromScope) handle quit 9;
+                printLine(ordinary) handle quit 9;
+                printLine(compile (getType(fallback) == Byte)) handle quit 9;
+                printLine(fallback) handle quit 9;
+                printLine(strict) handle quit 9;
+                printLine(compile unwrap(pick(false))) handle quit 9;
+                printLine(compile unwrap(maximum)) handle quit 9;
+                printLine(compile match zero { 0 then 8, null then 9, otherwise 10, }) handle quit 9;
+                let runtime = function(value: Byte | Null): Byte | Null { return value; };
+                printLine(runtime(maximum)) handle quit 9;
+            

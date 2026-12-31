@@ -1,0 +1,15 @@
+
+scope {
+    let input = File::open("./source") handle quit 1;
+    let output = File::openWrite("./destination") handle quit 1;
+    
+    let next = input.readByte();
+    match getType(next) {
+        Byte { 
+let written: Null ! WriteError = output.writeByte(next);
+written handle (_: WriteError) { printLine(77); };
+ },
+        Null { quit 1; },
+        ReadError { quit 1; },
+    };
+} handle quit 1;

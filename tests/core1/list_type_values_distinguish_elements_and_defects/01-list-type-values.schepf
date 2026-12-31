@@ -1,0 +1,22 @@
+
+                let actual = List<List<Integer32>>;
+                let groups: List<List<Integer32>> = [[], [1, 2]];
+                printLine(groups is List<List<Integer32>>);
+                printLine(groups !is List<List<Byte>>);
+                printLine(groups is actual);
+                printLine(getType(groups) === actual);
+                printLine(getType(groups) is (List<List<Integer32>> ! EmptyListError));
+                let check = compile scope {
+                    let inferred = [[true]];
+                    yield getType(inferred) === List<List<Boolean>>;
+                };
+                printLine(check);
+                let empty: List<Integer32> = [];
+                let unknown = empty[0];
+                printLine(unknown is (Integer32 ! EmptyListError));
+                printLine(unknown !is EmptyListError);
+                let input = process::args();
+                printLine(input is (List<String> ! InvalidUTF8Error));
+                let List = 3;
+                printLine(List < 4);
+            
