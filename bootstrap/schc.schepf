@@ -6623,6 +6623,17 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
         let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[node + NODE_TOKEN]);
         if binding > 0 && !bindings[binding].mutableFlag && bindings[binding].nonemptyList { return true; };
     };
+    if mem[node] == NODE_SLICE {
+        let bounds = mem[node + NODE_SECOND];
+        if mem[bounds + NODE_FIRST] == 0 && mem[bounds + NODE_SECOND] == 0 {
+            let stepNode = mem[bounds + NODE_THIRD];
+            let step = if stepNode == 0 then evaluated(TOKEN_INTEGER32, 1)
+                else literalOperand(&mem, &source, &tokens, stepNode);
+            if step.typeCode == TOKEN_INTEGER32 && step.data !== 0 {
+                return knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, mem[node + NODE_FIRST]);
+            };
+        };
+    };
     return knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, node) > 0;
 };
 

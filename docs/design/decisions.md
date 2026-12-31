@@ -133,6 +133,8 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 다른 작업 디렉터리의 대화와 로컬에 없는 대화는 이 목록의 확인 범위 밖이다.
 다른 위치에서 이루어진 설계·제안 논의를 확인하면 같은 목록에 추가한다.
 
+- [전체 슬라이스의 양의 길이 보장](codex-turns.md#turn-full-slice-length)
+
 ## 테스트 기록
 
 - [Core 0과 Core 1 테스트 소스 분리](codex-turns.md#turn-separate-test-sources)

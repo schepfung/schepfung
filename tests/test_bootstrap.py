@@ -476,14 +476,16 @@ class BootstrapTests(unittest.TestCase):
             source.write_bytes(self.fixture("01-slice-length.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "20\n나\n3\n7\n".encode())
+            self.assertEqual(self.run_checked(program, "one", "two"), "20\n나\n3\n7\ntwo\n".encode())
             for invalid in (
                 self.fixture("02-stdin.schepf").read_bytes(),
                 self.fixture("03-stdin.schepf").read_bytes(),
                 self.fixture("04-stdin.schepf").read_bytes(),
+                self.fixture("05-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
-                self.assertIn(b"got Integer32 ! EmptyListError", result.stderr)
+                self.assertIn(b"! EmptyListError", result.stderr)
 
     def test_core1_nullable_list_checks_narrow_and_coalesce_without_consuming_empty(self):
         with tempfile.TemporaryDirectory() as temp:

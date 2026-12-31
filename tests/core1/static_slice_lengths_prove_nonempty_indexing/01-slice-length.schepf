@@ -12,4 +12,10 @@
                 printLine(edge);
                 let empty = values[::0];
                 printLine(empty[0] !! 7);
-            
+
+let args = process::args() !! quit 1;
+if args.length > 0 {
+    let copy = args[:];
+    let last: String = copy[::-2][0];
+    printLine(last);
+};
