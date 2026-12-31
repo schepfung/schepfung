@@ -1,0 +1,6 @@
+let recovered: List<String> = process::args() !! [];
+let blockRecovery: List<String> = process::args() handle (_: InvalidUTF8Error) {
+    yield [];
+};
+printLine(recovered.length);
+printLine(blockRecovery.length);

@@ -901,6 +901,12 @@ class BootstrapTests(unittest.TestCase):
             source.write_bytes(self.fixture("02-process-strings.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program, input=b"a" + bytes([255]) + b"\n"), b"-1\n1\n")
+            source.write_bytes(self.fixture("05-list-recovery.schepf").read_bytes())
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program, "one"), b"1\n1\n")
+            result = subprocess.run([bytes(program), bytes([255])], capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"0\n0\n", b""))
+
             for invalid in (self.fixture("03-stdin.schepf").read_bytes(),
                             self.fixture("04-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)

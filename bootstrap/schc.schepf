@@ -9516,8 +9516,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 };
             };
             if owner == 0 { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); };
+            let region = flows[nodeIndex(owner)];
+            hold valueContext: *Integer32 = region.expected;
+            if valueContext == 0 && mem[owner] == NODE_HANDLE_BLOCK && listElementType(region.typeCode) > 0 {
+                valueContext = region.typeCode;
+            };
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
-                first, EMIT_VALUE, depth + 1, flows[nodeIndex(owner)].expected);
+                first, EMIT_VALUE, depth + 1, valueContext);
             if value.typeCode == TYPE_NO_FLOW { return value; };
             restoreArgumentStack(&mem, &output, codegen, &flows, flows[nodeIndex(owner)].entryCall);
             emitGrowRelease(&mem, &output, codegen, flows[nodeIndex(owner)].mark);
