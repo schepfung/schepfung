@@ -6568,6 +6568,17 @@ let emitScalarMatchTest = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
 };
 
 // Expressions, value control, and statement lists recurse into one another.
+let knownSliceOperand = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
+        expression: Integer32): EvaluatedValue {
+    let name = mem[expression + NODE_TOKEN];
+    if mem[expression] == NODE_ATOM && tokens[name].kind == TOKEN_IDENTIFIER {
+        let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
+        if binding > 0 && bindings[binding].mutableFlag { return evaluated(0, 0); };
+    };
+    return knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
+};
+
 let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
         heap: &GrowBuffer<Integer32>, node: Integer32): Integer32 {
@@ -6585,12 +6596,7 @@ let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
         while part <= NODE_THIRD {
             let expression = mem[bounds + part];
             if expression > 0 {
-                let name = mem[expression + NODE_TOKEN];
-                if mem[expression] == NODE_ATOM && tokens[name].kind == TOKEN_IDENTIFIER {
-                    let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
-                    if binding > 0 && bindings[binding].mutableFlag { return -1; };
-                };
-                let value = knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
+                let value = knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
                 if value.typeCode !== TOKEN_INTEGER32 { return -1; };
                 if part == NODE_FIRST { start = evalSliceBoundary(value.data, length); };
                 if part == NODE_SECOND { end = evalSliceBoundary(value.data, length); };
@@ -6628,7 +6634,7 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
         if mem[bounds + NODE_FIRST] == 0 && mem[bounds + NODE_SECOND] == 0 {
             let stepNode = mem[bounds + NODE_THIRD];
             let step = if stepNode == 0 then evaluated(TOKEN_INTEGER32, 1)
-                else literalOperand(&mem, &source, &tokens, stepNode);
+                else knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, stepNode);
             if step.typeCode == TOKEN_INTEGER32 && step.data !== 0 {
                 return knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, mem[node + NODE_FIRST]);
             };

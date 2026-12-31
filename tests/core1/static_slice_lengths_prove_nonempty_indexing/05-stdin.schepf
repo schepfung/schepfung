@@ -1,1 +1,1 @@
-let args = process::argsBytes(); if args.length > 0 { let item: Bytes = args[::0][0]; };
+let args = process::argsBytes(); hold step = compile 1; step = 0; if args.length > 0 { let item: Bytes = args[::step][0]; };

@@ -16,6 +16,7 @@
 let args = process::args() !! quit 1;
 if args.length > 0 {
     let copy = args[:];
-    let last: String = copy[::-2][0];
+    let reverseStep = compile -2;
+    let last: String = copy[::reverseStep][0];
     printLine(last);
 };
