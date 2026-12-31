@@ -94,6 +94,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 | 파일 열기 결과의 출력 스트림 진단 | [오류 위치 수정](codex-turns.md#turn-open-result-stream-diagnostic) · [줄·바이트 입출력 진단](codex-turns.md#turn-stream-use-diagnostics) | [파일 입출력 규칙](io.md#확정) |
 | 컴파일러 타입 불일치 진단 | [기대 타입과 실제 타입 표시](codex-turns.md#turn-type-mismatch-diagnostics) · [정수 리터럴 접미사 진단](codex-turns.md#turn-literal-type-diagnostics) | [변경 이력](../../CHANGELOG.md#core-10-설계--미출시) |
 | Core 1 바이트열 타입 분기 | [런타임과 컴파일 시점의 Bytes 분기](codex-turns.md#turn-bytes-type-match) | [검토 기록](source-review.md#core-1-출력과-제어-흐름-및-연산자) |
+| 정적 경계 목록 슬라이스의 길이 추론 | [예약 회차](codex-turns.md#turn-static-slice-length) | [확정 규칙과 구현 범위](source-review.md#정적-경계-목록-슬라이스의-길이-추론) |
 | 널 가능 목록의 비교와 병합 | [예약 회차](codex-turns.md#turn-nullable-list-checks) | [확정 규칙과 구현 범위](source-review.md#널-가능-목록의-비교와-병합) |
 | 널 가능 목록의 타입 분기 | [예약 회차](codex-turns.md#turn-list-type-match) | [확정 규칙과 구현 범위](source-review.md#널-가능-목록의-타입-분기) |
 | 목록 타입 값과 결점 계약 검사 | [예약 회차](codex-turns.md#turn-list-type-values) | [확정 규칙과 구현 범위](source-review.md#목록-타입-값과-결점-계약-검사) |

@@ -682,6 +682,39 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_static_slice_lengths_prove_nonempty_indexing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "slice-length.schepf"
+            program = directory / "slice-length"
+            source.write_text("""
+                let stride = compile 2;
+                let values = [10, 20, 30, 40];
+                let copy = values;
+                let wrapped = copy[3:2:stride];
+                let result: Integer32 = wrapped[-1];
+                printLine(result);
+                let reversed: String = ["가", "나"][::-1][0];
+                printLine(reversed);
+                let saved = compile [1, 2, 3];
+                let edge: Integer32 = saved[-1:99][0];
+                printLine(edge);
+                let empty = values[::0];
+                printLine(empty[0] !! 7);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "20\n나\n3\n7\n".encode())
+            for invalid in (
+                b"let value: Integer32 = [1][::0][0];",
+                b"let value: Integer32 = [1][1:1][0];",
+                b"hold step = compile 1; step = 0; let value: Integer32 = [1][::step][0];",
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"got Integer32 ! EmptyListError", result.stderr)
+
     def test_core1_nullable_list_checks_narrow_and_coalesce_without_consuming_empty(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

@@ -327,6 +327,7 @@ let Binding = record {
     constantNode: Integer32;
     narrowedValue: Boolean;
     nonemptyList: Boolean;
+    fixedListLength: Integer32;
 };
 
 let EmptyNode = record { reserved: Integer32; };
@@ -2623,7 +2624,7 @@ let bind = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     let slot = (*codegen).bindingEnd;
     if slot >= BINDING_TABLE_CAPACITY { reject(&source, tokens[token].byteOffset, ERROR_RESOURCE_LIMIT); };
     bindings[slot] = Binding {
-        token: token, typeCode: typeCode, registerId: pointer, mutableFlag: mutableFlag, initializedBinding: 0, constantNode: 0, narrowedValue: false, nonemptyList: false,
+        token: token, typeCode: typeCode, registerId: pointer, mutableFlag: mutableFlag, initializedBinding: 0, constantNode: 0, narrowedValue: false, nonemptyList: false, fixedListLength: -1,
     };
     (*codegen).bindingEnd = slot + 1;
     return slot;
@@ -4917,6 +4918,18 @@ let evalSliceBoundary = function(boundary: Integer32, length: Integer32): Intege
     return if position > length then length else position;
 };
 
+let evalSliceStride = function(step: Integer32, length: Integer32): Integer32 {
+    // A stride at least as large as the span selects at most one item.
+    if step < 0 - length || step > length { return length; };
+    return if step > 0 then step else 0 - step;
+};
+
+let evalSliceCount = function(start: Integer32, end: Integer32, step: Integer32, length: Integer32): Integer32 {
+    hold distance: *Integer32 = if step > 0 then end - start else start - end;
+    if distance < 0 { distance = distance + length; };
+    return if distance == 0 || step == 0 then 0 else 1 + (distance - 1) / evalSliceStride(step, length);
+};
+
 let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
         flows: &GrowBuffer<FlowState>, heap: &GrowBuffer<Integer32>, node: Integer32, mode: Integer32,
@@ -5322,12 +5335,8 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let forward = step > 0;
         if mem[second + NODE_FIRST] == 0 && !forward { start = length; };
         if mem[second + NODE_SECOND] == 0 && forward { end = length; };
-        hold distance: *Integer32 = if forward then end - start else start - end;
-        if distance < 0 { distance = distance + length; };
-        // A stride at least as large as the span selects at most one item.
-        let stride = if step < 0 - length || step > length then length
-            else if forward then step else 0 - step;
-        let count = if distance == 0 || step == 0 then 0 else 1 + (distance - 1) / stride;
+        let stride = evalSliceStride(step, length);
+        let count = evalSliceCount(start, end, step, length);
         hold address: *Integer32 = 0;
         if textSlice {
             address = source.length;
@@ -6521,23 +6530,62 @@ let emitScalarMatchTest = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
 };
 
 // Expressions, value control, and statement lists recurse into one another.
+let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
+        heap: &GrowBuffer<Integer32>, node: Integer32): Integer32 {
+    let kind = mem[node];
+    if kind == NODE_LIST_LITERAL { return mem[node + NODE_SECOND]; };
+    if kind == NODE_SLICE {
+        let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap,
+            mem[node + NODE_FIRST]);
+        if length < 0 { return -1; };
+        let bounds = mem[node + NODE_SECOND];
+        hold start: *Integer32 = 0;
+        hold end: *Integer32 = 0;
+        hold step: *Integer32 = 1;
+        hold part: *Integer32 = NODE_FIRST;
+        while part <= NODE_THIRD {
+            let expression = mem[bounds + part];
+            if expression > 0 {
+                let name = mem[expression + NODE_TOKEN];
+                if mem[expression] == NODE_ATOM && tokens[name].kind == TOKEN_IDENTIFIER {
+                    let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
+                    if binding > 0 && bindings[binding].mutableFlag { return -1; };
+                };
+                let value = knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
+                if value.typeCode !== TOKEN_INTEGER32 { return -1; };
+                if part == NODE_FIRST { start = evalSliceBoundary(value.data, length); };
+                if part == NODE_SECOND { end = evalSliceBoundary(value.data, length); };
+                if part == NODE_THIRD { step = value.data; };
+            };
+            part = part + 1;
+        };
+        if mem[bounds + NODE_FIRST] == 0 && step < 0 { start = length; };
+        if mem[bounds + NODE_SECOND] == 0 && step > 0 { end = length; };
+        return evalSliceCount(start, end, step, length);
+    };
+    if kind == NODE_ATOM {
+        let token = mem[node + NODE_TOKEN];
+        if tokens[token].kind !== TOKEN_IDENTIFIER { return -1; };
+        let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, token);
+        if binding > 0 {
+            return if bindings[binding].mutableFlag then -1 else bindings[binding].fixedListLength;
+        };
+    } else if kind !== TOKEN_COMPILE {
+        return -1;
+    };
+    let constant = knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, node);
+    return if listElementType(constant.typeCode) > 0 then heap[constant.data] else -1;
+};
+
 let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
         heap: &GrowBuffer<Integer32>, node: Integer32): Boolean {
-    if mem[node] == NODE_LIST_LITERAL { return mem[node + NODE_SECOND] > 0; };
-    let kind = mem[node];
-    if kind == NODE_ATOM {
-        let token = mem[node + NODE_TOKEN];
-        if tokens[token].kind !== TOKEN_IDENTIFIER { return false; };
-        let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, token);
-        if binding > 0 {
-            return !bindings[binding].mutableFlag && bindings[binding].nonemptyList;
-        };
-    } else if kind !== TOKEN_COMPILE {
-        return false;
+    if mem[node] == NODE_ATOM && tokens[mem[node + NODE_TOKEN]].kind == TOKEN_IDENTIFIER {
+        let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[node + NODE_TOKEN]);
+        if binding > 0 && !bindings[binding].mutableFlag && bindings[binding].nonemptyList { return true; };
     };
-    let constant = knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, node);
-    return listElementType(constant.typeCode) > 0 && heap[constant.data] > 0;
+    return knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, node) > 0;
 };
 
 let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
@@ -9297,8 +9345,12 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if inferred <= 0 || isBuffer(inferred) || (isBorrow(inferred) && !standardBinding) {
                 reject(&source, tokens[token].byteOffset, ERROR_TYPE);
             };
-            let nonempty = kind == TOKEN_LET && listElementType(inferred) > 0
-                && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
+            hold fixedLength: *Integer32 = -1;
+            hold nonempty: *Boolean = false;
+            if kind == TOKEN_LET && listElementType(inferred) > 0 {
+                fixedLength = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
+                nonempty = fixedLength > 0 || knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
+            };
             if kind == NODE_MUTABLE_BINDING {
                 let pointer = emitMutableSlot(&mem, &output, codegen, &flows, node, inferred);
                 emitTypedStore(&mem, &output, codegen, inferred, value, pointer);
@@ -9316,6 +9368,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 hold binding: *Binding = bindings[slot];
                 if mem[second] == TOKEN_COMPILE { binding.constantNode = second; };
                 binding.nonemptyList = nonempty;
+                binding.fixedListLength = fixedLength;
                 bindings[slot] = binding;
             };
             if mode == EMIT_SINGLE { return emitted(inferred, value); };
