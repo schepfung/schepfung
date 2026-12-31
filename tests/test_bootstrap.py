@@ -482,6 +482,7 @@ class BootstrapTests(unittest.TestCase):
                 self.fixture("03-stdin.schepf").read_bytes(),
                 self.fixture("04-stdin.schepf").read_bytes(),
                 self.fixture("05-stdin.schepf").read_bytes(),
+                self.fixture("06-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))

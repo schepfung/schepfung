@@ -6631,12 +6631,21 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
     };
     if mem[node] == NODE_SLICE {
         let bounds = mem[node + NODE_SECOND];
-        if mem[bounds + NODE_FIRST] == 0 && mem[bounds + NODE_SECOND] == 0 {
-            let stepNode = mem[bounds + NODE_THIRD];
-            let step = if stepNode == 0 then evaluated(TOKEN_INTEGER32, 1)
-                else knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, stepNode);
-            if step.typeCode == TOKEN_INTEGER32 && step.data !== 0 {
-                return knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, mem[node + NODE_FIRST]);
+        let start = mem[bounds + NODE_FIRST];
+        let end = mem[bounds + NODE_SECOND];
+        let stepNode = mem[bounds + NODE_THIRD];
+        let step = if stepNode == 0 then evaluated(TOKEN_INTEGER32, 1)
+            else knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, stepNode);
+        if step.typeCode == TOKEN_INTEGER32 && step.data !== 0 {
+            let outerBound = if step.data > 0 then end else start;
+            let innerBound = if step.data > 0 then start else end;
+            if outerBound == 0 {
+                let position = if innerBound == 0 then evaluated(TOKEN_INTEGER32, 0)
+                    else knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, innerBound);
+                if position.typeCode == TOKEN_INTEGER32 && position.data == 0 {
+                    return knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap,
+                        mem[node + NODE_FIRST]);
+                };
             };
         };
     };
