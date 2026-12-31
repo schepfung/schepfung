@@ -4930,6 +4930,49 @@ let evalSliceCount = function(start: Integer32, end: Integer32, step: Integer32,
     return if distance == 0 || step == 0 then 0 else 1 + (distance - 1) / evalSliceStride(step, length);
 };
 
+let evalStringPosition = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        data: Integer32, index: Integer32): Integer32 {
+    hold cursor: *Integer32 = evaluatedStringStart(&source, &tokens, data);
+    let end = evaluatedStringEnd(&source, &tokens, data);
+    hold position: *Integer32 = index;
+    if position < 0 { position = position + stringLiteralLength(&source, cursor, end); };
+    while position > 0 && cursor < end {
+        cursor = nextStringScalar(&source, cursor);
+        position = position - 1;
+    };
+    return if position == 0 && cursor < end then cursor else -1;
+};
+
+let appendEvaluatedStringFragment = function(source: &GrowBuffer<Integer32>,
+        start: Integer32, end: Integer32, offset: Integer32): Integer32 {
+    if source.length > MAX_SOURCE_LENGTH - (end - start) - 1 {
+        reject(&source, offset, ERROR_RESOURCE_LIMIT);
+    };
+    hold cursor: *Integer32 = start;
+    while cursor < end {
+        let byte = source[cursor];
+        append(&source, byte);
+        cursor = cursor + 1;
+    };
+    return 0;
+};
+
+let evalReplaceStringScalar = function(source: &GrowBuffer<Integer32>, tokens: &GrowBuffer<Token>,
+        data: Integer32, index: Integer32, replacement: Integer32, offset: Integer32): Integer32 {
+    let position = evalStringPosition(&source, &tokens, data, index);
+    if position < 0 { return 0; };
+    let address = source.length;
+    if address > MAX_SOURCE_LENGTH - 2 { reject(&source, offset, ERROR_RESOURCE_LIMIT); };
+    append(&source, b'"');
+    appendEvaluatedStringFragment(&source, evaluatedStringStart(&source, &tokens, data), position, offset);
+    appendEvaluatedStringFragment(&source, evaluatedStringStart(&source, &tokens, replacement),
+        evaluatedStringEnd(&source, &tokens, replacement), offset);
+    appendEvaluatedStringFragment(&source, nextStringScalar(&source, position),
+        evaluatedStringEnd(&source, &tokens, data), offset);
+    append(&source, b'"');
+    return 0 - address;
+};
+
 let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
         flows: &GrowBuffer<FlowState>, heap: &GrowBuffer<Integer32>, node: Integer32, mode: Integer32,
@@ -5070,7 +5113,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                     position, EVAL_VALUE, depth + 1, 0);
                 if index.flow !== 0 { return index; };
                 let listElement = listElementType(bufferValue.typeCode);
-                if isNullableScalarBase(listElement) || listElementType(listElement) > 0 {
+                let stringUpdate = bufferValue.typeCode == TOKEN_STRING;
+                if stringUpdate || isNullableScalarBase(listElement) || listElementType(listElement) > 0 {
+                    let element = if stringUpdate then TOKEN_STRING else listElement;
                     let name = mem[base + NODE_TOKEN];
                     if mem[base] !== NODE_ATOM || tokens[name].kind !== TOKEN_IDENTIFIER {
                         reject(&source, tokens[name].byteOffset, ERROR_TYPE);
@@ -5084,10 +5129,19 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                             TOKEN_INTEGER32, index.typeCode);
                     };
                     let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
-                        second, EVAL_VALUE, depth + 1, listElement);
+                        second, EVAL_VALUE, depth + 1, element);
                     if value.flow !== 0 { return value; };
-                    let stored = evalConvert(&mem, &source, &tokens, &heap, value, listElement, mem[second + NODE_TOKEN]);
+                    let stored = evalConvert(&mem, &source, &tokens, &heap, value, element, mem[second + NODE_TOKEN]);
                     let latest = heap[binding + EVAL_BINDING_VALUE];
+                    if stringUpdate {
+                        let updated = evalReplaceStringScalar(&source, &tokens, latest, index.data, stored.data, offset);
+                        if updated == 0 {
+                            return evalIndexResult(&source, &tokens, &heap, evaluated(TOKEN_INDEX_ERROR, index.data),
+                                TYPE_STRING_INDEX_RESULT, token);
+                        };
+                        heap[binding + EVAL_BINDING_VALUE] = updated;
+                        return evalIndexResult(&source, &tokens, &heap, stored, TYPE_STRING_INDEX_RESULT, token);
+                    };
                     let length = heap[latest];
                     if length == 0 {
                         return evalIndexResult(&source, &tokens, &heap, evaluated(TOKEN_EMPTY_LIST_ERROR, 4),
@@ -5352,16 +5406,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             if position < 0 { position = position + length; };
             if position >= length { position = position - length; };
             if textSlice {
-                hold cursor: *Integer32 = heap[items + position];
-                let limit = heap[items + position + 1];
-                if source.length > MAX_SOURCE_LENGTH - (limit - cursor) - 1 {
-                    reject(&source, offset, ERROR_RESOURCE_LIMIT);
-                };
-                while cursor < limit {
-                    let byte = source[cursor];
-                    append(&source, byte);
-                    cursor = cursor + 1;
-                };
+                appendEvaluatedStringFragment(&source, heap[items + position], heap[items + position + 1], offset);
             } else {
                 heap[address + 1 + index] = heap[items + position];
             };
@@ -5409,15 +5454,8 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             return evaluated(element, heap[value.data + 1 + position]);
         };
         if value.typeCode == TOKEN_STRING {
-            hold cursor: *Integer32 = evaluatedStringStart(&source, &tokens, value.data);
-            let end = evaluatedStringEnd(&source, &tokens, value.data);
-            hold position: *Integer32 = index.data;
-            if position < 0 { position = position + stringLiteralLength(&source, cursor, end); };
-            while position > 0 && cursor < end {
-                cursor = nextStringScalar(&source, cursor);
-                position = position - 1;
-            };
-            let item = if position == 0 && cursor < end then evaluated(TOKEN_STRING, 0 - cursor)
+            let position = evalStringPosition(&source, &tokens, value.data, index.data);
+            let item = if position >= 0 then evaluated(TOKEN_STRING, 0 - position)
                 else evaluated(TOKEN_INDEX_ERROR, index.data);
             return evalIndexResult(&source, &tokens, &heap, item, TYPE_STRING_INDEX_RESULT, token);
         };

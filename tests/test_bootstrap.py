@@ -682,6 +682,37 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_compile_string_assignment_replaces_and_deletes_scalars(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "compile-string-update.schepf"
+            program = directory / "compile-string-update"
+            source.write_text("""
+                let result = compile scope {
+                    hold text = "가👩‍💻나";
+                    let original = text;
+                    let inserted = (text[-2] = "é!") !! "bad";
+                    let deleted = (text[1] = "") !! "bad";
+                    let failure = (text[99] = "missing") handle (e: IndexError) {
+                        if e is IndexError { yield "index"; };
+                        yield "bad";
+                    };
+                    yield [text, original, inserted, deleted, failure, text[::-1]];
+                };
+                for text in result { printLine(text); };
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), "가‍é!나\n가👩‍💻나\né!\n\nindex\n나!é‍가\n".encode())
+            for invalid in (
+                b'let r = compile scope { let text = "a"; text[0] = "b"; yield text; };',
+                b'let r = compile scope { hold text = "a"; text[0] = 1; yield text; };',
+            ):
+                result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"error:", result.stderr)
+
     def test_core1_static_slice_lengths_prove_nonempty_indexing(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
