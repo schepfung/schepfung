@@ -2703,11 +2703,12 @@ let isBuffer = function(code: Integer32): Boolean {
     return code == TOKEN_BUFFER_TYPE || (code < 0 && !isBufferBorrow(code)) || isGrow(code);
 };
 
-let strictEqualityBase = function(source: &GrowBuffer<Integer32>, typeCode: Integer32, offset: Integer32): Integer32 {
+let strictEqualityBase = function(source: &GrowBuffer<Integer32>, typeCode: Integer32, otherType: Integer32, offset: Integer32): Integer32 {
     let base = if isNullable(typeCode) typeCode - NULLABLE_TYPE_BASE else typeCode;
     if base == TOKEN_INTEGER32 || base == TOKEN_BYTE || base == TOKEN_BOOLEAN
             || base == TOKEN_STRING || base == TOKEN_NULL || base == TYPE_TYPE_VALUE
-            || base == TYPE_OPEN_REASON || base == TYPE_CLOSE_REASON { return base; };
+            || base == TYPE_OPEN_REASON || base == TYPE_CLOSE_REASON
+            || (otherType == TOKEN_NULL && listElementType(base) > 0) { return base; };
     reject(&source, offset, ERROR_TYPE);
     return 0;
 };
@@ -3918,8 +3919,8 @@ let emitPresence = function(mem: &Buffer, output: &GrowBuffer<Integer32>, codege
 
 let emitStrictEqual = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, left: EmittedValue, right: EmittedValue, offset: Integer32): Integer32 {
-    let leftBase = strictEqualityBase(&source, left.typeCode, offset);
-    let rightBase = strictEqualityBase(&source, right.typeCode, offset);
+    let leftBase = strictEqualityBase(&source, left.typeCode, right.typeCode, offset);
+    let rightBase = strictEqualityBase(&source, right.typeCode, left.typeCode, offset);
     if leftBase == TOKEN_STRING && rightBase == TOKEN_STRING {
         return emitStringEqual(&mem, &output, codegen, left, right);
     };
@@ -5155,6 +5156,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             first, EVAL_VALUE, depth + 1, 0);
         if left.flow !== 0 { return left; };
         if operator == TOKEN_COALESCE {
+            if isListIndexResult(left.typeCode) || left.typeCode == TYPE_PROCESS_STRING_RESULT {
+                reject(&source, offset, ERROR_TYPE);
+            };
             let member = evalScalarMember(&heap, left);
             if member.typeCode !== TOKEN_NULL { return member; };
             let fallbackType = if isNullable(left.typeCode) left.typeCode - NULLABLE_TYPE_BASE else expected;
@@ -5182,8 +5186,8 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             second, EVAL_VALUE, depth + 1, 0);
         if right.flow !== 0 { return right; };
         if operator == TOKEN_STRICT_EQUAL || operator == TOKEN_STRICT_NOT_EQUAL {
-            strictEqualityBase(&source, left.typeCode, offset);
-            strictEqualityBase(&source, right.typeCode, offset);
+            strictEqualityBase(&source, left.typeCode, right.typeCode, offset);
+            strictEqualityBase(&source, right.typeCode, left.typeCode, offset);
             let firstMember = evalScalarMember(&heap, left);
             let secondMember = evalScalarMember(&heap, right);
             hold equal: *Boolean = false;
@@ -6397,7 +6401,7 @@ let narrowComparedBinding = function(mem: &Buffer, source: &GrowBuffer<Integer32
         return bind(&source, &mem, codegen, &tokens, &bindings, name, TOKEN_NULL, nullValue, false);
     };
     if !((compared == TOKEN_NULL && !equal) || (strict && equal && compared == base)) { return 0; };
-    if base !== TOKEN_STRING && base !== TOKEN_INTEGER32 && base !== TOKEN_BYTE && base !== TOKEN_BOOLEAN { return 0; };
+    if !isScalarTypeMatchSubject(base) || (listElementType(base) > 0 && compared !== TOKEN_NULL) { return 0; };
     let payload = extractCell(&mem, &output, codegen, original.typeCode, original.registerId, 1);
     let narrowed = bind(&source, &mem, codegen, &tokens, &bindings, name, base, payload, false);
     hold direct: *Binding = bindings[narrowed];
@@ -8938,7 +8942,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 return emitted(TOKEN_BOOLEAN, emitConstant(&mem, &output, codegen, if kind == TOKEN_EQUAL 1 else 0));
             };
             if other.typeCode == TOKEN_STRING || other.typeCode == TOKEN_INTEGER32
-                    || other.typeCode == TOKEN_BOOLEAN || other.typeCode == TOKEN_BYTE {
+                    || other.typeCode == TOKEN_BOOLEAN || other.typeCode == TOKEN_BYTE || listElementType(other.typeCode) > 0 {
                 return emitted(TOKEN_BOOLEAN, emitConstant(&mem, &output, codegen, if kind == TOKEN_EQUAL 0 else 1));
             };
             if isNullable(other.typeCode) {

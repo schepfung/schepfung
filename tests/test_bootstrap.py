@@ -682,6 +682,41 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_core1_nullable_list_checks_narrow_and_coalesce_without_consuming_empty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            self.link_bootstrap(compiler)
+            source = directory / "nullable-list-checks.schepf"
+            program = directory / "nullable-list-checks"
+            source.write_text("""
+                let args = process::args() !! quit 8;
+                let fallback = function(): List<Integer32> {
+                    printLine(9);
+                    return [5];
+                };
+                let values: List<Integer32> | Null = if args.length > 0 then [] else null;
+                let selected = values ?? fallback();
+                printLine(selected.length);
+                printLine(values !== null && values.length === 0);
+                if null == values { printLine(-1); } else { printLine(values.length); };
+                let now: List<Integer32> = [];
+                printLine(now === null);
+                let checked = compile scope {
+                    let optional: List<Integer32> | Null = null;
+                    let replacement = optional ?? [7];
+                    yield optional === null && replacement[0] === 7;
+                };
+                printLine(checked);
+            """)
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"9\n1\nfalse\n-1\nfalse\ntrue\n")
+            self.assertEqual(self.run_checked(program, "present"), b"0\ntrue\n0\nfalse\ntrue\n")
+            invalid = b"let x = compile scope { let empty: List<Integer32> = []; yield empty[0] ?? 2; };"
+            result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"error:", result.stderr)
+
     def test_core1_match_get_type_dispatches_nullable_and_nested_lists(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
