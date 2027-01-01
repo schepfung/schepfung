@@ -23837,3 +23837,11 @@ README에 개별 소스와 테스트 실행 명령을 기록했다.
 **최종 응답 요지** · 런타임과 `compile`의 널 병합식에서
 바깥 [목록 원소 문맥](collections-and-generics.md#목록-리터럴의-원소-타입)을
 왼쪽 빈 목록까지 전달했다.
+
+<a id="turn-empty-list-argument-context"></a>
+
+**요청 근거** · 1시간 간격 Core 1 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `List<T> ! EmptyListError` 매개변수의 위치·이름 인수와
+두 종류의 기본값에 [목록 문맥](collections-and-generics.md#목록-리터럴의-원소-타입)이
+적용되는지 검증하는 회귀 예제를 추가했다.

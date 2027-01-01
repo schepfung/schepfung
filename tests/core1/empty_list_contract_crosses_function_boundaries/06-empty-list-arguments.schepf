@@ -1,0 +1,25 @@
+let length = function(items: List<Integer32> ! EmptyListError): Integer32 {
+    return (items !! [1]).length;
+};
+let fixed = function(items: List<Integer32> ! EmptyListError = []): Integer32 {
+    return length(items);
+};
+let dynamic = function(items: List<Integer32> ! EmptyListError ?= []): Integer32 {
+    return length(items);
+};
+
+printLine(length([]));
+printLine(length(items: []));
+printLine(fixed());
+printLine(dynamic());
+
+let folded = compile scope {
+    yield length([]) + length(items: []) + fixed() + dynamic();
+};
+printLine(folded);
+
+let failed = compile scope {
+    let empty: List<List<Integer32>> = [];
+    yield length(empty[0]);
+};
+printLine(failed);

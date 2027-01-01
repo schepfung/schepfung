@@ -850,6 +850,10 @@ class BootstrapTests(unittest.TestCase):
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"0\n0\n0\n")
 
+            source.write_bytes(self.fixture("06-empty-list-arguments.schepf").read_bytes())
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n0\n0\n0\n0\n1\n")
+
     def test_core1_process_argument_lists_wrap_and_report_empty(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
