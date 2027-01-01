@@ -5292,6 +5292,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let right = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             second, EVAL_VALUE, depth + 1, 0);
         if right.flow !== 0 { return right; };
+        if isShiftOperator(operator) {
+            requireSupportedIntegerType(&source, &mem, &tokens, tokens[mem[first + NODE_TOKEN]].byteOffset, left.typeCode);
+            requireSupportedIntegerType(&source, &mem, &tokens, tokens[mem[second + NODE_TOKEN]].byteOffset, right.typeCode);
+        };
         if operator == TOKEN_STRICT_EQUAL || operator == TOKEN_STRICT_NOT_EQUAL {
             strictEqualityBase(&source, left.typeCode, right.typeCode, offset);
             strictEqualityBase(&source, right.typeCode, left.typeCode, offset);
@@ -9115,6 +9119,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         };
         let right = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
         if right.typeCode == TYPE_NO_FLOW { return right; };
+        if isShiftOperator(kind) {
+            requireSupportedIntegerType(&source, &mem, &tokens, tokens[mem[first + NODE_TOKEN]].byteOffset, left.typeCode);
+            requireSupportedIntegerType(&source, &mem, &tokens, tokens[mem[second + NODE_TOKEN]].byteOffset, right.typeCode);
+        };
         if kind == TOKEN_STRICT_EQUAL || kind == TOKEN_STRICT_NOT_EQUAL {
             let equal = emitStrictEqual(&source, &mem, &output, codegen, left, right, tokens[token].byteOffset);
             return emitEqualityBoolean(&mem, &output, codegen, equal, kind == TOKEN_STRICT_NOT_EQUAL);
