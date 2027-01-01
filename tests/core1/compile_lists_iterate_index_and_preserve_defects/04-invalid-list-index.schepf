@@ -1,0 +1,3 @@
+let value = compile [1, 2][
+    "a"
+];

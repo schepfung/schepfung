@@ -5460,7 +5460,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let index = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             second, EVAL_VALUE, depth + 1, 0);
         if index.flow !== 0 { return index; };
-        if index.typeCode !== TOKEN_INTEGER32 { reject(&source, offset, ERROR_TYPE); };
+        if index.typeCode !== TOKEN_INTEGER32 {
+            rejectTypeMismatch(&source, &mem, &tokens, tokens[mem[second + NODE_TOKEN]].byteOffset,
+                TOKEN_INTEGER32, index.typeCode);
+        };
         let element = listElementType(value.typeCode);
         if element > 0 {
             let length = heap[value.data];

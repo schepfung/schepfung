@@ -724,6 +724,18 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
 
+            for filename, actual in (
+                ("04-invalid-list-index.schepf", b"String"),
+                ("05-invalid-string-index.schepf", b"Boolean"),
+                ("06-invalid-bytes-index.schepf", b"Null"),
+            ):
+                with self.subTest(filename=filename):
+                    result = subprocess.run(
+                        [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"2:5: error: type mismatch or invalid operation: expected Integer32, got " + actual, result.stderr)
+
     def test_core1_integer_list_assignment_returns_value_and_preserves_copies(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
