@@ -376,6 +376,7 @@ let FlowState = record {
     loopTest: Integer32;
     loopExit: Integer32;
     loopCapturesValue: Boolean;
+    loopValueContext: Integer32;
     loopMark: Integer32;
 };
 
@@ -9595,7 +9596,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             hold value: *EmittedValue = emitted(TOKEN_NULL, 0);
             if first > 0 {
                 value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
-                    &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
+                    &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, target.loopValueContext);
                 if value.typeCode == TYPE_NO_FLOW { return value; };
                 if value.typeCode <= 0 || isBorrow(value.typeCode) || isBuffer(value.typeCode) {
                     reject(&source, tokens[token].byteOffset, ERROR_TYPE);
@@ -9636,6 +9637,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             loop.loopTest = test;
             loop.loopExit = end;
             loop.loopCapturesValue = capture;
+            loop.loopValueContext = if capture then expected else 0;
             loop.loopMark = 0;
             if (*codegen).growUsedFlag { loop.loopMark = emitGrowMark(&mem, &output, codegen); };
             flows[slot] = loop;
@@ -9753,6 +9755,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             loop.loopTest = test;
             loop.loopExit = end;
             loop.loopCapturesValue = capture;
+            loop.loopValueContext = if capture then expected else 0;
             loop.loopMark = loopMark;
             flows[slot] = loop;
             beginAssignmentJoin(codegen, &flows, node);
@@ -10868,7 +10871,7 @@ let emptyFlow = FlowState {
     assignmentStart: 0, assignmentCount: 0, assignmentEdges: 0,
     allocationType: 0, allocationRegister: 0, previousAllocation: 0,
     entryCall: 0, enclosingCall: 0, argumentStack: 0, constantType: 0, constantData: 0,
-    outerLoop: 0, outerNamedScope: 0, evalOuterNamedScope: 0, evalNamedScopeType: 0, evalOuterLoop: 0, evalLoopResultType: 0, loopTest: 0, loopExit: 0, loopCapturesValue: false, loopMark: 0,
+    outerLoop: 0, outerNamedScope: 0, evalOuterNamedScope: 0, evalNamedScopeType: 0, evalOuterLoop: 0, evalLoopResultType: 0, loopTest: 0, loopExit: 0, loopCapturesValue: false, loopValueContext: 0, loopMark: 0,
 };
 let nodeCount = nodeIndex(parserState.nodeEnd);
 while flows.length < nodeCount { append(&flows, emptyFlow); };

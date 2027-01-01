@@ -2217,6 +2217,10 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program, input=b"\xff\n"),
                              b"7\nfallback;null\nnull\nevaluated;11\n")
 
+            source.write_bytes(self.fixture("04-list-break-context.schepf").read_bytes())
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"true\ntrue\ntrue\ntrue\ntrue\n")
+
             for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes()):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)

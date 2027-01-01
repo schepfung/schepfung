@@ -1,0 +1,12 @@
+let a: List<Integer32> | Null = while false { break []; };
+let b: List<Integer32> | Null = for rangeTo(0) { break []; };
+let c: List<Integer32> | Null = compile while false { break []; };
+let d: List<Integer32> | Null = compile for rangeTo(0) { break []; };
+printLine(a === null);
+printLine(b === null);
+printLine(c === null);
+printLine(d === null);
+let targeted: List<String> | Null = for rangeTo(1) named outer {
+    while true { break [] to outer; };
+};
+printLine(targeted !== null && targeted.length === 0);
