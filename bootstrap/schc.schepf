@@ -5818,7 +5818,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 let evaluated = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
                     expression, EVAL_VALUE, depth + 1, TOKEN_INTEGER32);
                 if evaluated.flow !== 0 { return evaluated; };
-                if evaluated.typeCode !== TOKEN_INTEGER32 { reject(&source, tokens[mem[expression + NODE_TOKEN]].byteOffset, ERROR_TYPE); };
+                if evaluated.typeCode !== TOKEN_INTEGER32 {
+                    rejectTypeMismatch(&source, &mem, &tokens, tokens[mem[expression + NODE_TOKEN]].byteOffset,
+                        TOKEN_INTEGER32, evaluated.typeCode);
+                };
                 values[rangeTargets[rangeArgumentIndex]] = evaluated.data;
                 rangeArgument = mem[rangeArgument + NODE_NEXT];
                 rangeArgumentIndex = rangeArgumentIndex + 1;

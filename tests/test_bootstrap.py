@@ -462,6 +462,10 @@ class BootstrapTests(unittest.TestCase):
                 (self.fixture("03-stdin.schepf").read_bytes(), b"expected Byte, got Integer32"),
                 (self.fixture("04-stdin.schepf").read_bytes(),
                  b"expected Byte, got Integer32"),
+                (self.fixture("05-invalid-compile-stop.schepf").read_bytes(),
+                 b"2:5: error: type mismatch or invalid operation: expected Integer32, got Boolean"),
+                (self.fixture("06-invalid-compile-step.schepf").read_bytes(),
+                 b"2:11: error: type mismatch or invalid operation: expected Integer32, got String"),
             ):
                 with self.subTest(source=source):
                     result = subprocess.run([compiler], input=source, capture_output=True, timeout=30)
