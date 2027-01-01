@@ -2996,6 +2996,18 @@ let rejectTypeMismatch = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
     quit 1;
 };
 
+let requireSupportedIntegerType = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
+        tokens: &GrowBuffer<Token>, offset: Integer32, actual: Integer32): Integer32 {
+    if !isSupportedIntegerType(actual) {
+        diagnosticHeader(&source, offset);
+        diagnosticText(b"type mismatch or invalid operation: expected Integer32 or Byte, got ");
+        diagnosticType(&source, &mem, &tokens, actual);
+        writeErrorByte(b'\n');
+        quit 1;
+    };
+    return 0;
+};
+
 let rejectOperands = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         tokens: &GrowBuffer<Token>, offset: Integer32, left: Integer32, right: Integer32): Integer32 {
     diagnosticHeader(&source, offset);
@@ -5118,7 +5130,8 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             };
             return evaluated(TOKEN_INTEGER32, 0 - value.data);
         };
-        if operator == b'~' && isSupportedIntegerType(value.typeCode) {
+        if operator == b'~' {
+            requireSupportedIntegerType(&source, &mem, &tokens, tokens[operandToken].byteOffset, value.typeCode);
             return evaluated(value.typeCode, evaluateBitwiseNot(value.typeCode, value.data));
         };
         reject(&source, offset, ERROR_TYPE);
@@ -8860,9 +8873,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
             if value.typeCode == TYPE_NO_FLOW { return value; };
             if kind == b'~' {
-                if !isSupportedIntegerType(value.typeCode) {
-                    reject(&source, tokens[mem[first + NODE_TOKEN]].byteOffset, ERROR_TYPE);
-                };
+                requireSupportedIntegerType(&source, &mem, &tokens, tokens[innerToken].byteOffset, value.typeCode);
                 let id = startInstruction(&mem, &output, codegen);
                 appendBytes(&output, b"xor i32 ");
                 emitRegister(&output, value.registerId);
