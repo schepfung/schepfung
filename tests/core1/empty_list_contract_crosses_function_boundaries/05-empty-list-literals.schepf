@@ -1,0 +1,8 @@
+let make = function(): List<Integer32> ! EmptyListError {
+    return [];
+};
+let runtime: List<Integer32> ! EmptyListError = [];
+let folded: List<Integer32> ! EmptyListError = compile [];
+printLine((make() !! quit 1).length);
+printLine((runtime !! quit 2).length);
+printLine((folded !! quit 3).length);

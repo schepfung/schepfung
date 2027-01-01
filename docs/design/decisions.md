@@ -138,6 +138,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 - [널과 빈 목록을 반환하는 복구 분기](codex-turns.md#turn-nullable-list-recovery-context)
 - [컴파일 시점 목록 복구식의 타입 문맥](codex-turns.md#turn-compile-list-recovery-context)
 - [컴파일 시점 목록 복구식과 바깥 결점 계약](codex-turns.md#turn-compile-list-recovery-contract)
+- [결점 계약을 문맥으로 쓰는 빈 목록 리터럴](codex-turns.md#turn-empty-list-literal-contract)
 - [경계 0을 명시한 전체 슬라이스](codex-turns.md#turn-full-slice-zero-bound)
 - [불변 상수 스텝을 사용한 전체 슬라이스](codex-turns.md#turn-full-slice-constant-step)
 - [전체 슬라이스의 양의 길이 보장](codex-turns.md#turn-full-slice-length)

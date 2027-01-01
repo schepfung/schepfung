@@ -1159,6 +1159,13 @@ let isNullable = function(code: Integer32): Boolean {
     return NULLABLE_TYPE_BASE < code;
 };
 
+let listLiteralElementType = function(expected: Integer32): Integer32 {
+    if expected == TYPE_PROCESS_STRING_RESULT { return TOKEN_STRING; };
+    if isListIndexResult(expected) { return listElementType(listIndexElementType(expected)); };
+    if isNullable(expected) { return listElementType(expected - NULLABLE_TYPE_BASE); };
+    return listElementType(expected);
+};
+
 let isNullableScalarBase = function(kind: Integer32): Boolean {
     return kind == TOKEN_INTEGER32 || kind == TOKEN_BOOLEAN || kind == TOKEN_BYTE;
 };
@@ -5324,8 +5331,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         return evaluated(code, address);
     };
     if kind == NODE_LIST_LITERAL {
-        let context = if isNullable(expected) then expected - NULLABLE_TYPE_BASE else expected;
-        hold element: *Integer32 = listElementType(context);
+        hold element: *Integer32 = listLiteralElementType(expected);
         if first == 0 && element == 0 { reject(&source, offset, ERROR_TYPE); };
         let address = evalSlot(&source, &tokens, &heap, second + 1, token);
         heap[address] = second;
@@ -7351,9 +7357,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             return emitted(mem[field + NODE_FIRST], result);
         };
         if category == NODE_LIST_LITERAL {
-            let context = if isNullable(expected) then expected - NULLABLE_TYPE_BASE else expected;
-            hold elementType: *Integer32 = listElementType(context);
-            if expected == TYPE_PROCESS_STRING_RESULT { elementType = TOKEN_STRING; };
+            hold elementType: *Integer32 = listLiteralElementType(expected);
             if first == 0 && elementType == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             let list = emitListAllocation(&mem, &output, codegen, second);
             hold item: *Integer32 = first;

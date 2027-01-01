@@ -842,6 +842,10 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"expected String ! EmptyListError, got String ! IndexError", result.stderr)
 
+            source.write_bytes(self.fixture("05-empty-list-literals.schepf").read_bytes())
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n0\n0\n")
+
     def test_core1_process_argument_lists_wrap_and_report_empty(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
