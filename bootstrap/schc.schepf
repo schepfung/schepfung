@@ -5485,7 +5485,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         let condition = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             first, EVAL_VALUE, depth + 1, 0);
         if condition.flow !== 0 { return condition; };
-        if condition.typeCode !== TOKEN_BOOLEAN { reject(&source, offset, ERROR_TYPE); };
+        if condition.typeCode !== TOKEN_BOOLEAN {
+            rejectTypeMismatch(&source, &mem, &tokens, tokens[mem[first + NODE_TOKEN]].byteOffset,
+                TOKEN_BOOLEAN, condition.typeCode);
+        };
         hold branch: *Integer32 = second;
         if condition.data == 0 { branch = nodePart(&mem, &syntax, node, 2); };
         if branch == 0 { return evaluated(0, 0); };
@@ -6097,7 +6100,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 first, EVAL_VALUE, depth + 1, 0);
             hold iteration: *EvaluatedValue = condition;
             if condition.flow == 0 {
-                if condition.typeCode !== TOKEN_BOOLEAN { reject(&source, offset, ERROR_TYPE); };
+                if condition.typeCode !== TOKEN_BOOLEAN {
+                    rejectTypeMismatch(&source, &mem, &tokens, tokens[mem[first + NODE_TOKEN]].byteOffset,
+                        TOKEN_BOOLEAN, condition.typeCode);
+                };
                 if condition.data == 0 { break; };
                 iteration = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
                     mem[second + NODE_FIRST], EVAL_STATEMENTS, depth + 1, 0);

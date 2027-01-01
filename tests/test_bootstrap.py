@@ -2295,6 +2295,16 @@ class BootstrapTests(unittest.TestCase):
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"0\n0\n")
 
+            for filename, diagnostic in (
+                ("08-invalid-if-condition.schepf", b"1:25: error: type mismatch or invalid operation: expected Boolean, got Integer32"),
+                ("09-invalid-while-condition.schepf", b"1:28: error: type mismatch or invalid operation: expected Boolean, got String"),
+            ):
+                result = subprocess.run(
+                    [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                )
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(diagnostic, result.stderr)
+
             for invalid in (
                 self.fixture("02-stdin.schepf").read_bytes(),
                 self.fixture("03-stdin.schepf").read_bytes(),

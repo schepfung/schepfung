@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- `compile`의 `if`나 `while` 조건에 `Boolean`이 아닌 값을 쓰면 조건 위치에 기대 타입과 실제 타입을 표시한다.
+
 - 파일 열기 결과에 직접 `.readByte()`나 `.writeByte()`를 호출하면 필요한 스트림 타입과 실제 열기 결점 타입을 진단에 표시한다.
 
 - `print`와 `printLine`에 지원하지 않는 타입의 값을 넘기면 인수 위치에 `Stringifiable`과 실제 타입을 표시한다.
