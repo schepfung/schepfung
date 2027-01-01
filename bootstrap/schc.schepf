@@ -5249,7 +5249,10 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 second, EVAL_VALUE, depth + 1, fallbackType);
         };
         if precedence(operator) == PRECEDENCE_AND || precedence(operator) == PRECEDENCE_OR {
-            if left.typeCode !== TOKEN_BOOLEAN { reject(&source, offset, ERROR_TYPE); };
+            if left.typeCode !== TOKEN_BOOLEAN {
+                rejectTypeMismatch(&source, &mem, &tokens, tokens[mem[first + NODE_TOKEN]].byteOffset,
+                    TOKEN_BOOLEAN, left.typeCode);
+            };
             let invert = operator == TOKEN_NAND || operator == TOKEN_NOR;
             if (precedence(operator) == PRECEDENCE_AND && left.data == 0)
                     || (precedence(operator) == PRECEDENCE_OR && left.data !== 0) {
@@ -5261,7 +5264,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 second, EVAL_VALUE, depth + 1, 0);
             (*codegen).evalHead = bindingBase;
             if right.flow !== 0 { return right; };
-            let value = evalConvert(&mem, &source, &tokens, &heap, right, TOKEN_BOOLEAN, token);
+            let value = evalConvert(&mem, &source, &tokens, &heap, right, TOKEN_BOOLEAN, mem[second + NODE_TOKEN]);
             if invert { return evalBoolean(value.data == 0); };
             return value;
         };

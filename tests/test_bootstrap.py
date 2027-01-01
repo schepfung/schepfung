@@ -2298,6 +2298,8 @@ class BootstrapTests(unittest.TestCase):
             for filename, diagnostic in (
                 ("08-invalid-if-condition.schepf", b"1:25: error: type mismatch or invalid operation: expected Boolean, got Integer32"),
                 ("09-invalid-while-condition.schepf", b"1:28: error: type mismatch or invalid operation: expected Boolean, got String"),
+                ("10-invalid-logical-left.schepf", b"2:5: error: type mismatch or invalid operation: expected Boolean, got Integer32"),
+                ("11-invalid-logical-right.schepf", b"3:5: error: type mismatch or invalid operation: expected Boolean, got String"),
             ):
                 result = subprocess.run(
                     [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,

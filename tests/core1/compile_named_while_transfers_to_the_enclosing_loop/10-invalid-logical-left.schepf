@@ -1,0 +1,4 @@
+let value = compile (
+    1
+    && true
+);
