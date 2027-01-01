@@ -1,0 +1,6 @@
+let direct: List<Integer32> = compile while true { break []; };
+let targeted: List<String> = compile for rangeTo(1) named outer {
+    while true { break [] to outer; };
+};
+printLine(direct.length);
+printLine(targeted.length);

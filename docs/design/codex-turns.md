@@ -23845,3 +23845,11 @@ README에 개별 소스와 테스트 실행 명령을 기록했다.
 **최종 응답 요지** · `List<T> ! EmptyListError` 매개변수의 위치·이름 인수와
 두 종류의 기본값에 [목록 문맥](collections-and-generics.md#목록-리터럴의-원소-타입)이
 적용되는지 검증하는 회귀 예제를 추가했다.
+
+<a id="turn-compile-break-context"></a>
+
+**요청 근거** · 1시간 간격 Core 1 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · `compile`의 `for`와 `while`에서 `break` 값에
+대상 반복식의 타입 문맥을 전달해
+[빈 목록](collections-and-generics.md#목록-리터럴의-원소-타입)의 원소 타입을 추론했다.

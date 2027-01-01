@@ -2256,6 +2256,10 @@ class BootstrapTests(unittest.TestCase):
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), b"444\nnull\nnull\n4\n")
 
+            source.write_bytes(self.fixture("07-list-break-context.schepf").read_bytes())
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n0\n")
+
             for invalid in (
                 self.fixture("02-stdin.schepf").read_bytes(),
                 self.fixture("03-stdin.schepf").read_bytes(),
