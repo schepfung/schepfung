@@ -3684,8 +3684,8 @@ let printParameter = function(source: &GrowBuffer<Integer32>, token: Token): Int
     return -1;
 };
 
-let emitTextOutput = function(source: &GrowBuffer<Integer32>, mem: &Buffer, output: &GrowBuffer<Integer32>,
-        codegen: &*CodegenState, value: EmittedValue, stream: Integer32, newline: Boolean, offset: Integer32): Integer32 {
+let emitTextOutput = function(mem: &Buffer, output: &GrowBuffer<Integer32>,
+        codegen: &*CodegenState, value: EmittedValue, stream: Integer32, newline: Boolean): Integer32 {
     let code = value.typeCode;
     if isNullable(code) {
         let present = extractCell(&mem, &output, codegen, code, value.registerId, 0);
@@ -3701,12 +3701,12 @@ let emitTextOutput = function(source: &GrowBuffer<Integer32>, mem: &Buffer, outp
         emitByte(&output, b'\n');
         emitLabel(&mem, &output, codegen, yes);
         let payload = extractCell(&mem, &output, codegen, code, value.registerId, 1);
-        let success = emitTextOutput(&source, &mem, &output, codegen,
-            emitted(code - NULLABLE_TYPE_BASE, payload), stream, newline, offset);
+        let success = emitTextOutput(&mem, &output, codegen,
+            emitted(code - NULLABLE_TYPE_BASE, payload), stream, newline);
         let successLabel = (*codegen).currentBlock;
         jump(&mem, &output, codegen, end);
         emitLabel(&mem, &output, codegen, no);
-        let absent = emitTextOutput(&source, &mem, &output, codegen, emitted(TOKEN_NULL, 0), stream, newline, offset);
+        let absent = emitTextOutput(&mem, &output, codegen, emitted(TOKEN_NULL, 0), stream, newline);
         jump(&mem, &output, codegen, end);
         emitLabel(&mem, &output, codegen, end);
         let result = startInstruction(&mem, &output, codegen);
@@ -3720,10 +3720,6 @@ let emitTextOutput = function(source: &GrowBuffer<Integer32>, mem: &Buffer, outp
         emitLabelRef(&output, no);
         appendBytes(&output, b" ]\n");
         return result;
-    };
-    if !(code == 0 || code == TOKEN_NULL || code == TOKEN_STRING || code == TOKEN_INTEGER32
-            || code == TOKEN_BYTE || code == TOKEN_BOOLEAN) {
-        reject(&source, offset, ERROR_TYPE);
     };
     hold text: *Integer32 = value.registerId;
     if code == TOKEN_BOOLEAN {
@@ -8322,6 +8318,16 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                         content = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
                             &flows, &assignments, &evalHeap, expression, EMIT_VALUE, depth + 1, 0);
                         if content.typeCode == TYPE_NO_FLOW { return content; };
+                        let code = if isNullable(content.typeCode)
+                            then content.typeCode - NULLABLE_TYPE_BASE else content.typeCode;
+                        if !(code == TOKEN_NULL || code == TOKEN_STRING || code == TOKEN_INTEGER32
+                                || code == TOKEN_BYTE || code == TOKEN_BOOLEAN) {
+                            diagnosticHeader(&source, tokens[mem[expression + NODE_TOKEN]].byteOffset);
+                            diagnosticText(b"type mismatch or invalid operation: expected Stringifiable, got ");
+                            diagnosticType(&source, &mem, &tokens, content.typeCode);
+                            writeErrorByte(b'\n');
+                            quit 1;
+                        };
                     } else {
                         hold destination: *EmittedValue = emitted(0, 0);
                         if mem[expression] == NODE_ATOM {
@@ -8352,7 +8358,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if stream == 0 {
                     stream = emitConstant(&mem, &output, codegen, 0 - STANDARD_OUTPUT - 1);
                 };
-                let status = emitTextOutput(&source, &mem, &output, codegen, content, stream, kind == TOKEN_PRINT_LINE, tokens[token].byteOffset);
+                let status = emitTextOutput(&mem, &output, codegen, content, stream, kind == TOKEN_PRINT_LINE);
                 return emitted(TYPE_WRITE_RESULT, status);
             };
             if TOKEN_RANGE <= kind && kind <= TOKEN_INCLUSIVE_RANGE_TO {

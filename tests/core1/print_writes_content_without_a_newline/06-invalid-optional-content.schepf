@@ -1,0 +1,2 @@
+let items: List<Integer32> | Null = [1];
+print(content: items);

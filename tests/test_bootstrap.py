@@ -1342,6 +1342,17 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
                     self.assertIn(b"error:", rejected.stderr)
 
+            for filename, location, actual in (
+                ("05-invalid-content.schepf", b"2:5", b"List<Integer32>"),
+                ("06-invalid-optional-content.schepf", b"2:16", b"List<Integer32> | Null"),
+            ):
+                with self.subTest(filename=filename):
+                    rejected = subprocess.run(
+                        [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
+                    self.assertIn(location + b": error: type mismatch or invalid operation: expected Stringifiable, got " + actual, rejected.stderr)
+
     def test_core1_input_line_shares_stream_position_and_handles_defects(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
