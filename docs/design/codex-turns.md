@@ -23861,3 +23861,11 @@ README에 개별 소스와 테스트 실행 명령을 기록했다.
 **최종 응답 요지** · 런타임 `break []`가 대상 반복식의 목록 원소 타입을
 사용하도록 수정하고, 런타임과 `compile`의 정상 종료 결과가
 [널](syntax.md#값을-내는-반복문)임을 검증했다.
+
+<a id="turn-inline-open-stream-diagnostics"></a>
+
+**요청 근거** · 1시간 간격 Core 1 구현·검증·커밋·푸시 예약과 이전
+“type mismatch or invalid operation에서 expected type이랑 얻은 타입” 요청.
+
+**최종 응답 요지** · 파일 열기 식을 스트림 인수에 직접 전달하면 기대 스트림 타입과
+실제 파일 열기 결점 타입을 모두 진단에 표시했다.

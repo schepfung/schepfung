@@ -8037,10 +8037,16 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             let access = fileOpeningAccess(&source, &tokens, token, second);
             if access < 0 { reject(&source, tokens[second].byteOffset, ERROR_UNKNOWN_NAME); };
+            let resultType = if access == FILE_ACCESS_WRITE then TYPE_OPEN_WRITE_RESULT
+                else if access == FILE_ACCESS_READ_WRITE then TYPE_OPEN_READ_WRITE_RESULT else TYPE_OPEN_RESULT;
             let initializer = (*codegen).fileInitializer;
-            if initializer == 0 || (initializer !== node && mem[initializer + NODE_FIRST] !== node) || first == 0 {
+            if initializer == 0 || (initializer !== node && mem[initializer + NODE_FIRST] !== node) {
+                if first > 0 && isStreamBorrow(expected) {
+                    rejectTypeMismatch(&source, &mem, &tokens, tokens[token].byteOffset, expected, resultType);
+                };
                 reject(&source, tokens[token].byteOffset, ERROR_TYPE);
             };
+            if first == 0 { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             let existenceArg = mem[first + NODE_NEXT];
             let writeModeArg = if existenceArg == 0 0 else mem[existenceArg + NODE_NEXT];
             if (access == FILE_ACCESS_READ && existenceArg > 0)
@@ -8076,9 +8082,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if writeMode > 0 { emitRegister(&output, writeMode); }
             else { emitNumber(&output, if access == FILE_ACCESS_READ FILE_OVERWRITE_FROM_START else FILE_TRUNCATE); };
             appendBytes(&output, b")\n");
-            if access == FILE_ACCESS_WRITE { return emitted(TYPE_OPEN_WRITE_RESULT, result); };
-            if access == FILE_ACCESS_READ_WRITE { return emitted(TYPE_OPEN_READ_WRITE_RESULT, result); };
-            return emitted(TYPE_OPEN_RESULT, result);
+            return emitted(resultType, result);
         };
         if category == NODE_METHOD_CALL && (kind == TOKEN_READ_BYTE || kind == TOKEN_WRITE_BYTE) {
             hold receiver: *EmittedValue = emitted(0, 0);
@@ -8266,7 +8270,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     };
                     if stream.typeCode == 0 {
                         stream = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
-                            &flows, &assignments, &evalHeap, expression, EMIT_VALUE, depth + 1, 0);
+                            &flows, &assignments, &evalHeap, expression, EMIT_VALUE, depth + 1, TYPE_READABLE_BORROW);
                         if stream.typeCode == TYPE_NO_FLOW { return stream; };
                     };
                     if stream.typeCode !== TYPE_READABLE_BORROW && stream.typeCode !== TYPE_FILE
@@ -8332,7 +8336,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                         };
                         if destination.typeCode == 0 {
                             destination = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings,
-                                &flows, &assignments, &evalHeap, expression, EMIT_VALUE, depth + 1, 0);
+                                &flows, &assignments, &evalHeap, expression, EMIT_VALUE, depth + 1, TYPE_WRITABLE_BORROW);
                             if destination.typeCode == TYPE_NO_FLOW { return destination; };
                         };
                         if destination.typeCode !== TYPE_WRITABLE_BORROW && destination.typeCode !== TYPE_FILE_WRITE

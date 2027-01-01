@@ -367,6 +367,17 @@ class BootstrapTests(unittest.TestCase):
                     self.assertTrue(result.stderr.startswith(b"2:"), result.stderr)
                     self.assertIn(diagnostic, result.stderr)
 
+            for filename, diagnostic in (
+                ("09-inline-write.schepf", b"expected Writable, got File (write-only) ! OpenError"),
+                ("10-inline-read.schepf", b"expected Readable, got File (read-only) ! OpenError"),
+            ):
+                with self.subTest(filename=filename):
+                    result = subprocess.run(
+                        [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
             source.write_text(f"{opening};\n")
             self.run_checked(compiler, "-o", program, source)
             self.assertFalse(output.exists())
