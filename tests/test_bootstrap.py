@@ -1765,6 +1765,16 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+            for filename, diagnostic in (
+                ("09-invalid-compile-not.schepf", b"1:22: error: type mismatch or invalid operation: expected Boolean, got Integer32"),
+                ("10-invalid-compile-negation.schepf", b"1:22: error: type mismatch or invalid operation: expected Integer32, got String"),
+            ):
+                result = subprocess.run(
+                    [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                )
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(diagnostic, result.stderr)
+
     def test_core1_fixed_width_bitwise_and_shift_operations(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

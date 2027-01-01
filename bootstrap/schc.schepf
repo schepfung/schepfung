@@ -5106,8 +5106,16 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         if operator == b'*' && isRecordBorrow(value.typeCode) {
             return evalRead(&source, &tokens, &heap, value.data, token);
         };
-        if operator == b'!' && value.typeCode == TOKEN_BOOLEAN { return evalBoolean(value.data == 0); };
-        if operator == b'-' && value.typeCode == TOKEN_INTEGER32 {
+        if operator == b'!' {
+            if value.typeCode !== TOKEN_BOOLEAN {
+                rejectTypeMismatch(&source, &mem, &tokens, tokens[operandToken].byteOffset, TOKEN_BOOLEAN, value.typeCode);
+            };
+            return evalBoolean(value.data == 0);
+        };
+        if operator == b'-' {
+            if value.typeCode !== TOKEN_INTEGER32 {
+                rejectTypeMismatch(&source, &mem, &tokens, tokens[operandToken].byteOffset, TOKEN_INTEGER32, value.typeCode);
+            };
             return evaluated(TOKEN_INTEGER32, 0 - value.data);
         };
         if operator == b'~' && isSupportedIntegerType(value.typeCode) {
