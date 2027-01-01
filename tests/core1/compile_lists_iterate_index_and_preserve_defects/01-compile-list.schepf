@@ -20,4 +20,14 @@
                 printLine((raw[0] !! quit 1).length);
                 printLine(missing);
                 printLine(stored !! 9);
-            
+
+let recovered = compile scope {
+    let empty: List<List<Integer32>> = [];
+    yield empty[0] !! [];
+};
+let preserved = compile scope {
+    let full = [[1, 2]];
+    yield full[0] !! [];
+};
+printLine(recovered.length);
+printLine(preserved.length);

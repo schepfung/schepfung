@@ -5621,7 +5621,11 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
         if parameter > 0 {
             (*codegen).evalHead = evalBind(&source, &tokens, &heap, before, parameter, payload, EVAL_IMMUTABLE);
         };
-        (*codegen).evalYieldType = expected;
+        hold recoveryContext: *Integer32 = expected;
+        if recoveryContext == 0 && isListIndexResult(result.typeCode) {
+            recoveryContext = listIndexElementType(result.typeCode);
+        };
+        (*codegen).evalYieldType = recoveryContext;
         let body = mem[second + NODE_FIRST];
         let handled = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
             mem[body + NODE_FIRST], EVAL_STATEMENTS, depth + 1, 0);
