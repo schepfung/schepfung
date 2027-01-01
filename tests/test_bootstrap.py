@@ -378,6 +378,13 @@ class BootstrapTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertIn(diagnostic, result.stderr)
 
+            result = subprocess.run(
+                [compiler], input=self.fixture("11-invalid-path.schepf").read_bytes(),
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"2:5: error: type mismatch or invalid operation: expected String, got Integer32", result.stderr)
+
             source.write_text(f"{opening};\n")
             self.run_checked(compiler, "-o", program, source)
             self.assertFalse(output.exists())

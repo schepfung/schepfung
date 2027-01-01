@@ -8055,7 +8055,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             let path = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                 first, EMIT_VALUE, depth + 1, TOKEN_STRING);
-            requireType(&source, &mem, &tokens, path, TOKEN_STRING, tokens[token].byteOffset);
+            requireType(&source, &mem, &tokens, path, TOKEN_STRING, tokens[mem[first + NODE_TOKEN]].byteOffset);
             hold existence: *Integer32 = 0;
             hold writeMode: *Integer32 = 0;
             if existenceArg > 0 {
