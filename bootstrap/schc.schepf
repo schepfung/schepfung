@@ -8093,8 +8093,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 };
             };
             if receiver.typeCode == 0 {
+                let capability = if kind == TOKEN_READ_BYTE then TYPE_READABLE_BORROW else TYPE_WRITABLE_BORROW;
                 receiver = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
-                    &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
+                    &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, capability);
                 if receiver.typeCode == TYPE_NO_FLOW { return receiver; };
             };
             let receiverType = receiver.typeCode;

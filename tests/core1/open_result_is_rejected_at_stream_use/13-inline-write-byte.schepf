@@ -1,0 +1,1 @@
+File::openWrite("a.txt").writeByte(65u8) !! quit 1;

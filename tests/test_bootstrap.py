@@ -370,6 +370,8 @@ class BootstrapTests(unittest.TestCase):
             for filename, diagnostic in (
                 ("09-inline-write.schepf", b"expected Writable, got File (write-only) ! OpenError"),
                 ("10-inline-read.schepf", b"expected Readable, got File (read-only) ! OpenError"),
+                ("12-inline-read-byte.schepf", b"expected Readable, got File (read-only) ! OpenError"),
+                ("13-inline-write-byte.schepf", b"expected Writable, got File (write-only) ! OpenError"),
             ):
                 with self.subTest(filename=filename):
                     result = subprocess.run(

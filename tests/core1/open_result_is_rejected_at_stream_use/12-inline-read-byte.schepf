@@ -1,0 +1,1 @@
+File::open("a.txt").readByte() !! quit 1;
