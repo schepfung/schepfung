@@ -2,6 +2,8 @@
 
 ## Core 1.0 설계 — 미출시
 
+- 목록 타입 문맥이 있는 `[] ?? fallback`에서 왼쪽 빈 목록의 원소 타입을 런타임과 `compile`에서 추론한다.
+
 - `List<T> ! EmptyListError` 문맥에서 런타임과 컴파일 시점의 빈 목록 리터럴을 `List<T>`로 해석한다.
 
 - `compile`의 목록 인덱싱 복구식은 바깥 타입에 `EmptyListError`가 있어도 빈 목록의 원소 타입을 추론한다.

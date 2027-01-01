@@ -5234,8 +5234,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             heap[target + EVAL_BINDING_STATE] = EVAL_MUTABLE;
             return converted;
         };
+        let leftContext = if operator == TOKEN_COALESCE && listLiteralElementType(expected) > 0 then expected else 0;
         let left = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
-            first, EVAL_VALUE, depth + 1, 0);
+            first, EVAL_VALUE, depth + 1, leftContext);
         if left.flow !== 0 { return left; };
         if operator == TOKEN_COALESCE {
             if isListIndexResult(left.typeCode) || left.typeCode == TYPE_PROCESS_STRING_RESULT {
@@ -8971,7 +8972,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             emitTypedStore(&mem, &output, codegen, code, assigned.registerId, pointer);
             return assigned;
         };
-        let left = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, first, EMIT_VALUE, depth + 1, 0);
+        let leftContext = if kind == TOKEN_COALESCE && listLiteralElementType(expected) > 0 then expected else 0;
+        let left = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
+            first, EMIT_VALUE, depth + 1, leftContext);
         if left.typeCode == TYPE_NO_FLOW { return left; };
         if kind == TOKEN_COALESCE {
             let leftType = left.typeCode;

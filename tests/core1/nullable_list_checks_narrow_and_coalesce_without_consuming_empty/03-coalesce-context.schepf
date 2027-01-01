@@ -1,0 +1,9 @@
+let runtime: List<Integer32> = [] ?? [1];
+let folded: List<Integer32> = compile ([] ?? [1]);
+let fallback = compile scope {
+    let absent: List<Integer32> | Null = null;
+    yield absent ?? [];
+};
+printLine(runtime.length);
+printLine(folded.length);
+printLine(fallback.length);

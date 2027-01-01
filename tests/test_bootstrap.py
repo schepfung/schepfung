@@ -504,6 +504,10 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"error:", result.stderr)
 
+            source.write_bytes(self.fixture("03-coalesce-context.schepf").read_bytes())
+            self.run_checked(compiler, "-o", program, source)
+            self.assertEqual(self.run_checked(program), b"0\n0\n0\n")
+
     def test_core1_match_get_type_dispatches_nullable_and_nested_lists(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

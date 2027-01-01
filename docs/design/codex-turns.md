@@ -23829,3 +23829,11 @@ README에 개별 소스와 테스트 실행 명령을 기록했다.
 **최종 응답 요지** · 함수 반환 및 런타임·컴파일 시점 변수 초기화에서
 `List<T> ! EmptyListError`의 성공 타입으로부터
 [빈 목록의 원소 타입](collections-and-generics.md#목록-리터럴의-원소-타입)을 추론했다.
+
+<a id="turn-list-coalesce-context"></a>
+
+**요청 근거** · 2시간 간격 Core 1 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 런타임과 `compile`의 널 병합식에서
+바깥 [목록 원소 문맥](collections-and-generics.md#목록-리터럴의-원소-타입)을
+왼쪽 빈 목록까지 전달했다.
