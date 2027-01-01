@@ -23798,3 +23798,10 @@ README에 개별 소스와 테스트 실행 명령을 기록했다.
 
 **최종 응답 요지** · 목록 정상값을 가진 결점 처리에서 `!! []`과
 `handle { yield []; }`에 [목록 원소 타입 문맥](collections-and-generics.md#목록-리터럴의-원소-타입)을 전달했다.
+
+<a id="turn-nullable-list-recovery-context"></a>
+
+**요청 근거** · 2시간 간격 Core 1 구현·검증·커밋·푸시 예약.
+
+**최종 응답 요지** · 앞선 복구 분기가 널을 반환한 뒤에도 후속 빈 목록에
+[원소 타입 문맥](collections-and-generics.md#목록-리터럴의-원소-타입)을 전달했다.

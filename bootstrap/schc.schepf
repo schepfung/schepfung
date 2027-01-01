@@ -9518,8 +9518,9 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if owner == 0 { reject(&source, tokens[token].byteOffset, ERROR_CONTROL_FLOW); };
             let region = flows[nodeIndex(owner)];
             hold valueContext: *Integer32 = region.expected;
-            if valueContext == 0 && mem[owner] == NODE_HANDLE_BLOCK && listElementType(region.typeCode) > 0 {
-                valueContext = region.typeCode;
+            if valueContext == 0 && mem[owner] == NODE_HANDLE_BLOCK {
+                let base = if isNullable(region.typeCode) then region.typeCode - NULLABLE_TYPE_BASE else region.typeCode;
+                if listElementType(base) > 0 { valueContext = base; };
             };
             let value = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                 first, EMIT_VALUE, depth + 1, valueContext);

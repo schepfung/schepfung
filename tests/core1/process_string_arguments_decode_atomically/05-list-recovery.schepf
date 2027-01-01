@@ -4,3 +4,12 @@ let blockRecovery: List<String> = process::args() handle (_: InvalidUTF8Error) {
 };
 printLine(recovered.length);
 printLine(blockRecovery.length);
+let nullable: List<String> | Null = process::args() handle (error: InvalidUTF8Error) {
+    if (error.argumentIndex ?? -1) == 0 { yield null; };
+    yield [];
+};
+if nullable === null {
+    printLine("null");
+} else {
+    printLine(nullable.length);
+};
