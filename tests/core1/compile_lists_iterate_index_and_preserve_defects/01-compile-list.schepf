@@ -31,3 +31,9 @@ let preserved = compile scope {
 };
 printLine(recovered.length);
 printLine(preserved.length);
+
+let result: List<Integer32> ! EmptyListError = compile scope {
+    let empty: List<List<Integer32>> = [];
+    yield empty[0] !! [];
+};
+printLine((result !! quit 1).length);

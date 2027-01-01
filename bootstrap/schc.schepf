@@ -5622,6 +5622,9 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             (*codegen).evalHead = evalBind(&source, &tokens, &heap, before, parameter, payload, EVAL_IMMUTABLE);
         };
         hold recoveryContext: *Integer32 = expected;
+        if isListIndexResult(expected) {
+            recoveryContext = listIndexElementType(expected);
+        };
         if recoveryContext == 0 && isListIndexResult(result.typeCode) {
             recoveryContext = listIndexElementType(result.typeCode);
         };

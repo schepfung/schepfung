@@ -694,7 +694,7 @@ class BootstrapTests(unittest.TestCase):
             program = directory / "compile-list"
             source.write_bytes(self.fixture("01-compile-list.schepf").read_bytes())
             self.run_checked(compiler, "-o", program, source)
-            self.assertEqual(self.run_checked(program), "93\n한\né\n2\n42\n9\n0\n2\n".encode())
+            self.assertEqual(self.run_checked(program), "93\n한\né\n2\n42\n9\n0\n2\n0\n".encode())
             for invalid in (self.fixture("02-stdin.schepf").read_bytes(), self.fixture("03-stdin.schepf").read_bytes()):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
