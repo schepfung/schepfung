@@ -7513,6 +7513,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if bufferId.typeCode == TYPE_NO_FLOW { return bufferId; };
             let code = bufferId.typeCode;
             let processList = listElementType(code) > 0;
+            let nonempty = processList && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, first);
             if !processList && !isBuffer(code) && !isTextType(code) && code !== TYPE_CLOSE_ERRORS { reject(&source, tokens[token].byteOffset, ERROR_TYPE); };
             let element = itemType(code);
             let index = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, second, EMIT_VALUE, depth + 1, 0);
@@ -7531,7 +7532,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitRegister(&output, result);
                 appendBytes(&output, b")\n");
                 let indexed = emitLoad(&mem, &output, codegen, resultType, result);
-                if knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, first) {
+                if nonempty {
                     let elementType = listElementType(code);
                     let cell = if isNullableScalarBase(elementType) then 2 else 0;
                     return emitted(elementType, extractCell(&mem, &output, codegen, resultType, indexed, cell));
@@ -9079,7 +9080,18 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 else emitNullableOrLineResult(&source, &mem, &output, &tokens, codegen, value, code, offset);
             requireType(&source, &mem, &tokens, assigned, code, tokens[mem[second + NODE_TOKEN]].byteOffset);
             emitTypedStore(&mem, &output, codegen, code, assigned.registerId, pointer);
-            if listElementType(code) > 0 { invalidateMutableListFacts(codegen, &bindings, pointer); };
+            if listElementType(code) > 0 {
+                let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
+                let nonempty = length > 0 || knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
+                invalidateMutableListFacts(codegen, &bindings, pointer);
+                if nonempty || length >= 0 {
+                    let slot = bind(&source, &mem, codegen, &tokens, &bindings, target, code, pointer, true);
+                    hold updated: *Binding = bindings[slot];
+                    updated.nonemptyList = nonempty;
+                    updated.fixedListLength = length;
+                    bindings[slot] = updated;
+                };
+            };
             return assigned;
         };
         let leftContext = if kind == TOKEN_COALESCE && listLiteralElementType(expected) > 0 then expected else 0;
@@ -9799,7 +9811,6 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         };
         if kind == TOKEN_FOR {
             let capture = mode == EMIT_LOOP_VALUE;
-            invalidateMutableListFacts(codegen, &bindings, 0);
             let previousLoop = (*codegen).loopScope;
             let name = mem[node + NODE_THIRD];
             if name > 0 && (findNamedLoop(&mem, &source, &tokens, &flows, previousLoop, name, false) > 0
@@ -9812,6 +9823,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let iterable = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                 iterableNode, EMIT_VALUE, depth + 1, 0);
             if iterable.typeCode == TYPE_NO_FLOW { return iterable; };
+            invalidateMutableListFacts(codegen, &bindings, 0);
             let rangeSource = iterable.typeCode == TYPE_RANGE;
             let bytesSource = iterable.typeCode == TOKEN_BYTES;
             let stringSource = iterable.typeCode == TOKEN_STRING;

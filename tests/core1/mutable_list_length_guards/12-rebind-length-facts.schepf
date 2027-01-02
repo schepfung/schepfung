@@ -1,0 +1,20 @@
+hold items: *List<Integer32> = [];
+items = [4, 5];
+let first: Integer32 = items[0];
+let tail: Integer32 = items[1:2][0];
+printLine(first);
+printLine(tail);
+
+items = items[1:2];
+let copied: Integer32 = items[0];
+printLine(copied);
+
+for n in rangeTo(2) {
+    items = [n];
+    let value: Integer32 = items[0];
+    printLine(value);
+};
+
+items = [];
+let snapshot = items[(items = [8]).length - 1] !! -1;
+printLine(snapshot);
