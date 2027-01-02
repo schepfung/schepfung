@@ -9545,8 +9545,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             };
             hold fixedLength: *Integer32 = -1;
             hold nonempty: *Boolean = false;
-            if kind == TOKEN_LET && listElementType(inferred) > 0 {
-                fixedLength = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
+            if listElementType(inferred) > 0 {
+                if kind == TOKEN_LET {
+                    fixedLength = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
+                };
                 nonempty = fixedLength > 0 || knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, second);
             };
             if kind == NODE_MUTABLE_BINDING {
@@ -9561,10 +9563,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 emitStore(&mem, &output, codegen, value, pointer);
                 bind(&source, &mem, codegen, &tokens, &bindings, token, inferred, pointer, false);
             };
-            if kind == TOKEN_LET {
+            if kind == TOKEN_LET || nonempty {
                 let slot = (*codegen).bindingEnd - 1;
                 hold binding: *Binding = bindings[slot];
-                if mem[second] == TOKEN_COMPILE { binding.constantNode = second; };
+                if kind == TOKEN_LET && mem[second] == TOKEN_COMPILE { binding.constantNode = second; };
                 binding.nonemptyList = nonempty;
                 binding.fixedListLength = fixedLength;
                 bindings[slot] = binding;

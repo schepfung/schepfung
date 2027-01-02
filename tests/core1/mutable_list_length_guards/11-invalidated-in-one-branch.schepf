@@ -1,0 +1,6 @@
+let check = function(flag: Boolean): Integer32 {
+    hold items = [1];
+    if flag { items = []; };
+    return items[0];
+};
+printLine(check(true));

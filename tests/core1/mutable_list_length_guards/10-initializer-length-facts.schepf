@@ -1,0 +1,26 @@
+hold numbers: *List<Integer32> = [4, 5];
+let stored: Integer32 = numbers[-1] = 9;
+let copied: Integer32 = numbers[::-1][0];
+printLine(stored);
+printLine(copied);
+
+hold words: *List<String> = ["before"];
+hold snapshot = words;
+words = [];
+let first: String = snapshot[0];
+printLine(first);
+printLine(words[0] !! "empty");
+
+for n in rangeTo(2) {
+    hold items = [n];
+    let value: Integer32 = items[0];
+    printLine(value);
+    items = [];
+};
+
+let folded = compile scope {
+    hold rows: *List<List<Bytes>> = [[b"x"]];
+    let replaced: List<Bytes> = rows[0] = [b"abc"];
+    yield replaced[0].length;
+};
+printLine(folded);
