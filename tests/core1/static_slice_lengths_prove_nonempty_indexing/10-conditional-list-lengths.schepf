@@ -1,0 +1,18 @@
+let choose = function(flag: Boolean): Integer32 {
+    let both = if flag then [1] else [2, 3];
+    return both[-1];
+};
+
+let flag = process::argsBytes().length > 0;
+printLine(choose(flag));
+let sameLength = if flag then [10, 20] else [30, 40];
+let last: Integer32 = sameLength[1:2][0];
+printLine(last);
+
+hold items: *List<String> = ["old"];
+items = if flag then ["yes", "last"] else ["no", "end"];
+let word: String = items[1:2][0];
+printLine(word);
+
+let folded = compile choose(false);
+printLine(folded);

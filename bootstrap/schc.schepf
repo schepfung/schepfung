@@ -6671,11 +6671,27 @@ let knownSliceOperand = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
     return knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
 };
 
+let directIfBranchValue = function(mem: &Buffer, node: Integer32, branch: Integer32): Integer32 {
+    let block = mem[node + NODE_SECOND + branch];
+    let statement = mem[block + NODE_FIRST];
+    if statement == 0 || mem[statement] !== NODE_BRANCH_RESULT { return 0; };
+    return mem[statement + NODE_FIRST];
+};
+
 let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
         heap: &GrowBuffer<Integer32>, node: Integer32): Integer32 {
     let kind = mem[node];
     if kind == NODE_LIST_LITERAL { return mem[node + NODE_SECOND]; };
+    if kind == TOKEN_IF {
+        let first = directIfBranchValue(&mem, node, 0);
+        let second = directIfBranchValue(&mem, node, 1);
+        if first == 0 || second == 0 { return -1; };
+        let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, first);
+        if length < 0 { return -1; };
+        let other = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, second);
+        return if length == other then length else -1;
+    };
     if kind == NODE_SLICE {
         let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap,
             mem[node + NODE_FIRST]);
@@ -6736,6 +6752,13 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
     if mem[node] == NODE_ATOM && tokens[mem[node + NODE_TOKEN]].kind == TOKEN_IDENTIFIER {
         let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[node + NODE_TOKEN]);
         if binding > 0 && bindings[binding].nonemptyList { return true; };
+    };
+    if mem[node] == TOKEN_IF {
+        let first = directIfBranchValue(&mem, node, 0);
+        let second = directIfBranchValue(&mem, node, 1);
+        return first > 0 && second > 0
+            && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, first)
+            && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, second);
     };
     if mem[node] == NODE_SLICE {
         let bounds = mem[node + NODE_SECOND];

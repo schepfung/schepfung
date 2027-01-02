@@ -504,6 +504,10 @@ class BootstrapTests(unittest.TestCase):
             self.run_checked(compiler, "-o", program, self.fixture("07-mutable-slice-lengths.schepf"))
             self.assertEqual(self.run_checked(program), b"20\n90\n90\n90\n-1\n-2\ntwo\n")
 
+            self.run_checked(compiler, "-o", program, self.fixture("10-conditional-list-lengths.schepf"))
+            self.assertEqual(self.run_checked(program), b"3\n40\nend\n3\n")
+            self.assertEqual(self.run_checked(program, "arg"), b"1\n20\nlast\n3\n")
+
             for invalid in (
                 self.fixture("02-stdin.schepf").read_bytes(),
                 self.fixture("03-stdin.schepf").read_bytes(),
@@ -512,6 +516,8 @@ class BootstrapTests(unittest.TestCase):
                 self.fixture("06-stdin.schepf").read_bytes(),
                 self.fixture("08-invalidated-mutable-slice.schepf").read_bytes(),
                 self.fixture("09-empty-mutable-slice.schepf").read_bytes(),
+                self.fixture("11-conditional-list-may-be-empty.schepf").read_bytes(),
+                self.fixture("12-conditional-list-different-lengths.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))

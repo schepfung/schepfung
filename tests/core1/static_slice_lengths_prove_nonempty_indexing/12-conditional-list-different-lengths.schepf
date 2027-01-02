@@ -1,0 +1,3 @@
+let flag = process::argsBytes().length > 0;
+let items = if flag then [1] else [2, 3];
+let item: Integer32 = items[1:2][0];
