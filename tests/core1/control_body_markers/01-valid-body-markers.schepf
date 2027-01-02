@@ -1,0 +1,25 @@
+hold count = 0;
+if (count = count + 1) === 1 then;
+if true;
+if true then { count = count + 1; };
+if true { count = count + 1; };
+while count < 5 do count = count + 1;
+while (count = count + 1) < 7 do;
+while false;
+for rangeTo(0);
+for rangeTo(0) do;
+for rangeTo(2) do count = count + 1;
+for i in rangeTo(2) do { count = count + i; };
+printLine(count);
+let selected = match count {
+    10 then,
+    otherwise 1,
+};
+printLine(selected);
+let folded = compile scope {
+    hold n = 0;
+    for rangeTo(2) do n = n + 1;
+    while n < 3 do n = n + 1;
+    yield if n == 3 then n else 0;
+};
+printLine(folded);

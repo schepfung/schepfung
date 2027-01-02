@@ -27,5 +27,5 @@
                 printLine(true == false);
                 printLine(true !&& true && false);
                 printLine(false !|| true && false);
-                printLine(if false 1 else if true 2 else 3);
+                printLine(if false then 1 else if true then 2 else 3);
             

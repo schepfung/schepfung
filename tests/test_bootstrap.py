@@ -38,6 +38,28 @@ class BootstrapTests(unittest.TestCase):
             ROOT / "runtime" / "compiler_driver.c", "-o", executable,
         )
 
+    def test_core1_control_body_markers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            program = directory / "body-markers"
+            self.link_bootstrap(compiler)
+            self.run_checked(compiler, "-o", program, self.fixture("01-valid-body-markers.schepf"))
+            self.assertEqual(self.run_checked(program), b"10\nnull\n3\n")
+
+            for filename, diagnostic in (
+                ("02-missing-then.schepf", b"expected then before an unbraced if body"),
+                ("03-missing-while-do.schepf", b"expected do before an unbraced loop body"),
+                ("04-missing-for-do.schepf", b"expected do before an unbraced loop body"),
+                ("05-otherwise-then.schepf", b"otherwise takes its body without then"),
+            ):
+                with self.subTest(filename=filename):
+                    result = subprocess.run(
+                        [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_core1_block_comments_separate_tokens_and_end_at_first_closer(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -3480,14 +3502,14 @@ scope {{
             embedded_controls = union + b"""
                 let mark = function(value: Integer32): Integer32 { printLine(value); return value; };
                 let sum = function(left: Integer32, right: Integer32): Integer32 { return left + right; };
-                printLine(sum(if false mark(90) else mark(1), scope { yield mark(2); }));
+                printLine(sum(if false then mark(90) else mark(1), scope { yield mark(2); }));
                 let choose = function(row: Row): Integer32 {
                     return match getType(row) {
                         Item { yield row.value; },
                         Empty { yield row.reserved; },
                     };
                 };
-                printLine(choose(if true Item { value: 4 } else Empty { reserved: 5 }));
+                printLine(choose(if true then Item { value: 4 } else Empty { reserved: 5 }));
                 printLine((scope { yield Item { value: 5 }; }).value);
                 let take = function(flag: Boolean): Integer32 {
                     return 100 + (if flag { return 8; } else 3);
@@ -3506,7 +3528,7 @@ scope {{
                 };
                 printLine(shortcut);
                 hold initialized: *Integer32;
-                printLine(if true scope { initialized = 7; yield 0; }
+                printLine(if true then scope { initialized = 7; yield 0; }
                       else scope { initialized = 9; yield 0; });
                 printLine(initialized);
                 while true { printLine(scope { break; }); };
