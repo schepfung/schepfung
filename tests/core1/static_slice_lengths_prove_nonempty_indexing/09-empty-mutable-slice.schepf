@@ -1,0 +1,2 @@
+hold items = [1, 2];
+let item: Integer32 = items[1:1][0];

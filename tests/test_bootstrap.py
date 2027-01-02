@@ -501,12 +501,17 @@ class BootstrapTests(unittest.TestCase):
             self.run_checked(compiler, "-o", program, source)
             self.assertEqual(self.run_checked(program), "20\n나\n3\n7\n".encode())
             self.assertEqual(self.run_checked(program, "one", "two"), "20\n나\n3\n7\ntwo\n".encode())
+            self.run_checked(compiler, "-o", program, self.fixture("07-mutable-slice-lengths.schepf"))
+            self.assertEqual(self.run_checked(program), b"20\n90\n90\n90\n-1\n-2\ntwo\n")
+
             for invalid in (
                 self.fixture("02-stdin.schepf").read_bytes(),
                 self.fixture("03-stdin.schepf").read_bytes(),
                 self.fixture("04-stdin.schepf").read_bytes(),
                 self.fixture("05-stdin.schepf").read_bytes(),
                 self.fixture("06-stdin.schepf").read_bytes(),
+                self.fixture("08-invalidated-mutable-slice.schepf").read_bytes(),
+                self.fixture("09-empty-mutable-slice.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
