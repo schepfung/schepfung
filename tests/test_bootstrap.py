@@ -38,6 +38,23 @@ class BootstrapTests(unittest.TestCase):
             ROOT / "runtime" / "compiler_driver.c", "-o", executable,
         )
 
+    def test_core1_for_break_result_reachability(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            program = directory / "first-iteration-exits"
+            self.link_bootstrap(compiler)
+            self.run_checked(compiler, "-o", program, self.fixture("01-first-iteration-exits.schepf"))
+            self.assertEqual(self.run_checked(program), "8\n3\n한\n65\n9\n5\n6\n".encode())
+            self.assertEqual(self.run_checked(program, "arg"), "7\n3\n한\n65\n9\n5\n6\n".encode())
+            for filename in ("02-named-continue-keeps-null.schepf", "03-body-fallthrough-keeps-null.schepf"):
+                with self.subTest(filename=filename):
+                    result = subprocess.run(
+                        [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"expected Integer32, got Integer32 | Null", result.stderr)
+
     def test_core1_static_empty_for_ignores_unreachable_breaks(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

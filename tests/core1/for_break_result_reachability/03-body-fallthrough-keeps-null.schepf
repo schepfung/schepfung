@@ -1,0 +1,4 @@
+let flag = process::argsBytes().length > 0;
+let result: Integer32 = for rangeTo(1) {
+    if flag { break 9; };
+};

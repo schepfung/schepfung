@@ -371,6 +371,7 @@ let FlowState = record {
     constantType: Integer32;
     constantData: Integer32;
     emptyRange: Boolean;
+    nonemptyRange: Boolean;
     outerLoop: Integer32;
     outerNamedScope: Integer32;
     evalOuterNamedScope: Integer32;
@@ -380,6 +381,7 @@ let FlowState = record {
     loopTest: Integer32;
     loopExit: Integer32;
     loopCapturesValue: Boolean;
+    loopContinued: Boolean;
     loopValueContext: Integer32;
     loopMark: Integer32;
 };
@@ -8739,6 +8741,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 hold info: *FlowState = flows[nodeIndex(node)];
                 info.emptyRange = constants[2] == 0
                     || (allKnown && rangeIsEmpty(constants[0], constants[1], constants[2], inclusive > 0));
+                info.nonemptyRange = allKnown && !info.emptyRange;
                 flows[nodeIndex(node)] = info;
                 return emitted(TYPE_RANGE, emitRange(&mem, &output, codegen, values[0], values[1], values[2], inclusive));
             };
@@ -9959,6 +9962,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 recordAssignmentEdge(codegen, &bindings, &flows, &assignments, owner);
                 jump(&mem, &output, codegen, target.loopExit);
             } else {
+                let slot = nodeIndex(owner);
+                hold updated: *FlowState = flows[slot];
+                updated.loopContinued = true;
+                flows[slot] = updated;
                 jump(&mem, &output, codegen, target.loopTest);
             };
             falls = 0;
@@ -10089,6 +10096,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 node = mem[node + NODE_NEXT];
                 continue;
             };
+            let nonempty = (rangeSource && flows[nodeIndex(iterableNode)].nonemptyRange)
+                || ((stringSource || bytesSource) && mem[iterableNode] == NODE_ATOM
+                    && (sourceToken.kind == TOKEN_STRING_LITERAL || sourceToken.kind == TOKEN_BYTES_LITERAL))
+                || (listElementType(iterable.typeCode) > 0
+                    && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, iterableNode));
             invalidateMutableListFacts(codegen, &bindings, 0);
             let loopMark = if (*codegen).growUsedFlag then emitGrowMark(&mem, &output, codegen) else 0;
             hold length: *Integer32 = 0;
@@ -10117,6 +10129,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             loop.loopTest = test;
             loop.loopExit = end;
             loop.loopCapturesValue = capture;
+            loop.loopContinued = false;
             loop.loopValueContext = if capture then expected else 0;
             loop.loopMark = loopMark;
             flows[slot] = loop;
@@ -10159,16 +10172,6 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let bodyLabel = freshId(codegen);
             let normalLabel = freshId(codegen);
             jumpIf(&mem, &output, codegen, hasNext32, bodyLabel, normalLabel);
-            emitLabel(&mem, &output, codegen, normalLabel);
-            emitGrowRelease(&mem, &output, codegen, loopMark);
-            if capture {
-                let nullValue = emitConstant(&mem, &output, codegen, 0);
-                addResult(&source, &mem, &output, &tokens, codegen, &bindings, &flows, &assignments,
-                    node, node, emitted(TOKEN_NULL, nullValue), tokens[token].byteOffset);
-            } else {
-                recordAssignmentEdge(codegen, &bindings, &flows, &assignments, node);
-                jump(&mem, &output, codegen, end);
-            };
             emitLabel(&mem, &output, codegen, bodyLabel);
             hold elementValue: *Integer32 = 0;
             if rangeSource {
@@ -10234,6 +10237,20 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if iteration.typeCode !== TYPE_NO_FLOW {
                 emitGrowRelease(&mem, &output, codegen, loopMark);
                 jump(&mem, &output, codegen, test);
+            };
+            emitLabel(&mem, &output, codegen, normalLabel);
+            if nonempty && iteration.typeCode == TYPE_NO_FLOW && !flows[slot].loopContinued {
+                appendBytes(&output, b"  unreachable\n");
+            } else {
+                emitGrowRelease(&mem, &output, codegen, loopMark);
+                if capture {
+                    let nullValue = emitConstant(&mem, &output, codegen, 0);
+                    addResult(&source, &mem, &output, &tokens, codegen, &bindings, &flows, &assignments,
+                        node, node, emitted(TOKEN_NULL, nullValue), tokens[token].byteOffset);
+                } else {
+                    recordAssignmentEdge(codegen, &bindings, &flows, &assignments, node);
+                    jump(&mem, &output, codegen, end);
+                };
             };
             (*codegen).loopScope = previousLoop;
             finishAssignmentJoin(&source, &mem, codegen, &tokens, &bindings, &flows, &assignments, node);
@@ -11232,8 +11249,8 @@ let emptyFlow = FlowState {
     edgeType: 0, edgeValue: 0, edgeLabel: 0, bindingBase: 0,
     assignmentStart: 0, assignmentCount: 0, assignmentEdges: 0,
     allocationType: 0, allocationRegister: 0, previousAllocation: 0,
-    entryCall: 0, enclosingCall: 0, argumentStack: 0, constantType: 0, constantData: 0, emptyRange: false,
-    outerLoop: 0, outerNamedScope: 0, evalOuterNamedScope: 0, evalNamedScopeType: 0, evalOuterLoop: 0, evalLoopResultType: 0, loopTest: 0, loopExit: 0, loopCapturesValue: false, loopValueContext: 0, loopMark: 0,
+    entryCall: 0, enclosingCall: 0, argumentStack: 0, constantType: 0, constantData: 0, emptyRange: false, nonemptyRange: false,
+    outerLoop: 0, outerNamedScope: 0, evalOuterNamedScope: 0, evalNamedScopeType: 0, evalOuterLoop: 0, evalLoopResultType: 0, loopTest: 0, loopExit: 0, loopCapturesValue: false, loopContinued: false, loopValueContext: 0, loopMark: 0,
 };
 let nodeCount = nodeIndex(parserState.nodeEnd);
 while flows.length < nodeCount { append(&flows, emptyFlow); };

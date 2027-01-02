@@ -1,0 +1,7 @@
+let flag = process::argsBytes().length > 0;
+let result: Integer32 = for rangeTo(1) named outside {
+    if flag {
+        while true do continue to outside;
+    };
+    break 9;
+};

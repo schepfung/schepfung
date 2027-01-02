@@ -1,0 +1,25 @@
+let flag = process::argsBytes().length > 0;
+let fromList: Integer32 = for item in [7, 8] {
+    if flag { break item; } else { break item + 1; };
+};
+let fromRange: Integer32 = for item in inclusiveRange(3, 3) named outside {
+    while true do break item to outside;
+};
+let fromText: String = for letter in "한" do break letter;
+let fromBytes: Byte = for byte in b"A" do break byte;
+let viaReturn = function(): Integer32 {
+    for item in rangeTo(1) { return item + 9; };
+};
+hold assigned: *Integer32;
+for item in [5] {
+    assigned = item;
+    break;
+};
+let folded: Integer32 = compile for item in [6] do break item;
+printLine(fromList);
+printLine(fromRange);
+printLine(fromText);
+printLine(fromBytes);
+printLine(viaReturn());
+printLine(assigned);
+printLine(folded);
