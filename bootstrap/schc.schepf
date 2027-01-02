@@ -3008,6 +3008,17 @@ let requireSupportedIntegerType = function(source: &GrowBuffer<Integer32>, mem: 
     return 0;
 };
 
+let rejectMixedBitwiseOperands = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
+        tokens: &GrowBuffer<Token>, offset: Integer32, left: Integer32, right: Integer32): Integer32 {
+    diagnosticHeader(&source, offset);
+    diagnosticText(b"type mismatch or invalid operation: expected operands of the same integer type, got ");
+    diagnosticType(&source, &mem, &tokens, left);
+    diagnosticText(b" and ");
+    diagnosticType(&source, &mem, &tokens, right);
+    writeErrorByte(b'\n');
+    quit 1;
+};
+
 let rejectOperands = function(source: &GrowBuffer<Integer32>, mem: &Buffer,
         tokens: &GrowBuffer<Token>, offset: Integer32, left: Integer32, right: Integer32): Integer32 {
     diagnosticHeader(&source, offset);
@@ -4448,7 +4459,7 @@ let evalNumericBinary = function(source: &GrowBuffer<Integer32>, mem: &Buffer, t
     };
     if isBitwiseOperator(kind) {
         let resultType = bitwiseResultType(leftType, rightType);
-        if resultType == 0 { rejectOperands(&source, &mem, &tokens, offset, leftType, rightType); };
+        if resultType == 0 { rejectMixedBitwiseOperands(&source, &mem, &tokens, offset, leftType, rightType); };
         return evaluated(resultType, evaluateBitwise(kind, resultType, left, right));
     };
     if isShiftOperator(kind) {
@@ -9174,7 +9185,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 if resultType == 0 { rejectOperands(&source, &mem, &tokens, tokens[token].byteOffset, left.typeCode, right.typeCode); };
             } else if isBitwiseOperator(kind) {
                 resultType = bitwiseResultType(left.typeCode, right.typeCode);
-                if resultType == 0 { rejectOperands(&source, &mem, &tokens, tokens[token].byteOffset, left.typeCode, right.typeCode); };
+                if resultType == 0 { rejectMixedBitwiseOperands(&source, &mem, &tokens, tokens[token].byteOffset, left.typeCode, right.typeCode); };
             } else if isShiftOperator(kind) {
                 resultType = left.typeCode;
             } else if precedence(kind) !== PRECEDENCE_COMPARISON {

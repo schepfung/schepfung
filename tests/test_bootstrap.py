@@ -1793,9 +1793,12 @@ class BootstrapTests(unittest.TestCase):
             )
 
             for invalid, diagnostic in (
-                (self.fixture("02-stdin.schepf").read_bytes(), b"type mismatch"),
-                (self.fixture("03-stdin.schepf").read_bytes(), b"type mismatch"),
-                (self.fixture("04-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("02-stdin.schepf").read_bytes(),
+                 b"expected operands of the same integer type, got Byte and Integer32"),
+                (self.fixture("03-stdin.schepf").read_bytes(),
+                 b"expected operands of the same integer type, got Integer32 and Byte"),
+                (self.fixture("04-stdin.schepf").read_bytes(),
+                 b"expected operands of the same integer type, got Integer32 and Byte"),
                 (self.fixture("05-stdin.schepf").read_bytes(),
                  b"1:10: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
                 (self.fixture("06-stdin.schepf").read_bytes(),
@@ -1806,7 +1809,8 @@ class BootstrapTests(unittest.TestCase):
                  b"1:20: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
                 (self.fixture("09-stdin.schepf").read_bytes(), b"type mismatch"),
                 (self.fixture("10-stdin.schepf").read_bytes(), b"type mismatch"),
-                (self.fixture("11-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("11-stdin.schepf").read_bytes(),
+                 b"expected operands of the same integer type, got Byte and Integer32"),
                 (self.fixture("12-stdin.schepf").read_bytes(),
                  b"1:19: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
                 (self.fixture("13-invalid-compile-shift.schepf").read_bytes(),
