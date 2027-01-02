@@ -1,0 +1,3 @@
+hold items: *List<Integer32> = [];
+assert items.length > 0 handle {};
+let item: Integer32 = items[0];

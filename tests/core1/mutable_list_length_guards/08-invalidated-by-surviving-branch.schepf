@@ -1,0 +1,7 @@
+hold items: *List<Integer32> = [1];
+if items.length === 0 {
+    quit 1;
+} else {
+    items = [];
+};
+let item: Integer32 = items[0];

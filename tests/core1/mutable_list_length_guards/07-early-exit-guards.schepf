@@ -1,0 +1,31 @@
+let fromReturn = function(values: List<String>): String {
+    hold items = values;
+    if items.length === 0 { return "empty"; };
+    let first: String = items[0];
+    return first;
+};
+
+hold items: *List<Integer32> = [3];
+assert items.length > 0 handle quit 1;
+let stored: Integer32 = items[0] = 7;
+printLine(stored);
+printLine(fromReturn([]));
+printLine(fromReturn(["first"]));
+
+for step in rangeTo(2) {
+    if items.length === 0 { continue; };
+    let value: Integer32 = items[0];
+    printLine(value);
+    items = [];
+};
+
+hold words: *List<String> = ["word"];
+while true {
+    if words.length === 0 { break; };
+    let word: String = words[0];
+    printLine(word);
+    words = [];
+};
+
+let folded = compile fromReturn(["compile"]);
+printLine(folded);

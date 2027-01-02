@@ -7141,9 +7141,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let result = finishFlow(&source, &mem, &output, codegen, &tokens, &flows, control, !captured, fallthrough);
             if result.typeCode == 0 { return emitted(TYPE_NO_FLOW, 0); };
             if survivingIfBranch >= 0 {
-                // The discarded if joins only the edge that reached the continuation.
+                // An empty surviving branch cannot change the guarded list.
+                let survivingBlock = mem[control + NODE_SECOND + survivingIfBranch];
+                let allowMutable = mem[survivingBlock + NODE_FIRST] == 0;
                 narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
-                    mem[control + NODE_FIRST], survivingIfBranch == 0, false);
+                    mem[control + NODE_FIRST], survivingIfBranch == 0, allowMutable);
             };
             if collectFileErrors {
                 requireType(&source, &mem, &tokens, result, bodyType, tokens[token].byteOffset);
