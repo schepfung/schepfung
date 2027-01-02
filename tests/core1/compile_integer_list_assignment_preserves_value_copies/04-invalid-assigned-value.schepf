@@ -1,0 +1,6 @@
+let result = compile scope {
+    hold number = 1;
+    number =
+        "text";
+    yield number;
+};

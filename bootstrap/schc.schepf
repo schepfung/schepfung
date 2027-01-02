@@ -5211,7 +5211,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
                     second, EVAL_VALUE, depth + 1, itemType(bufferValue.typeCode));
                 if value.flow !== 0 { return value; };
-                let converted = evalConvert(&mem, &source, &tokens, &heap, value, itemType(bufferValue.typeCode), token);
+                let converted = evalConvert(&mem, &source, &tokens, &heap, value, itemType(bufferValue.typeCode), mem[second + NODE_TOKEN]);
                 let address = evalBufferAddress(&source, &tokens, &heap, bufferValue.data, index.data, token);
                 heap[address] = converted.data;
                 return converted;
@@ -5226,7 +5226,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
                     second, EVAL_VALUE, depth + 1, mem[field + NODE_FIRST]);
                 if value.flow !== 0 { return value; };
-                let converted = evalConvert(&mem, &source, &tokens, &heap, value, mem[field + NODE_FIRST], token);
+                let converted = evalConvert(&mem, &source, &tokens, &heap, value, mem[field + NODE_FIRST], mem[second + NODE_TOKEN]);
                 let latest = evalRead(&source, &tokens, &heap, slot, token);
                 let width = mem[latest.typeCode + NODE_SECOND];
                 let address = evalSlot(&source, &tokens, &heap, width, token);
@@ -5252,7 +5252,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             let value = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
                 second, EVAL_VALUE, depth + 1, heap[target + EVAL_BINDING_TYPE]);
             if value.flow !== 0 { return value; };
-            let converted = evalConvert(&mem, &source, &tokens, &heap, value, heap[target + EVAL_BINDING_TYPE], token);
+            let converted = evalConvert(&mem, &source, &tokens, &heap, value, heap[target + EVAL_BINDING_TYPE], mem[second + NODE_TOKEN]);
             if converted.typeCode == TYPE_RANGE {
                 let destination = heap[target + EVAL_BINDING_VALUE];
                 hold index: *Integer32 = 0;

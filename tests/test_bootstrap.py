@@ -686,6 +686,13 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
 
+            result = subprocess.run(
+                [compiler], input=self.fixture("04-invalid-assigned-value.schepf").read_bytes(),
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"4:9: error: type mismatch or invalid operation: expected Integer32, got String", result.stderr)
+
     def test_core1_compile_string_slices_preserve_decoded_scalars(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
