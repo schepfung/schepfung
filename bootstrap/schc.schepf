@@ -6714,6 +6714,36 @@ let indexedConstantList = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
     return evaluated(element, heap[list.data + 1 + position]);
 };
 
+let commonIndexedListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
+        heap: &GrowBuffer<Integer32>, base: Integer32, positiveOnly: Boolean): Integer32 {
+    let literal = indexedLiteralList(&mem, &source, codegen, &tokens, &bindings, &flows, base);
+    hold common: *Integer32 = -1;
+    if literal > 0 {
+        hold item: *Integer32 = mem[literal + NODE_FIRST];
+        while item > 0 {
+            if mem[item] !== NODE_LIST_LITERAL { return -1; };
+            let length = mem[item + NODE_SECOND];
+            if positiveOnly && length == 0 { return -1; };
+            if !positiveOnly && common >= 0 && common !== length { return -1; };
+            common = length;
+            item = mem[item + NODE_NEXT];
+        };
+        return common;
+    };
+    let constant = indexedConstantList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, base);
+    if listElementType(listElementType(constant.typeCode)) == 0 { return -1; };
+    hold index: *Integer32 = 0;
+    while index < heap[constant.data] {
+        let length = heap[heap[constant.data + 1 + index]];
+        if positiveOnly && length == 0 { return -1; };
+        if !positiveOnly && common >= 0 && common !== length { return -1; };
+        common = length;
+        index = index + 1;
+    };
+    return common;
+};
+
 let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
         heap: &GrowBuffer<Integer32>, node: Integer32): Integer32 {
@@ -6723,7 +6753,9 @@ let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
         let literal = indexedLiteralList(&mem, &source, codegen, &tokens, &bindings, &flows, node);
         if literal > 0 { return mem[literal + NODE_SECOND]; };
         let constant = indexedConstantList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, node);
-        return if listElementType(constant.typeCode) > 0 then heap[constant.data] else -1;
+        if listElementType(constant.typeCode) > 0 { return heap[constant.data]; };
+        return commonIndexedListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap,
+            mem[node + NODE_FIRST], false);
     };
     if kind == TOKEN_SCOPE {
         let value = directBranchValue(&mem, mem[node + NODE_FIRST], true);
@@ -6813,6 +6845,11 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
     if mem[node] == NODE_ATOM && tokens[mem[node + NODE_TOKEN]].kind == TOKEN_IDENTIFIER {
         let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[node + NODE_TOKEN]);
         if binding > 0 && bindings[binding].nonemptyList { return true; };
+    };
+    if mem[node] == NODE_INDEX
+            && commonIndexedListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap,
+                mem[node + NODE_FIRST], true) > 0 {
+        return true;
     };
     if mem[node] == TOKEN_SCOPE {
         let value = directBranchValue(&mem, mem[node + NODE_FIRST], true);

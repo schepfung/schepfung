@@ -1,0 +1,14 @@
+let index = process::argsBytes().length;
+let tail: Integer32 = [[10], [20, 21]][index][-1];
+printLine(tail);
+let word: String = [["zero", "a"], ["one", "b"]][index][1:2][0];
+printLine(word);
+let rows = compile [[100, 101], [200, 201]];
+let selected = rows[index];
+let last: Integer32 = selected[1:2][0];
+printLine(last);
+let folded = compile scope {
+    hold cursor = 1;
+    yield [[1, 2], [3, 4]][cursor][1:2][0];
+};
+printLine(folded);

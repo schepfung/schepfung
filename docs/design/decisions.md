@@ -168,6 +168,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 - [값 match 결과의 목록 길이 보장](codex-turns.md#turn-match-list-lengths)
 - [yield 결과의 목록 길이 보장](codex-turns.md#turn-yield-list-lengths)
 - [중첩 목록의 정적 인덱스와 길이 보장](codex-turns.md#turn-indexed-nested-list-lengths)
+- [중첩 목록의 런타임 인덱스와 공통 길이](codex-turns.md#turn-dynamic-inner-list-lengths)
 - [경계 0을 명시한 전체 슬라이스](codex-turns.md#turn-full-slice-zero-bound)
 - [불변 상수 스텝을 사용한 전체 슬라이스](codex-turns.md#turn-full-slice-constant-step)
 - [전체 슬라이스의 양의 길이 보장](codex-turns.md#turn-full-slice-length)
