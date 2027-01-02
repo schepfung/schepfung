@@ -1,0 +1,21 @@
+let mark = function(): Integer32 {
+    printLine(7);
+    return 1;
+};
+let up: Null = for rangeTo(0) named up do break 1 to up;
+let down: Null = for range(start: 0, stop: 5, step: -1) { break 2; };
+let zero: Null = for inclusiveRange(4, 4, step: 0) { break 3; };
+let slice: Null = for [mark()][::0] { break 4; };
+let words: Null = for "" { break 5; };
+let bytes: Null = for b"" { break 6; };
+let folded: Null = compile for rangeTo(0) named outer do break 7 to outer;
+printLine(up);
+printLine(down);
+printLine(zero);
+printLine(slice);
+printLine(words);
+printLine(bytes);
+printLine(folded);
+for rangeTo(0) do printLine(99);
+let once = for inclusiveRange(4, 4) do break 8;
+printLine(once);

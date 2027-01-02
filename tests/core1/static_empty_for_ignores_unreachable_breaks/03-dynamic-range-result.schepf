@@ -1,0 +1,2 @@
+let size = process::argsBytes().length;
+let result: Null = for rangeTo(size) { break 1; };

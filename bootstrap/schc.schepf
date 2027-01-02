@@ -370,6 +370,7 @@ let FlowState = record {
     argumentStack: Integer32;
     constantType: Integer32;
     constantData: Integer32;
+    emptyRange: Boolean;
     outerLoop: Integer32;
     outerNamedScope: Integer32;
     evalOuterNamedScope: Integer32;
@@ -5063,6 +5064,11 @@ let evalReplaceStringScalar = function(source: &GrowBuffer<Integer32>, tokens: &
     return 0 - address;
 };
 
+let rangeIsEmpty = function(start: Integer32, stop: Integer32, step: Integer32, inclusive: Boolean): Boolean {
+    return step == 0 || (step > 0 && start > stop) || (step < 0 && start < stop)
+        || (!inclusive && start == stop);
+};
+
 let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         syntax: &Buffer<SyntaxNode>, tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>,
         flows: &GrowBuffer<FlowState>, heap: &GrowBuffer<Integer32>, node: Integer32, mode: Integer32,
@@ -6272,8 +6278,7 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
                 let stop = heap[bufferId + 1];
                 let step = heap[bufferId + 2];
                 let inclusive = heap[bufferId + 3] > 0;
-                if step == 0 || (step > 0 && current > stop) || (step < 0 && current < stop)
-                        || (!inclusive && current == stop) { break; };
+                if rangeIsEmpty(current, stop, step, inclusive) { break; };
                 value = current;
                 if (step > 0 && current > INT32_MAX - step) || (step < 0 && current < INT32_MIN - step) {
                     heap[bufferId + 2] = 0;
@@ -8652,6 +8657,10 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 hold firstSlot: *Integer32 = 0;
                 if kind == TOKEN_INCLUSIVE_RANGE || kind == TOKEN_INCLUSIVE_RANGE_TO { inclusive = 1; };
                 if kind == TOKEN_RANGE_TO || kind == TOKEN_INCLUSIVE_RANGE_TO { firstSlot = 1; };
+                let constants = buffer(3);
+                constants[0] = if kind == TOKEN_INCLUSIVE_RANGE_TO then 1 else 0;
+                constants[2] = 1;
+                hold allKnown: *Boolean = true;
                 let values = growBuffer<Integer32>();
                 zeroBuffer(&values, 4);
                 let assigned = growBuffer<Integer32>();
@@ -8708,10 +8717,16 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     if evaluated.typeCode == TYPE_NO_FLOW { return evaluated; };
                     requireType(&source, &mem, &tokens, evaluated, TOKEN_INTEGER32, tokens[mem[expression + NODE_TOKEN]].byteOffset);
                     values[rangeTargets[rangeArgumentIndex]] = evaluated.registerId;
+                    let known = knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
+                    if known.typeCode == TOKEN_INTEGER32 { constants[rangeTargets[rangeArgumentIndex]] = known.data; }
+                    else { allKnown = false; };
                     rangeArgument = mem[rangeArgument + NODE_NEXT];
                     rangeArgumentIndex = rangeArgumentIndex + 1;
                 };
                 if assigned[2] == 0 { values[2] = emitConstant(&mem, &output, codegen, 1); };
+                hold info: *FlowState = flows[nodeIndex(node)];
+                info.emptyRange = allKnown && rangeIsEmpty(constants[0], constants[1], constants[2], inclusive > 0);
+                flows[nodeIndex(node)] = info;
                 return emitted(TYPE_RANGE, emitRange(&mem, &output, codegen, values[0], values[1], values[2], inclusive));
             };
             hold functionNode: *Integer32 = 0;
@@ -10020,7 +10035,6 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             let iterable = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                 iterableNode, EMIT_VALUE, depth + 1, 0);
             if iterable.typeCode == TYPE_NO_FLOW { return iterable; };
-            invalidateMutableListFacts(codegen, &bindings, 0);
             let rangeSource = iterable.typeCode == TYPE_RANGE;
             let bytesSource = iterable.typeCode == TOKEN_BYTES;
             let stringSource = iterable.typeCode == TOKEN_STRING;
@@ -10032,7 +10046,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if !rangeSource && !bytesSource && !stringSource && !closeErrors && !processBytes && !processStrings && !integers && !isGrow(iterable.typeCode) && !isGrowBorrow(iterable.typeCode) {
                 reject(&source, tokens[mem[iterableNode + NODE_TOKEN]].byteOffset, ERROR_TYPE);
             };
-            let loopMark = if (*codegen).growUsedFlag then emitGrowMark(&mem, &output, codegen) else 0;
+
             let itemCode = if bytesSource then TOKEN_BYTE
                 else if stringSource || processStrings then TOKEN_STRING
                 else if closeErrors then TYPE_CLOSE_ERROR
@@ -10049,6 +10063,19 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
             if elementType > 0 && elementType !== itemCode {
                 rejectTypeMismatch(&source, &mem, &tokens, tokens[elementToken].byteOffset, elementType, itemCode);
             };
+            let sourceToken = tokens[mem[iterableNode + NODE_TOKEN]];
+            let emptyText = mem[iterableNode] == NODE_ATOM
+                && ((sourceToken.kind == TOKEN_STRING_LITERAL && sourceToken.byteLength == 2)
+                    || (sourceToken.kind == TOKEN_BYTES_LITERAL && sourceToken.byteLength == 3));
+            let emptyList = listElementType(iterable.typeCode) > 0
+                && knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, iterableNode) == 0;
+            if (rangeSource && flows[nodeIndex(iterableNode)].emptyRange) || emptyList || emptyText {
+                if capture || mode == EMIT_SINGLE { return emitted(TOKEN_NULL, emitConstant(&mem, &output, codegen, 0)); };
+                node = mem[node + NODE_NEXT];
+                continue;
+            };
+            invalidateMutableListFacts(codegen, &bindings, 0);
+            let loopMark = if (*codegen).growUsedFlag then emitGrowMark(&mem, &output, codegen) else 0;
             hold length: *Integer32 = 0;
             hold indexSlot: *Integer32 = 0;
             hold cursorSlot: *Integer32 = 0;
@@ -11190,7 +11217,7 @@ let emptyFlow = FlowState {
     edgeType: 0, edgeValue: 0, edgeLabel: 0, bindingBase: 0,
     assignmentStart: 0, assignmentCount: 0, assignmentEdges: 0,
     allocationType: 0, allocationRegister: 0, previousAllocation: 0,
-    entryCall: 0, enclosingCall: 0, argumentStack: 0, constantType: 0, constantData: 0,
+    entryCall: 0, enclosingCall: 0, argumentStack: 0, constantType: 0, constantData: 0, emptyRange: false,
     outerLoop: 0, outerNamedScope: 0, evalOuterNamedScope: 0, evalNamedScopeType: 0, evalOuterLoop: 0, evalLoopResultType: 0, loopTest: 0, loopExit: 0, loopCapturesValue: false, loopValueContext: 0, loopMark: 0,
 };
 let nodeCount = nodeIndex(parserState.nodeEnd);

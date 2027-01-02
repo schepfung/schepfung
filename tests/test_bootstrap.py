@@ -38,6 +38,25 @@ class BootstrapTests(unittest.TestCase):
             ROOT / "runtime" / "compiler_driver.c", "-o", executable,
         )
 
+    def test_core1_static_empty_for_ignores_unreachable_breaks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            program = directory / "empty-for"
+            self.link_bootstrap(compiler)
+            self.run_checked(compiler, "-o", program, self.fixture("01-empty-for-results.schepf"))
+            self.assertEqual(self.run_checked(program), b"7\nnull\nnull\nnull\nnull\nnull\nnull\nnull\n8\n")
+            for filename, diagnostic in (
+                ("02-check-empty-loop-binding-type.schepf", b"expected Boolean, got Integer32"),
+                ("03-dynamic-range-result.schepf", b"expected Null, got Integer32 | Null"),
+            ):
+                with self.subTest(filename=filename):
+                    result = subprocess.run(
+                        [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_core1_type_match_mutable_subjects(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
