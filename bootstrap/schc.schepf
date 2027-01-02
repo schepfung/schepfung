@@ -6681,11 +6681,50 @@ let directBranchValue = function(mem: &Buffer, block: Integer32, capturesYield: 
     return 0;
 };
 
+let indexedLiteralList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
+        node: Integer32): Integer32 {
+    if mem[node] == NODE_LIST_LITERAL { return node; };
+    if mem[node] !== NODE_INDEX { return 0; };
+    let list = indexedLiteralList(&mem, &source, codegen, &tokens, &bindings, &flows, mem[node + NODE_FIRST]);
+    if list == 0 || mem[list + NODE_SECOND] == 0 { return 0; };
+    let index = knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, mem[node + NODE_SECOND]);
+    if index.typeCode !== TOKEN_INTEGER32 { return 0; };
+    hold position: *Integer32 = evalListPosition(index.data, mem[list + NODE_SECOND]);
+    hold item: *Integer32 = mem[list + NODE_FIRST];
+    while position > 0 {
+        item = mem[item + NODE_NEXT];
+        position = position - 1;
+    };
+    return if mem[item] == NODE_LIST_LITERAL then item else 0;
+};
+
+let indexedConstantList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
+        heap: &GrowBuffer<Integer32>, node: Integer32): EvaluatedValue {
+    if mem[node] !== NODE_INDEX {
+        return knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, node);
+    };
+    let list = indexedConstantList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, mem[node + NODE_FIRST]);
+    let element = listElementType(list.typeCode);
+    if listElementType(element) == 0 || heap[list.data] == 0 { return evaluated(0, 0); };
+    let index = knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, mem[node + NODE_SECOND]);
+    if index.typeCode !== TOKEN_INTEGER32 { return evaluated(0, 0); };
+    let position = evalListPosition(index.data, heap[list.data]);
+    return evaluated(element, heap[list.data + 1 + position]);
+};
+
 let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
         heap: &GrowBuffer<Integer32>, node: Integer32): Integer32 {
     let kind = mem[node];
     if kind == NODE_LIST_LITERAL { return mem[node + NODE_SECOND]; };
+    if kind == NODE_INDEX {
+        let literal = indexedLiteralList(&mem, &source, codegen, &tokens, &bindings, &flows, node);
+        if literal > 0 { return mem[literal + NODE_SECOND]; };
+        let constant = indexedConstantList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, node);
+        return if listElementType(constant.typeCode) > 0 then heap[constant.data] else -1;
+    };
     if kind == TOKEN_SCOPE {
         let value = directBranchValue(&mem, mem[node + NODE_FIRST], true);
         if value == 0 { return -1; };

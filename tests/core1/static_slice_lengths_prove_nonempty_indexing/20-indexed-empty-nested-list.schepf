@@ -1,0 +1,2 @@
+let lists: List<List<Integer32>> = compile [[1], []];
+let item: Integer32 = lists[1][0];

@@ -1,0 +1,2 @@
+hold index = 0;
+let item: Integer32 = [[1], [2]][index][0];

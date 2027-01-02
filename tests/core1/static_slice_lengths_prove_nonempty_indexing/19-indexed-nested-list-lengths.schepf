@@ -1,0 +1,14 @@
+let tail: Integer32 = [[1], [2, 3]][-1][1:2][0];
+printLine(tail);
+
+let deep: String = [[["first"]], [["left", "right"]]][3][0][-1];
+printLine(deep);
+
+let saved = compile [[10], [20, 30]];
+let position = compile -3;
+let selected = saved[position];
+let last: Integer32 = selected[1:2][0];
+printLine(last);
+
+let folded = compile [[1], [4, 5]][-1][0];
+printLine(folded);
