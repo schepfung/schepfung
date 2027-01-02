@@ -6743,6 +6743,16 @@ let directBranchValue = function(mem: &Buffer, block: Integer32, capturesYield: 
     return 0;
 };
 
+let hasZeroSliceStep = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
+        node: Integer32): Boolean {
+    if mem[node] !== NODE_SLICE { return false; };
+    let step = mem[mem[node + NODE_SECOND] + NODE_THIRD];
+    if step == 0 { return false; };
+    let known = knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, step);
+    return known.typeCode == TOKEN_INTEGER32 && known.data == 0;
+};
+
 let indexedLiteralList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>,
         node: Integer32): Integer32 {
@@ -6848,9 +6858,10 @@ let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
         return length;
     };
     if kind == NODE_SLICE {
+        if hasZeroSliceStep(&mem, &source, codegen, &tokens, &bindings, &flows, node) { return 0; };
         let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap,
             mem[node + NODE_FIRST]);
-        if length < 0 { return -1; };
+        if length <= 0 { return length; };
         let bounds = mem[node + NODE_SECOND];
         hold start: *Integer32 = 0;
         hold end: *Integer32 = 0;
@@ -8718,14 +8729,16 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     requireType(&source, &mem, &tokens, evaluated, TOKEN_INTEGER32, tokens[mem[expression + NODE_TOKEN]].byteOffset);
                     values[rangeTargets[rangeArgumentIndex]] = evaluated.registerId;
                     let known = knownSliceOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
-                    if known.typeCode == TOKEN_INTEGER32 { constants[rangeTargets[rangeArgumentIndex]] = known.data; }
+                    let target = rangeTargets[rangeArgumentIndex];
+                    if known.typeCode == TOKEN_INTEGER32 { constants[target] = known.data; }
                     else { allKnown = false; };
                     rangeArgument = mem[rangeArgument + NODE_NEXT];
                     rangeArgumentIndex = rangeArgumentIndex + 1;
                 };
                 if assigned[2] == 0 { values[2] = emitConstant(&mem, &output, codegen, 1); };
                 hold info: *FlowState = flows[nodeIndex(node)];
-                info.emptyRange = allKnown && rangeIsEmpty(constants[0], constants[1], constants[2], inclusive > 0);
+                info.emptyRange = constants[2] == 0
+                    || (allKnown && rangeIsEmpty(constants[0], constants[1], constants[2], inclusive > 0));
                 flows[nodeIndex(node)] = info;
                 return emitted(TYPE_RANGE, emitRange(&mem, &output, codegen, values[0], values[1], values[2], inclusive));
             };
@@ -10064,9 +10077,11 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 rejectTypeMismatch(&source, &mem, &tokens, tokens[elementToken].byteOffset, elementType, itemCode);
             };
             let sourceToken = tokens[mem[iterableNode + NODE_TOKEN]];
-            let emptyText = mem[iterableNode] == NODE_ATOM
+            let emptyTextLiteral = mem[iterableNode] == NODE_ATOM
                 && ((sourceToken.kind == TOKEN_STRING_LITERAL && sourceToken.byteLength == 2)
                     || (sourceToken.kind == TOKEN_BYTES_LITERAL && sourceToken.byteLength == 3));
+            let emptyText = emptyTextLiteral || (stringSource
+                && hasZeroSliceStep(&mem, &source, codegen, &tokens, &bindings, &flows, iterableNode));
             let emptyList = listElementType(iterable.typeCode) > 0
                 && knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &evalHeap, iterableNode) == 0;
             if (rangeSource && flows[nodeIndex(iterableNode)].emptyRange) || emptyList || emptyText {

@@ -46,9 +46,15 @@ class BootstrapTests(unittest.TestCase):
             self.link_bootstrap(compiler)
             self.run_checked(compiler, "-o", program, self.fixture("01-empty-for-results.schepf"))
             self.assertEqual(self.run_checked(program), b"7\nnull\nnull\nnull\nnull\nnull\nnull\nnull\n8\n")
+            self.run_checked(compiler, "-o", program, self.fixture("04-dynamic-zero-step.schepf"))
+            self.assertEqual(
+                self.run_checked(program, "arg"),
+                b"1\n2\n3\n4\n5\n6\n9\n10\n11\nnull\nnull\nnull\nnull\nnull\n",
+            )
             for filename, diagnostic in (
                 ("02-check-empty-loop-binding-type.schepf", b"expected Boolean, got Integer32"),
                 ("03-dynamic-range-result.schepf", b"expected Null, got Integer32 | Null"),
+                ("05-step-may-change.schepf", b"expected Null, got Integer32 | Null"),
             ):
                 with self.subTest(filename=filename):
                     result = subprocess.run(

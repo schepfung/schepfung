@@ -1,0 +1,16 @@
+let mark = function(value: Integer32): Integer32 {
+    printLine(value);
+    return value;
+};
+let zero = compile 0;
+let first: Null = for range(stop: mark(1), start: mark(2), step: zero) { break 8; };
+let second: Null = for process::argsBytes()[mark(3):mark(4):zero] { break 8; };
+let third: Null = for "text"[mark(5):mark(6):zero] { break 8; };
+let empty: List<Integer32> = [];
+let fifth: Null = for empty[mark(9):mark(10):mark(11)] { break 8; };
+let sixth: Null = compile for rangeTo(3, step: zero) { break 8; };
+printLine(first);
+printLine(second);
+printLine(third);
+printLine(fifth);
+printLine(sixth);
