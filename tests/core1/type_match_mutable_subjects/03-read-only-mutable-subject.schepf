@@ -1,0 +1,10 @@
+let show = function(present: Boolean): Integer32 {
+    hold value: *Integer32 | Null = if present then 5 else null;
+    return match getType(value) {
+        Integer32 then value + 1,
+        Null then 0,
+    };
+};
+printLine(show(true));
+printLine(show(false));
+printLine(compile show(true));

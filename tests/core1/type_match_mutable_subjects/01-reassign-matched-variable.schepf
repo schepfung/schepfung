@@ -1,0 +1,40 @@
+let check = function(present: Boolean): Integer32 {
+    hold value: *Integer32 | Null = if present then 5 else null;
+    match getType(value) {
+        Integer32 {
+            value = null;
+            return if value === null then 10 else 11;
+        },
+        Null {
+            value = 7;
+            return value ?? 0;
+        },
+    };
+    return 0;
+};
+
+hold scalar = 1;
+match getType(scalar) {
+    Integer32 then scalar = 2,
+};
+printLine(scalar);
+printLine(check(true));
+printLine(check(false));
+printLine(compile check(true));
+printLine(compile check(false));
+let Present = record { value: Integer32; };
+let Absent = record { reserved: Integer32; };
+let Choice = Present | Absent;
+let change = function(): Integer32 {
+    hold choice: *Choice = Present { value: 2 };
+    match getType(choice) {
+        Present { choice = Absent { reserved: 17 }; },
+        Absent { quit 9; },
+    };
+    return match getType(choice) {
+        Present then choice.value,
+        Absent then choice.reserved,
+    };
+};
+printLine(change());
+printLine(compile change());

@@ -38,6 +38,25 @@ class BootstrapTests(unittest.TestCase):
             ROOT / "runtime" / "compiler_driver.c", "-o", executable,
         )
 
+    def test_core1_type_match_mutable_subjects(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            program = directory / "match-subject"
+            self.link_bootstrap(compiler)
+
+            self.run_checked(compiler, "-o", program, self.fixture("01-reassign-matched-variable.schepf"))
+            self.assertEqual(self.run_checked(program), b"2\n10\n7\n10\n7\n17\n17\n")
+            self.run_checked(compiler, "-o", program, self.fixture("03-read-only-mutable-subject.schepf"))
+            self.assertEqual(self.run_checked(program), b"6\n0\n6\n")
+
+            result = subprocess.run(
+                [compiler], input=self.fixture("02-reassign-immutable-subject.schepf").read_bytes(),
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"type mismatch or invalid operation", result.stderr)
+
     def test_core1_control_body_markers(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

@@ -2689,6 +2689,40 @@ let findBinding = function(mem: &Buffer,
     return 0;
 };
 
+let matchBodyReassigns = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
+        tokens: &GrowBuffer<Token>, arm: Integer32): Boolean {
+    let name = mem[arm + NODE_FIRST];
+    let block = mem[arm + NODE_SECOND];
+    if name == 0 || mem[block + NODE_FIRST] == 0 { return false; };
+    hold position: *Integer32 = mem[block + NODE_TOKEN];
+    hold nesting: *Integer32 = 0;
+    while tokens[position].kind !== TOKEN_END {
+        let kind = tokens[position].kind;
+        if nesting == 0 && (kind == b',' || kind == b'}') { return false; };
+        if kind == TOKEN_IDENTIFIER && sameName(&source, &tokens, position, name) {
+            hold after: *Integer32 = position + 1;
+            while tokens[after].kind == b')' { after = after + 1; };
+            if tokens[after].kind == b'=' { return true; };
+        };
+        if kind == b'(' || kind == b'[' || kind == b'{' { nesting = nesting + 1; };
+        if kind == b')' || kind == b']' || kind == b'}' { nesting = nesting - 1; };
+        position = position + 1;
+    };
+    return false;
+};
+
+let bindMatchValue = function(source: &GrowBuffer<Integer32>, mem: &Buffer, codegen: &*CodegenState,
+        tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, arm: Integer32,
+        code: Integer32, registerId: Integer32): Integer32 {
+    let name = mem[arm + NODE_FIRST];
+    let original = findBinding(&mem, &source, codegen, &tokens, &bindings, name);
+    if original > 0 && bindings[original].mutableFlag
+            && (bindings[original].typeCode == code || matchBodyReassigns(&mem, &source, &tokens, arm)) {
+        return 0;
+    };
+    return bind(&source, &mem, codegen, &tokens, &bindings, name, code, registerId, false);
+};
+
 let findTopLevelValue = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         codegen: &*CodegenState, tokens: &GrowBuffer<Token>,
         before: Integer32, name: Integer32): Integer32 {
@@ -5650,8 +5684,13 @@ let evaluate = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &
             else { bound = evaluated(variant, subject.data + 1); };
         };
         let before = (*codegen).evalHead;
-        (*codegen).evalHead = evalBind(&source, &tokens, &heap, before, mem[selected + NODE_FIRST],
-            bound, EVAL_IMMUTABLE);
+        let name = mem[selected + NODE_FIRST];
+        let original = evalFind(&source, &tokens, &heap, before, name);
+        if original == 0 || heap[original + EVAL_BINDING_STATE] !== EVAL_MUTABLE
+                || (heap[original + EVAL_BINDING_TYPE] !== bound.typeCode
+                    && !matchBodyReassigns(&mem, &source, &tokens, selected)) {
+            (*codegen).evalHead = evalBind(&source, &tokens, &heap, before, name, bound, EVAL_IMMUTABLE);
+        };
         let outerYieldType = (*codegen).evalYieldType;
         (*codegen).evalYieldType = expected;
         let result = evaluate(&mem, &source, codegen, &syntax, &tokens, &bindings, &flows, &heap,
@@ -7124,11 +7163,13 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 };
                 (*codegen).yieldScope = control;
                 (*codegen).ifScope = control;
-                let slot = bind(&source, &mem, codegen, &tokens, &bindings, mem[arm + NODE_FIRST],
-                    bound.typeCode, bound.registerId, false);
-                hold snapshot: *Binding = bindings[slot];
-                snapshot.narrowedValue = true;
-                bindings[slot] = snapshot;
+                let slot = bindMatchValue(&source, &mem, codegen, &tokens, &bindings, arm,
+                    bound.typeCode, bound.registerId);
+                if slot > 0 {
+                    hold snapshot: *Binding = bindings[slot];
+                    snapshot.narrowedValue = true;
+                    bindings[slot] = snapshot;
+                };
                 let block = mem[arm + NODE_SECOND];
                 let result = emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows,
                     &assignments, &evalHeap, mem[block + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0);
@@ -7251,7 +7292,7 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                     } else {
                         narrowed = unpackRecord(&mem, &output, codegen, subject.registerId, unionType, armType);
                     };
-                    bind(&source, &mem, codegen, &tokens, &bindings, mem[arm + NODE_FIRST], armType, narrowed, false);
+                    bindMatchValue(&source, &mem, codegen, &tokens, &bindings, arm, armType, narrowed);
                     if (emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap, mem[mem[arm + NODE_SECOND] + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0).typeCode !== TYPE_NO_FLOW) {
                         if captured {
                             let nullValue = emitConstant(&mem, &output, codegen, 0);
@@ -7271,8 +7312,8 @@ let emitNode = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
                 let required = if isOptionalFile(unionType) || optionalScalar then 2 else if unionType == TYPE_READ_RESULT || unionType == TYPE_FILE_READ_RESULT then 3 else mem[unionType + NODE_THIRD];
                 if arm > 0 && count < required {
                     let name = mem[arm + NODE_TOKEN];
-                    bind(&source, &mem, codegen, &tokens, &bindings, mem[arm + NODE_FIRST],
-                        unionType, subject.registerId, false);
+                    bindMatchValue(&source, &mem, codegen, &tokens, &bindings, arm,
+                        unionType, subject.registerId);
                     let block = mem[arm + NODE_SECOND];
                     if (emitNode(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, &assignments, &evalHeap,
                             mem[block + NODE_FIRST], EMIT_STATEMENTS, depth + 1, 0).typeCode !== TYPE_NO_FLOW) {
