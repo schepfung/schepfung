@@ -567,6 +567,28 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
 
+    def test_core1_mutable_list_length_guards(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            program = directory / "mutable-list-guards"
+            self.link_bootstrap(compiler)
+            self.run_checked(compiler, "-o", program, self.fixture("01-guarded-updates.schepf"))
+            self.assertEqual(self.run_checked(program), b"9\n3\n")
+            self.assertEqual(self.run_checked(program, "one", "two"), b"one\nupdated\nupdated\nempty\n9\n3\n")
+
+            for filename in (
+                "02-invalidated-by-rebind.schepf",
+                "03-invalidated-at-loop.schepf",
+                "04-invalidated-by-right-hand-side.schepf",
+            ):
+                with self.subTest(filename=filename):
+                    result = subprocess.run(
+                        [compiler], input=self.fixture(filename).read_bytes(), capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertIn(b"expected Integer32, got Integer32 ! EmptyListError", result.stderr)
+
     def test_core1_text_list_assignment_preserves_copies(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -878,9 +900,11 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program), b"")
             self.assertEqual(self.run_checked(program, "abc", "def"), b"def\n3\nabc\n")
 
+            self.run_checked(compiler, "-o", program, self.fixture("03-mutable-guard.schepf"))
+            self.assertEqual(self.run_checked(program, "abc"), b"")
+
             for invalid in (
                 self.fixture("02-stdin.schepf").read_bytes(),
-                self.fixture("03-stdin.schepf").read_bytes(),
                 self.fixture("04-stdin.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)

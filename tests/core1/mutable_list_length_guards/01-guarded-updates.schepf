@@ -1,0 +1,26 @@
+hold words: *List<String> = process::args() !! quit 1;
+if words.length > 0 {
+    let before: String = words[0];
+    let replaced: String = words[-1] = "updated";
+    printLine(before);
+    printLine(replaced);
+    printLine(words[-1]);
+    words = [];
+    printLine(words[0] !! "empty");
+};
+
+hold values: *List<Integer32> = [1, 2];
+while 0 < values.length {
+    let stored: Integer32 = values[1] = 9;
+    printLine(stored);
+    values = [];
+};
+let folded = compile scope {
+    hold items: *List<Bytes> = [b"a"];
+    if items.length > 0 {
+        let stored: Bytes = items[0] = b"123";
+        yield stored.length;
+    };
+    yield 0;
+};
+printLine(folded);
