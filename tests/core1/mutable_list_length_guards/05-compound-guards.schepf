@@ -1,0 +1,28 @@
+hold left: *List<Integer32> = [1];
+hold right: *List<String> = ["before"];
+if left.length > 0 && right.length > 0 {
+    let number: Integer32 = left[0];
+    let word: String = right[0] = "after";
+    printLine(number);
+    printLine(word);
+};
+if left.length === 0 || right.length === 0 {
+    quit 1;
+} else {
+    let number: Integer32 = left[0];
+    let word: String = right[0];
+    printLine(number);
+    printLine(word);
+};
+if scope { left = [3]; yield true; } && left.length > 0 {
+    let number: Integer32 = left[0];
+    printLine(number);
+};
+let folded = compile scope {
+    hold items: *List<Integer32> = [7];
+    if items.length > 0 && true {
+        yield items[0];
+    };
+    yield 0;
+};
+printLine(folded);

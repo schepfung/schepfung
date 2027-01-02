@@ -6571,6 +6571,23 @@ let narrowProcessLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
     return narrowed;
 };
 
+let isReadOnlyCondition = function(mem: &Buffer, syntax: &Buffer<SyntaxNode>,
+        tokens: &GrowBuffer<Token>, node: Integer32): Boolean {
+    let category = mem[node];
+    let kind = tokens[mem[node + NODE_TOKEN]].kind;
+    if category == NODE_ATOM { return true; };
+    if category == NODE_FIELD_ACCESS || (category == NODE_PREFIX && kind == b'!') {
+        return isReadOnlyCondition(&mem, &syntax, &tokens, mem[node + NODE_FIRST]);
+    };
+    if category !== NODE_BINARY { return false; };
+    let power = precedence(kind);
+    if power !== PRECEDENCE_COMPARISON && power !== PRECEDENCE_AND && power !== PRECEDENCE_OR {
+        return false;
+    };
+    return isReadOnlyCondition(&mem, &syntax, &tokens, nodePart(&mem, &syntax, node, 0))
+        && isReadOnlyCondition(&mem, &syntax, &tokens, nodePart(&mem, &syntax, node, 1));
+};
+
 let narrowComparisonCondition = function(mem: &Buffer, source: &GrowBuffer<Integer32>,
         output: &GrowBuffer<Integer32>, codegen: &*CodegenState, syntax: &Buffer<SyntaxNode>,
         tokens: &GrowBuffer<Token>, bindings: &Buffer<Binding>, flows: &GrowBuffer<FlowState>, condition: Integer32, truth: Boolean, allowMutable: Boolean): Integer32 {
@@ -6586,8 +6603,9 @@ let narrowComparisonCondition = function(mem: &Buffer, source: &GrowBuffer<Integ
     if precedence(kind) == PRECEDENCE_AND || precedence(kind) == PRECEDENCE_OR {
         let positive = if kind == TOKEN_NAND || kind == TOKEN_NOR !truth else truth;
         if (positive && precedence(kind) == PRECEDENCE_AND) || (!positive && precedence(kind) == PRECEDENCE_OR) {
-            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, first, positive, false);
-            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, second, positive, false);
+            let keepLeft = allowMutable && isReadOnlyCondition(&mem, &syntax, &tokens, second);
+            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, first, positive, keepLeft);
+            narrowComparisonCondition(&mem, &source, &output, codegen, &syntax, &tokens, &bindings, &flows, second, positive, allowMutable);
         };
         return 0;
     };

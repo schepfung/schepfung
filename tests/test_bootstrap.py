@@ -577,10 +577,14 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program), b"9\n3\n")
             self.assertEqual(self.run_checked(program, "one", "two"), b"one\nupdated\nupdated\nempty\n9\n3\n")
 
+            self.run_checked(compiler, "-o", program, self.fixture("05-compound-guards.schepf"))
+            self.assertEqual(self.run_checked(program), b"1\nafter\n1\nafter\n3\n7\n")
+
             for filename in (
                 "02-invalidated-by-rebind.schepf",
                 "03-invalidated-at-loop.schepf",
                 "04-invalidated-by-right-hand-side.schepf",
+                "06-invalidated-by-later-condition.schepf",
             ):
                 with self.subTest(filename=filename):
                     result = subprocess.run(
