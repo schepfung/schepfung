@@ -1,0 +1,6 @@
+let items = [1];
+let result = scope {
+    let items: List<Integer32> = [];
+    yield items;
+};
+let item: Integer32 = result[0];

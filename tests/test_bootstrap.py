@@ -513,6 +513,10 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(self.run_checked(program, "arg"), b"21\nb\n5\n")
             self.assertEqual(self.run_checked(program, "one", "two"), b"32\nc\n5\n")
 
+            self.run_checked(compiler, "-o", program, self.fixture("16-yield-list-lengths.schepf"))
+            self.assertEqual(self.run_checked(program), b"2\na\n30\n")
+            self.assertEqual(self.run_checked(program, "arg"), b"4\nb\n30\n")
+
             for invalid in (
                 self.fixture("02-stdin.schepf").read_bytes(),
                 self.fixture("03-stdin.schepf").read_bytes(),
@@ -525,6 +529,8 @@ class BootstrapTests(unittest.TestCase):
                 self.fixture("12-conditional-list-different-lengths.schepf").read_bytes(),
                 self.fixture("14-match-list-may-be-empty.schepf").read_bytes(),
                 self.fixture("15-match-list-different-lengths.schepf").read_bytes(),
+                self.fixture("17-yield-shadowed-list.schepf").read_bytes(),
+                self.fixture("18-match-block-may-yield-empty-list.schepf").read_bytes(),
             ):
                 result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))

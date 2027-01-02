@@ -6671,10 +6671,14 @@ let knownSliceOperand = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
     return knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
 };
 
-let directBranchValue = function(mem: &Buffer, block: Integer32): Integer32 {
+let directBranchValue = function(mem: &Buffer, block: Integer32, capturesYield: Boolean): Integer32 {
     let statement = mem[block + NODE_FIRST];
-    if statement == 0 || mem[statement] !== NODE_BRANCH_RESULT { return 0; };
-    return mem[statement + NODE_FIRST];
+    if statement == 0 || mem[statement + NODE_NEXT] > 0 { return 0; };
+    if mem[statement] == NODE_BRANCH_RESULT
+            || (capturesYield && mem[statement] == TOKEN_YIELD && mem[statement + NODE_SECOND] == 0) {
+        return mem[statement + NODE_FIRST];
+    };
+    return 0;
 };
 
 let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, codegen: &*CodegenState,
@@ -6682,9 +6686,14 @@ let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
         heap: &GrowBuffer<Integer32>, node: Integer32): Integer32 {
     let kind = mem[node];
     if kind == NODE_LIST_LITERAL { return mem[node + NODE_SECOND]; };
+    if kind == TOKEN_SCOPE {
+        let value = directBranchValue(&mem, mem[node + NODE_FIRST], true);
+        if value == 0 { return -1; };
+        return knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, value);
+    };
     if kind == TOKEN_IF {
-        let first = directBranchValue(&mem, mem[node + NODE_SECOND]);
-        let second = directBranchValue(&mem, mem[node + NODE_THIRD]);
+        let first = directBranchValue(&mem, mem[node + NODE_SECOND], false);
+        let second = directBranchValue(&mem, mem[node + NODE_THIRD], false);
         if first == 0 || second == 0 { return -1; };
         let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, first);
         if length < 0 { return -1; };
@@ -6696,7 +6705,7 @@ let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
         hold arm: *Integer32 = mem[node + NODE_SECOND];
         while arm > 0 {
             if mem[arm + NODE_FIRST] > 0 { return -1; };
-            let value = directBranchValue(&mem, mem[arm + NODE_SECOND]);
+            let value = directBranchValue(&mem, mem[arm + NODE_SECOND], true);
             if value == 0 { return -1; };
             let current = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, value);
             if current < 0 || (length >= 0 && length !== current) { return -1; };
@@ -6766,9 +6775,13 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
         let binding = findBinding(&mem, &source, codegen, &tokens, &bindings, mem[node + NODE_TOKEN]);
         if binding > 0 && bindings[binding].nonemptyList { return true; };
     };
+    if mem[node] == TOKEN_SCOPE {
+        let value = directBranchValue(&mem, mem[node + NODE_FIRST], true);
+        return value > 0 && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, value);
+    };
     if mem[node] == TOKEN_IF {
-        let first = directBranchValue(&mem, mem[node + NODE_SECOND]);
-        let second = directBranchValue(&mem, mem[node + NODE_THIRD]);
+        let first = directBranchValue(&mem, mem[node + NODE_SECOND], false);
+        let second = directBranchValue(&mem, mem[node + NODE_THIRD], false);
         return first > 0 && second > 0
             && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, first)
             && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, second);
@@ -6778,7 +6791,7 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
         if arm == 0 { return false; };
         while arm > 0 {
             if mem[arm + NODE_FIRST] > 0 { return false; };
-            let value = directBranchValue(&mem, mem[arm + NODE_SECOND]);
+            let value = directBranchValue(&mem, mem[arm + NODE_SECOND], true);
             if value == 0 || !knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, value) {
                 return false;
             };
