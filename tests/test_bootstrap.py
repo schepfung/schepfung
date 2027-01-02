@@ -1802,7 +1802,8 @@ class BootstrapTests(unittest.TestCase):
                  b"1:16: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
                 (self.fixture("07-stdin.schepf").read_bytes(),
                  b"1:9: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
-                (self.fixture("08-stdin.schepf").read_bytes(), b"type mismatch"),
+                (self.fixture("08-stdin.schepf").read_bytes(),
+                 b"1:20: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
                 (self.fixture("09-stdin.schepf").read_bytes(), b"type mismatch"),
                 (self.fixture("10-stdin.schepf").read_bytes(), b"type mismatch"),
                 (self.fixture("11-stdin.schepf").read_bytes(), b"type mismatch"),
@@ -1810,6 +1811,8 @@ class BootstrapTests(unittest.TestCase):
                  b"1:19: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
                 (self.fixture("13-invalid-compile-shift.schepf").read_bytes(),
                  b"1:25: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
+                (self.fixture("14-invalid-compile-bitwise.schepf").read_bytes(),
+                 b"1:22: error: type mismatch or invalid operation: expected Integer32 or Byte, got Boolean"),
             ):
                 with self.subTest(source=invalid):
                     result = subprocess.run([compiler], input=invalid, capture_output=True, timeout=30)
