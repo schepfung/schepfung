@@ -690,14 +690,21 @@ static int32_t normalized_list_index(int32_t index, int32_t length)
 }
 
 static bool replace_list_cell(const struct sch_argument_view **target, int32_t index,
-                              union sch_list_cell value)
+                              union sch_list_cell value, bool string_elements)
 {
     const struct sch_argument_view *view = *target;
     if (view->length == 0)
         return false;
 
     struct sch_argument_slice *replacement = allocate_list((size_t)view->length, true);
-    memcpy(replacement->items, view->items, (size_t)view->length * sizeof(*replacement->items));
+    if (view->has_values) {
+        memcpy(replacement->items, view->items, (size_t)view->length * sizeof(*replacement->items));
+    } else {
+        for (int32_t i = 0; i < view->length; ++i) {
+            replacement->items[i].value = string_elements ? sch_process_string_argument_at(view, i)
+                                                           : sch_process_argument_at(view, i);
+        }
+    }
     replacement->items[normalized_list_index(index, view->length)] = value;
     *target = &replacement->view;
     return true;
@@ -706,17 +713,23 @@ static bool replace_list_cell(const struct sch_argument_view **target, int32_t i
 void sch_integer_list_replace(const struct sch_argument_view **target, int32_t index, int32_t value,
                               struct sch_line_result *result)
 {
-    bool stored = replace_list_cell(target, index, (union sch_list_cell){.integer = value});
+    bool stored = replace_list_cell(target, index, (union sch_list_cell){.integer = value}, false);
     *result = stored ? (struct sch_line_result){NULL, SCH_LINE_VALUE, value, 0}
+                     : (struct sch_line_result){NULL, SCH_LINE_EMPTY_LIST_ERROR, 0, 0};
+}
+
+void sch_pointer_list_replace(const struct sch_argument_view **target, int32_t index,
+                              const void *value, int32_t string_elements, struct sch_line_result *result)
+{
+    bool stored = replace_list_cell(target, index, (union sch_list_cell){.value = value}, string_elements != 0);
+    *result = stored ? (struct sch_line_result){value, SCH_LINE_VALUE, 0, 0}
                      : (struct sch_line_result){NULL, SCH_LINE_EMPTY_LIST_ERROR, 0, 0};
 }
 
 void sch_nested_list_replace(const struct sch_argument_view **target, int32_t index,
                              const struct sch_argument_view *value, struct sch_line_result *result)
 {
-    bool stored = replace_list_cell(target, index, (union sch_list_cell){.value = value});
-    *result = stored ? (struct sch_line_result){value, SCH_LINE_VALUE, 0, 0}
-                     : (struct sch_line_result){NULL, SCH_LINE_EMPTY_LIST_ERROR, 0, 0};
+    sch_pointer_list_replace(target, index, value, 0, result);
 }
 
 void sch_process_index(const struct sch_argument_view *view, int32_t index, int32_t element_kind,

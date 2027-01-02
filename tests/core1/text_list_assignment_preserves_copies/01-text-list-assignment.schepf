@@ -1,0 +1,32 @@
+hold words: *List<String> = ["first", "last"];
+let original = words;
+printLine((words[-1] = "한글") !! quit 1);
+printLine(words[3] !! quit 2);
+printLine(original[1] !! quit 3);
+
+hold bytes: *List<Bytes> = [b"a", b"bc"];
+let oldBytes = bytes;
+printLine(((bytes[2] = b"new") !! quit 4).length);
+printLine((bytes[0] !! quit 5).length);
+printLine((oldBytes[0] !! quit 6).length);
+
+hold empty: *List<String> = [];
+printLine((empty[0] = "unused") handle (_: EmptyListError) "empty");
+printLine(empty.length);
+
+let foldedWords = compile scope {
+    hold items: *List<String> = ["before"];
+    let copy = items;
+    let stored = items[-1] = "after";
+    yield [stored, items[0], copy[0]];
+};
+for word in foldedWords { printLine(word); };
+
+let foldedBytes = compile scope {
+    hold items: *List<Bytes> = [b"a"];
+    let copy = items;
+    let stored = items[1] = b"bc";
+    hold missing: *List<Bytes> = [];
+    yield [stored, items[0], copy[0], (missing[0] = b"x") !! b""];
+};
+for item in foldedBytes { printLine(item.length); };

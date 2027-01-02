@@ -157,6 +157,7 @@ Codex 링크는 해당 대화를 보유한 앱에서 열 수 있다. 결정 기�
 - [이항 비트 연산 타입 진단](codex-turns.md#turn-binary-bitwise-diagnostics)
 - [이항 비트 연산의 서로 다른 정수 타입 진단](codex-turns.md#turn-mixed-bitwise-diagnostics)
 - [컴파일 시점 대입 값 타입 진단](codex-turns.md#turn-compile-assignment-diagnostics)
+- [문자열·바이트열 목록의 원소 대입](codex-turns.md#turn-text-list-assignment)
 - [경계 0을 명시한 전체 슬라이스](codex-turns.md#turn-full-slice-zero-bound)
 - [불변 상수 스텝을 사용한 전체 슬라이스](codex-turns.md#turn-full-slice-constant-step)
 - [전체 슬라이스의 양의 길이 보장](codex-turns.md#turn-full-slice-length)

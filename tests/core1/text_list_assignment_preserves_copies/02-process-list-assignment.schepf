@@ -1,0 +1,11 @@
+hold words: *List<String> = process::args() !! quit 1;
+let original = words;
+printLine((words[0] = "changed") !! quit 2);
+printLine(words[1] !! quit 3);
+printLine(original[0] !! quit 4);
+
+hold raw: *List<Bytes> = process::argsBytes()[::-1];
+let rawCopy = raw;
+printLine(((raw[-1] = b"longer") !! quit 5).length);
+printLine((raw[0] !! quit 6).length);
+printLine((rawCopy[-1] !! quit 7).length);

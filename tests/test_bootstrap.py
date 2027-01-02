@@ -567,6 +567,20 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertIn(b"error:", result.stderr)
 
+    def test_core1_text_list_assignment_preserves_copies(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            compiler = directory / "schc"
+            program = directory / "text-list-assignment"
+            self.link_bootstrap(compiler)
+            self.run_checked(compiler, "-o", program, self.fixture("01-text-list-assignment.schepf"))
+            self.assertEqual(
+                self.run_checked(program),
+                "한글\n한글\nlast\n3\n3\n1\nempty\n0\nafter\nafter\nbefore\n2\n2\n1\n0\n".encode(),
+            )
+            self.run_checked(compiler, "-o", program, self.fixture("02-process-list-assignment.schepf"))
+            self.assertEqual(self.run_checked(program, "one", "two!"), b"changed\ntwo!\none\n6\n4\n3\n")
+
     def test_core1_nested_list_assignment_replaces_a_whole_inner_list(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
