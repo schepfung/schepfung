@@ -1,0 +1,27 @@
+let code = process::argsBytes().length;
+let chosen = match code {
+    0 then [10],
+    1 then [20, 21],
+    otherwise [30, 31, 32],
+};
+let last: Integer32 = chosen[-1];
+printLine(last);
+
+hold words: *List<String> = [];
+words = match code {
+    0 then ["zero", "a"],
+    1 then ["one", "b"],
+    otherwise ["many", "c"],
+};
+let tail: String = words[1:2][0];
+printLine(tail);
+
+let folded = compile scope {
+    let list = match 1 {
+        0 then [2],
+        1 then [4, 5],
+        otherwise [6],
+    };
+    yield list[-1];
+};
+printLine(folded);

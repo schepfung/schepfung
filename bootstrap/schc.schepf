@@ -6671,8 +6671,7 @@ let knownSliceOperand = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
     return knownOperand(&mem, &source, codegen, &tokens, &bindings, &flows, expression);
 };
 
-let directIfBranchValue = function(mem: &Buffer, node: Integer32, branch: Integer32): Integer32 {
-    let block = mem[node + NODE_SECOND + branch];
+let directBranchValue = function(mem: &Buffer, block: Integer32): Integer32 {
     let statement = mem[block + NODE_FIRST];
     if statement == 0 || mem[statement] !== NODE_BRANCH_RESULT { return 0; };
     return mem[statement + NODE_FIRST];
@@ -6684,13 +6683,27 @@ let knownListLength = function(mem: &Buffer, source: &GrowBuffer<Integer32>, cod
     let kind = mem[node];
     if kind == NODE_LIST_LITERAL { return mem[node + NODE_SECOND]; };
     if kind == TOKEN_IF {
-        let first = directIfBranchValue(&mem, node, 0);
-        let second = directIfBranchValue(&mem, node, 1);
+        let first = directBranchValue(&mem, mem[node + NODE_SECOND]);
+        let second = directBranchValue(&mem, mem[node + NODE_THIRD]);
         if first == 0 || second == 0 { return -1; };
         let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, first);
         if length < 0 { return -1; };
         let other = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, second);
         return if length == other then length else -1;
+    };
+    if kind == TOKEN_MATCH {
+        hold length: *Integer32 = -1;
+        hold arm: *Integer32 = mem[node + NODE_SECOND];
+        while arm > 0 {
+            if mem[arm + NODE_FIRST] > 0 { return -1; };
+            let value = directBranchValue(&mem, mem[arm + NODE_SECOND]);
+            if value == 0 { return -1; };
+            let current = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, value);
+            if current < 0 || (length >= 0 && length !== current) { return -1; };
+            length = current;
+            arm = mem[arm + NODE_NEXT];
+        };
+        return length;
     };
     if kind == NODE_SLICE {
         let length = knownListLength(&mem, &source, codegen, &tokens, &bindings, &flows, &heap,
@@ -6754,11 +6767,24 @@ let knownNonemptyList = function(mem: &Buffer, source: &GrowBuffer<Integer32>, c
         if binding > 0 && bindings[binding].nonemptyList { return true; };
     };
     if mem[node] == TOKEN_IF {
-        let first = directIfBranchValue(&mem, node, 0);
-        let second = directIfBranchValue(&mem, node, 1);
+        let first = directBranchValue(&mem, mem[node + NODE_SECOND]);
+        let second = directBranchValue(&mem, mem[node + NODE_THIRD]);
         return first > 0 && second > 0
             && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, first)
             && knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, second);
+    };
+    if mem[node] == TOKEN_MATCH {
+        hold arm: *Integer32 = mem[node + NODE_SECOND];
+        if arm == 0 { return false; };
+        while arm > 0 {
+            if mem[arm + NODE_FIRST] > 0 { return false; };
+            let value = directBranchValue(&mem, mem[arm + NODE_SECOND]);
+            if value == 0 || !knownNonemptyList(&mem, &source, codegen, &tokens, &bindings, &flows, &heap, value) {
+                return false;
+            };
+            arm = mem[arm + NODE_NEXT];
+        };
+        return true;
     };
     if mem[node] == NODE_SLICE {
         let bounds = mem[node + NODE_SECOND];

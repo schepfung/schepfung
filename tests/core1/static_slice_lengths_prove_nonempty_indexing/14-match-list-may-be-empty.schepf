@@ -1,0 +1,6 @@
+let code = process::argsBytes().length;
+let items: List<Integer32> = match code {
+    0 then [1],
+    otherwise [],
+};
+let item: Integer32 = items[0];
